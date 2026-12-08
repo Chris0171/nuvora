@@ -108,3 +108,28 @@ class CategoryAlreadyExistsException extends CategoryException {
 class CategoryValidationException extends CategoryException {
   const CategoryValidationException(super.message);
 }
+
+/// Base exception for notification service infrastructure errors.
+class NotificationException implements Exception {
+  const NotificationException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'NotificationException: $message';
+}
+
+/// Thrown when notification service initialization fails.
+class NotificationInitializationException extends NotificationException {
+  const NotificationInitializationException(super.message);
+}
+
+/// Thrown when notification operation fails.
+class NotificationOperationException extends NotificationException {
+  const NotificationOperationException(super.message);
+}
+
+/// Thrown when notification permissions are not available.
+class NotificationPermissionException extends NotificationException {
+  const NotificationPermissionException(super.message);
+}

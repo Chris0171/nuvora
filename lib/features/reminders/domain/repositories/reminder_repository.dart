@@ -7,6 +7,7 @@ abstract class ReminderRepository {
 	});
 
 	Future<Reminder?> getReminderById(String reminderId);
+	Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId);
 	Future<void> createReminder(Reminder reminder);
 	Future<void> updateReminder(Reminder reminder);
 	Future<void> deleteReminder(String reminderId);

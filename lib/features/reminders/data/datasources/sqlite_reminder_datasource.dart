@@ -151,6 +151,18 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
   }
 
   @override
+  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+    final database = await db;
+    final rows = await database.query(
+      tableName,
+      where: 'related_item_id = ? AND deleted_at IS NULL',
+      whereArgs: <Object?>[relatedItemId],
+      orderBy: 'scheduled_at ASC',
+    );
+    return rows.map(_reminderFromMap).toList(growable: false);
+  }
+
+  @override
   Future<void> createReminder(Reminder reminder) async {
     final database = await db;
     logger.debug('createReminder', reminder.id);

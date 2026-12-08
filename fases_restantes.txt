@@ -8,43 +8,6 @@ Fase 5 — Completar Notes
 🔵 BLOQUE 3 — Reminders
 Fase 6 — Reminders UI
 
-6A — Reminder List
-
-Crear pantalla funcional.
-Listar reminders reales desde Riverpod.
-Loading/empty/error.
-Eliminar/desactivar.
-
-6B — Create Reminder
-
-Crear reminder desde UI.
-Título.
-Descripción.
-Fecha.
-Hora.
-Tipo.
-Activación/desactivación.
-
-6C — Edit Reminder
-
-Abrir reminder.
-Modificarlo.
-Guardar.
-Eliminar.
-Activar/desactivar.
-
-6D — Integración con Tasks/Notes
-
-relatedItemId.
-Crear reminder desde una tarea/nota cuando tenga sentido.
-Navegación entre entidades.
-
-6E — Reminders QA
-
-Tests widget.
-Tests de integración.
-Auditoría completa.
-Validación de persistencia.
 🔴 BLOQUE 4 — Notifications
 
 Aquí empieza una parte importante porque convierte los reminders en algo realmente útil.
@@ -52,12 +15,6 @@ Aquí empieza una parte importante porque convierte los reminders en algo realme
 Fase 7 — Sistema de notificaciones
 
 7A — Notification Service
-
-Implementar servicio real.
-Android/iOS.
-Inicialización.
-Canales/categorías necesarias.
-Manejo de errores.
 
 7B — Permissions
 

@@ -267,4 +267,84 @@ void main() {
       expect(columnNames, contains('deleted_at'));
     });
   });
+
+  group('relatedItemId persistence', () {
+    test('persists relatedItemId when creating reminder', () async {
+      final reminder = _reminder(
+        id: 'related-1',
+        title: 'Task Reminder',
+        relatedItemId: 'task-123',
+      );
+      await ds.createReminder(reminder);
+
+      final retrieved = await ds.getReminderById('related-1');
+      expect(retrieved?.relatedItemId, 'task-123');
+    });
+
+    test('preserves relatedItemId when updating reminder', () async {
+      final reminder = _reminder(
+        id: 'related-2',
+        title: 'Original',
+        relatedItemId: 'note-456',
+      );
+      await ds.createReminder(reminder);
+
+      final updated = reminder.copyWith(title: 'Updated', description: 'Changed');
+      await ds.updateReminder(updated);
+
+      final retrieved = await ds.getReminderById('related-2');
+      expect(retrieved?.relatedItemId, 'note-456');
+    });
+
+    test('getRemindersByRelatedItemId returns matching reminders', () async {
+      await ds.createReminder(_reminder(id: 'r1', relatedItemId: 'task-x'));
+      await ds.createReminder(_reminder(id: 'r2', relatedItemId: 'task-x'));
+      await ds.createReminder(_reminder(id: 'r3', relatedItemId: 'task-y'));
+      await ds.createReminder(_reminder(id: 'r4', relatedItemId: null));
+
+      final taskXReminders = await ds.getRemindersByRelatedItemId('task-x');
+      expect(taskXReminders, hasLength(2));
+      expect(taskXReminders.map((r) => r.id).toSet(), {'r1', 'r2'});
+    });
+
+    test('getRemindersByRelatedItemId excludes soft-deleted reminders', () async {
+      await ds.createReminder(_reminder(id: 'r1', relatedItemId: 'task-z'));
+      await ds.createReminder(_reminder(id: 'r2', relatedItemId: 'task-z'));
+      await ds.deleteReminder('r2');
+
+      final taskZReminders = await ds.getRemindersByRelatedItemId('task-z');
+      expect(taskZReminders, hasLength(1));
+      expect(taskZReminders.single.id, 'r1');
+    });
+
+    test('getRemindersByRelatedItemId returns empty list for unknown relatedItemId', () async {
+      await ds.createReminder(_reminder(id: 'r1', relatedItemId: 'task-1'));
+
+      final result = await ds.getRemindersByRelatedItemId('task-999');
+      expect(result, isEmpty);
+    });
+
+    test('relatedItemId survives full lifecycle (create, update, retrieve)', () async {
+      final original = _reminder(
+        id: 'lifecycle-1',
+        title: 'Initial',
+        relatedItemId: 'task-lifecycle',
+      );
+      await ds.createReminder(original);
+
+      var retrieved = await ds.getReminderById('lifecycle-1');
+      expect(retrieved?.relatedItemId, 'task-lifecycle');
+
+      final updated = original.copyWith(
+        title: 'Modified',
+        description: 'New description',
+      );
+      await ds.updateReminder(updated);
+
+      retrieved = await ds.getReminderById('lifecycle-1');
+      expect(retrieved?.relatedItemId, 'task-lifecycle');
+      expect(retrieved?.title, 'Modified');
+      expect(retrieved?.description, 'New description');
+    });
+  });
 }

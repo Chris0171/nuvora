@@ -17,6 +17,10 @@ class ReminderController {
 		return repository.getReminderById(reminderId);
 	}
 
+	Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+		return repository.getRemindersByRelatedItemId(relatedItemId);
+	}
+
 	Future<void> createReminder(Reminder reminder) async {
 		await repository.createReminder(reminder);
 	}

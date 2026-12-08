@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:nuvora/core/errors/app_error.dart';
+import 'package:nuvora/core/utils/app_logger.dart';
+
+/// Service for managing local notifications on Android and iOS.
+///
+/// Handles initialization, channel configuration, and provides a simple API
+/// for showing and scheduling notifications. This service ensures single
+/// initialization and proper error handling.
+class NotificationService {
+  static final NotificationService _instance = NotificationService._internal();
+
+  factory NotificationService() {
+    return _instance;
+  }
+
+  NotificationService._internal();
+
+  final AppLogger _log = AppLogger('NotificationService');
+  final FlutterLocalNotificationsPlugin _flutterLocalNotificationsPlugin =
+      FlutterLocalNotificationsPlugin();
+
+  FlutterLocalNotificationsPlugin get plugin => _flutterLocalNotificationsPlugin;
+
+  bool _isInitialized = false;
+
+  /// Returns true if the notification service has been initialized.
+  bool get isInitialized => _isInitialized;
+
+  /// Initializes the notification service.
+  ///
+  /// Must be called once during app startup, before requesting permissions
+  /// or showing notifications.
+  ///
+  /// Throws [NotificationInitializationException] if initialization fails.
+  Future<void> initialize() async {
+    if (_isInitialized) {
+      _log.debug('NotificationService already initialized, skipping');
+      return;
+    }
+
+    try {
+      _log.info('Initializing NotificationService');
+
+      // Android configuration
+      const androidInitializationSettings = AndroidInitializationSettings(
+        '@mipmap/ic_launcher',
+      );
+
+      // iOS configuration
+      const iosInitializationSettings = DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      );
+
+      final initializationSettings = InitializationSettings(
+        android: androidInitializationSettings,
+        iOS: iosInitializationSettings,
+      );
+
+      await _flutterLocalNotificationsPlugin.initialize(
+        initializationSettings,
+        onDidReceiveNotificationResponse: _handleNotificationTap,
+        onDidReceiveBackgroundNotificationResponse: _handleBackgroundNotificationTap,
+      );
+
+      // Setup Android notification channel
+      await _setupAndroidChannel();
+
+      _isInitialized = true;
+      _log.info('NotificationService initialized successfully');
+    } catch (e, stackTrace) {
+      _log.error('Failed to initialize NotificationService', e, stackTrace);
+      throw NotificationInitializationException(
+        'Failed to initialize notification service: $e',
+      );
+    }
+  }
+
+  /// Sets up the Android notification channel for reminders.
+  ///
+  /// Channels are required on Android 8.0+ (API level 26+) to display
+  /// notifications to users.
+  Future<void> _setupAndroidChannel() async {
+    try {
+      final androidPlugin = _flutterLocalNotificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+
+      if (androidPlugin == null) {
+        _log.debug('AndroidFlutterLocalNotificationsPlugin not available');
+        return;
+      }
+
+      const channel = AndroidNotificationChannel(
+        'nuvora_reminders_channel',
+        'Reminders',
+        description: 'Notifications for Nuvora reminders and tasks',
+        importance: Importance.high,
+        enableVibration: true,
+        enableLights: true,
+      );
+
+      await androidPlugin.createNotificationChannel(channel);
+      _log.info('Android notification channel created: ${channel.id}');
+    } catch (e, stackTrace) {
+      _log.warning('Failed to setup Android notification channel', e, stackTrace);
+      // Don't throw - channel setup failure should not prevent initialization
+    }
+  }
+
+  /// Shows an immediate notification.
+  ///
+  /// [id] unique identifier for the notification
+  /// [title] notification title
+  /// [body] notification body text
+  /// [payload] optional data to pass when notification is tapped
+  ///
+  /// Throws [NotificationOperationException] if operation fails.
+  Future<void> showNotification({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    _ensureInitialized();
+
+    try {
+      _log.debug('Showing notification', {'id': id, 'title': title});
+
+      const androidNotificationDetails = AndroidNotificationDetails(
+        'nuvora_reminders_channel',
+        'Reminders',
+        channelDescription: 'Notifications for Nuvora reminders and tasks',
+        importance: Importance.high,
+        priority: Priority.high,
+        enableVibration: true,
+        enableLights: true,
+      );
+
+      const iosNotificationDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      );
+
+      const platformChannelSpecifics = NotificationDetails(
+        android: androidNotificationDetails,
+        iOS: iosNotificationDetails,
+      );
+
+      await _flutterLocalNotificationsPlugin.show(
+        id,
+        title,
+        body,
+        platformChannelSpecifics,
+        payload: payload,
+      );
+
+      _log.info('Notification shown successfully', {'id': id});
+    } catch (e, stackTrace) {
+      _log.error('Failed to show notification', e, stackTrace);
+      throw NotificationOperationException(
+        'Failed to show notification: $e',
+      );
+    }
+  }
+
+  /// Schedules a notification for a future date and time.
+  ///
+  /// [id] unique identifier for the notification
+  /// [title] notification title
+  /// [body] notification body text
+  /// [scheduledDateTime] when the notification should be shown (in local time)
+  /// [payload] optional data to pass when notification is tapped
+  ///
+  /// Note: This basic implementation does not support timezone conversion.
+  /// Timezone-aware scheduling will be added in phase 7C with timezone package.
+  ///
+  /// Throws [NotificationOperationException] if operation fails.
+  Future<void> scheduleNotification({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledDateTime,
+    String? payload,
+  }) async {
+    _ensureInitialized();
+
+    try {
+      _log.debug('Scheduling notification', {
+        'id': id,
+        'title': title,
+        'scheduledTime': scheduledDateTime.toIso8601String(),
+      });
+
+      // TODO: Implement scheduling in phase 7C with timezone support
+      // For now, just log that scheduling is not yet supported
+      _log.warning('Notification scheduling not yet implemented', {
+        'id': id,
+        'scheduledTime': scheduledDateTime.toIso8601String(),
+      });
+
+      throw NotificationOperationException(
+        'Notification scheduling will be implemented in phase 7C with timezone support',
+      );
+    } catch (e, stackTrace) {
+      if (e is NotificationOperationException) {
+        rethrow;
+      }
+      _log.error('Failed to schedule notification', e, stackTrace);
+      throw NotificationOperationException(
+        'Failed to schedule notification: $e',
+      );
+    }
+  }
+
+  /// Cancels a specific notification by its ID.
+  ///
+  /// [id] the notification ID to cancel
+  ///
+  /// Throws [NotificationOperationException] if operation fails.
+  Future<void> cancelNotification(int id) async {
+    _ensureInitialized();
+
+    try {
+      _log.debug('Canceling notification', {'id': id});
+      await _flutterLocalNotificationsPlugin.cancel(id);
+      _log.info('Notification canceled', {'id': id});
+    } catch (e, stackTrace) {
+      _log.error('Failed to cancel notification', e, stackTrace);
+      throw NotificationOperationException(
+        'Failed to cancel notification: $e',
+      );
+    }
+  }
+
+  /// Cancels all notifications.
+  ///
+  /// Throws [NotificationOperationException] if operation fails.
+  Future<void> cancelAllNotifications() async {
+    _ensureInitialized();
+
+    try {
+      _log.debug('Canceling all notifications');
+      await _flutterLocalNotificationsPlugin.cancelAll();
+      _log.info('All notifications canceled');
+    } catch (e, stackTrace) {
+      _log.error('Failed to cancel all notifications', e, stackTrace);
+      throw NotificationOperationException(
+        'Failed to cancel all notifications: $e',
+      );
+    }
+  }
+
+  /// Gets pending notifications.
+  ///
+  /// Returns a list of pending notifications that have been scheduled
+  /// but not yet displayed.
+  ///
+  /// Throws [NotificationOperationException] if operation fails.
+  Future<List<PendingNotificationRequest>> getPendingNotifications() async {
+    _ensureInitialized();
+
+    try {
+      _log.debug('Fetching pending notifications');
+      return await _flutterLocalNotificationsPlugin.pendingNotificationRequests();
+    } catch (e, stackTrace) {
+      _log.error('Failed to get pending notifications', e, stackTrace);
+      throw NotificationOperationException(
+        'Failed to get pending notifications: $e',
+      );
+    }
+  }
+
+  /// Handles notification tap callbacks.
+  ///
+  /// This is invoked when user taps on a foreground notification.
+  static void _handleNotificationTap(NotificationResponse response) {
+    // TODO: Implement in 7B or later phases when navigation is needed
+    // Currently just log the tap event
+    final log = AppLogger('NotificationService');
+    log.debug('Notification tapped', {
+      'id': response.id,
+      'payload': response.payload,
+    });
+  }
+
+  /// Handles background notification tap callbacks.
+  ///
+  /// This is invoked when user taps on a notification while the app
+  /// is in the background.
+  @pragma('vm:entry-point')
+  static void _handleBackgroundNotificationTap(NotificationResponse response) {
+    // TODO: Implement in 7B or later phases when background navigation is needed
+    final log = AppLogger('NotificationService');
+    log.debug('Background notification tapped', {
+      'id': response.id,
+      'payload': response.payload,
+    });
+  }
+
+  /// Throws if service is not initialized.
+  void _ensureInitialized() {
+    if (!_isInitialized) {
+      throw NotificationOperationException(
+        'NotificationService not initialized. Call initialize() first.',
+      );
+    }
+  }
+}

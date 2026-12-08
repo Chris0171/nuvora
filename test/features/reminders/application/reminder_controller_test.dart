@@ -61,6 +61,12 @@ class _FakeReminderRepository implements ReminderRepository {
     if (throwOnUpdate != null) throw throwOnUpdate!;
     lastUpdated = reminder;
   }
+
+  @override
+  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+    if (throwOnLoad != null) throw throwOnLoad!;
+    return reminders.where((r) => r.relatedItemId == relatedItemId).toList();
+  }
 }
 
 Reminder _reminder({

@@ -38,6 +38,17 @@ class ReminderRepositoryImpl implements ReminderRepository {
 	}
 
 	@override
+	Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+		try {
+			return await dataSource.getRemindersByRelatedItemId(relatedItemId);
+		} on ReminderException {
+			rethrow;
+		} catch (_) {
+			throw const ReminderStorageException('Failed to load related reminders');
+		}
+	}
+
+	@override
 	Future<void> createReminder(Reminder reminder) async {
 		final now = DateTime.now();
 		final replaceId = _shouldReplaceId(reminder.id);

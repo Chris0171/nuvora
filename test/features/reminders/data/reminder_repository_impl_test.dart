@@ -63,6 +63,12 @@ class _FakeReminderDataSource implements ReminderDataSource {
     if (throwOnUpdate != null) throw throwOnUpdate!;
     lastUpdated = reminder;
   }
+
+  @override
+  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+    if (throwOnLoad != null) throw throwOnLoad!;
+    return stored.where((r) => r.relatedItemId == relatedItemId).toList();
+  }
 }
 
 final _uuidRegex = RegExp(
@@ -73,6 +79,7 @@ final _uuidRegex = RegExp(
 Reminder _reminder({
   String id = 'legacy',
   String title = 'Reminder',
+  String? relatedItemId,
 }) {
   return Reminder(
     id: id,
@@ -81,6 +88,7 @@ Reminder _reminder({
     type: ReminderType.task,
     isActive: true,
     createdAt: DateTime(2026, 8, 20, 10),
+    relatedItemId: relatedItemId,
   );
 }
 
@@ -176,5 +184,37 @@ void main() {
       repo.getReminders(),
       throwsA(isA<ReminderStorageException>()),
     );
+  });
+
+  group('getRemindersByRelatedItemId', () {
+    test('returns reminders with matching relatedItemId', () async {
+      final task1 = _reminder(id: 'r1', relatedItemId: 'task-x');
+      final task2 = _reminder(id: 'r2', relatedItemId: 'task-x');
+      final note1 = _reminder(id: 'r3', relatedItemId: 'note-y');
+
+      ds.stored.addAll([task1, task2, note1]);
+
+      final result = await repo.getRemindersByRelatedItemId('task-x');
+
+      expect(result, hasLength(2));
+      expect(result.map((r) => r.id).toSet(), {'r1', 'r2'});
+    });
+
+    test('returns empty list for unknown relatedItemId', () async {
+      ds.stored.add(_reminder(id: 'r1', relatedItemId: 'task-1'));
+
+      final result = await repo.getRemindersByRelatedItemId('unknown');
+
+      expect(result, isEmpty);
+    });
+
+    test('translates datasource errors', () async {
+      ds.throwOnLoad = Exception('db fail');
+
+      await expectLater(
+        repo.getRemindersByRelatedItemId('task-1'),
+        throwsA(isA<ReminderStorageException>()),
+      );
+    });
   });
 }

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
+import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
+import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
@@ -157,6 +159,14 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 		setState(() {
 			_selectedDueDate = null;
 		});
+	}
+
+	void _openCreateReminder() {
+		Navigator.of(context).push(
+			AppPageRoute(
+				builder: (_) => CreateReminderScreen(relatedItemId: _task.id),
+			),
+		);
 	}
 
 	String _categoryLabel(List<Category> categories, String? categoryId) {
@@ -741,6 +751,12 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 			appBar: AppBar(
 				title: Text(_isEditing ? 'Edit Task' : 'Task Detail'),
 				actions: [
+					if (!_isEditing)
+						TextButton.icon(
+							onPressed: () => _openCreateReminder(),
+							icon: const Icon(Icons.add_alarm_outlined),
+							label: const Text('Reminder'),
+						),
 					if (!_isEditing)
 						TextButton.icon(
 							key: const ValueKey('task-detail-archive-toggle-button'),

@@ -12,6 +12,7 @@ class NoteItem extends StatefulWidget {
 		this.onDelete,
 		this.onTogglePin,
 		this.onToggleArchive,
+		this.onAddReminder,
 	});
 
 	final Note note;
@@ -19,6 +20,7 @@ class NoteItem extends StatefulWidget {
 	final VoidCallback? onDelete;
 	final VoidCallback? onTogglePin;
 	final VoidCallback? onToggleArchive;
+	final VoidCallback? onAddReminder;
 
 	@override
 	State<NoteItem> createState() => _NoteItemState();
@@ -102,6 +104,11 @@ class _NoteItemState extends State<NoteItem> {
 													),
 												),
 												const SizedBox(width: AppSpacing.sm),
+												AppIconActionButton(
+													icon: Icons.add_alarm_outlined,
+													label: 'Add reminder for ${widget.note.title}',
+													onPressed: widget.onAddReminder,
+												),
 												AppIconActionButton(
 													icon: widget.note.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
 													label: widget.note.isPinned

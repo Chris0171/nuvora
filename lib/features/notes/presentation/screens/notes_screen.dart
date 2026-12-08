@@ -12,6 +12,7 @@ import 'package:nuvora/features/notes/application/controllers/note_provider.dart
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
 import 'package:nuvora/features/notes/presentation/widgets/note_item.dart';
+import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
 
 class NotesScreen extends ConsumerStatefulWidget {
 	const NotesScreen({super.key});
@@ -545,6 +546,7 @@ class _NotesBody extends ConsumerWidget {
 										onDelete: () => _deleteNote(context, ref, note.id),
 										onTogglePin: () => _togglePin(context, ref, note),
 										onToggleArchive: () => _toggleArchive(context, ref, note),
+										onAddReminder: () => _openCreateReminder(context, note),
 									),
 								);
 							},
@@ -643,6 +645,7 @@ class _NotesBody extends ConsumerWidget {
 									onDelete: () => _deleteNote(context, ref, note.id),
 									onTogglePin: () => _togglePin(context, ref, note),
 									onToggleArchive: () => _toggleArchive(context, ref, note),
+									onAddReminder: () => _openCreateReminder(context, note),
 								),
 							);
 						},
@@ -741,6 +744,14 @@ class _NotesBody extends ConsumerWidget {
 		ref.invalidate(notesProvider);
 		ref.invalidate(activeNotesProvider);
 		ref.invalidate(archivedNotesProvider);
+	}
+
+	void _openCreateReminder(BuildContext context, Note note) {
+		Navigator.of(context).push(
+			AppPageRoute(
+				builder: (_) => CreateReminderScreen(relatedItemId: note.id),
+			),
+		);
 	}
 }
 
