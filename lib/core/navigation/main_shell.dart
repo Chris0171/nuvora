@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:nuvora/features/home/presentation/screens/home_screen.dart';
+import 'package:nuvora/features/calendar/presentation/screens/calendar_screen.dart';
 import 'package:nuvora/features/insights/presentation/screens/insights_screen.dart';
 import 'package:nuvora/features/notes/presentation/screens/notes_screen.dart';
 import 'package:nuvora/features/settings/presentation/screens/settings_screen.dart';
@@ -33,6 +34,7 @@ class _AppShellState extends State<AppShell> {
       const TasksScreen(),
       const NotesScreen(),
       const InsightsScreen(),
+      const CalendarScreen(),
       const SettingsScreen(),
     ];
   }
@@ -83,7 +85,11 @@ class _AppShellState extends State<AppShell> {
                 ),
                 AppNavigationDestination(
                   icon: Icons.insights_outlined,
-                  label: 'Insights',
+                  label: 'Stats',
+                ),
+                AppNavigationDestination(
+                  icon: Icons.calendar_month_outlined,
+                  label: 'Plan',
                 ),
                 AppNavigationDestination(
                   icon: Icons.settings_outlined,
