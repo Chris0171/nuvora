@@ -33,8 +33,6 @@ Fase 8 — Planning
 
 8B — Tasks en Calendar
 
-Mostrar tareas con due date.
-
 8C — Reminders en Calendar
 
 Mostrar reminders.
