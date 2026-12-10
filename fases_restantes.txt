@@ -35,14 +35,7 @@ Fase 8 — Planning
 
 8C — Reminders en Calendar
 
-Mostrar reminders.
-
 8D — Daily Planning
-
-Vista del día.
-Tareas pendientes.
-Reminders.
-Acciones rápidas.
 
 8E — Calendar QA
 

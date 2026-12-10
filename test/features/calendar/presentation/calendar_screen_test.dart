@@ -7,13 +7,18 @@ import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
+import 'package:nuvora/features/reminders/application/controllers/reminder_controller.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
+import 'package:nuvora/features/reminders/domain/repositories/reminder_repository.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
+import 'package:nuvora/features/tasks/application/controllers/task_controller.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
+import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
 import 'package:nuvora/features/calendar/presentation/screens/calendar_screen.dart';
 
@@ -25,6 +30,8 @@ Widget _app({
   Future<List<Task>> Function()? loadTasks,
   List<Reminder> reminders = const [],
   Future<List<Reminder>> Function()? loadReminders,
+  TaskController? taskController,
+  ReminderController? reminderController,
 }) {
   final theme = brightness == Brightness.dark
       ? AppTheme.dark()
@@ -37,6 +44,10 @@ Widget _app({
       remindersProvider.overrideWith(
         (_) => loadReminders?.call() ?? Future.value(reminders),
       ),
+      if (taskController != null)
+        taskControllerProvider.overrideWithValue(taskController),
+      if (reminderController != null)
+        reminderControllerProvider.overrideWithValue(reminderController),
       categoriesProvider.overrideWith((_) async => const <Category>[]),
     ],
     child: MaterialApp(
@@ -66,6 +77,113 @@ Task _task({
   deletedAt: deletedAt,
 );
 
+class _MemoryTaskRepository implements TaskRepository {
+  _MemoryTaskRepository([List<Task> tasks = const []]) : tasks = [...tasks];
+
+  final List<Task> tasks;
+
+  @override
+  Future<List<Task>> getTasks() async => List.unmodifiable(tasks);
+
+  @override
+  Future<List<Task>> getActiveTasks() async => List.unmodifiable(
+    tasks.where((task) => !task.archived && task.deletedAt == null),
+  );
+
+  @override
+  Future<List<Task>> getArchivedTasks() async => List.unmodifiable(
+    tasks.where((task) => task.archived && task.deletedAt == null),
+  );
+
+  @override
+  Future<void> createTask(Task task) async => tasks.add(task);
+
+  @override
+  Future<void> updateTask(Task task) async {
+    final index = tasks.indexWhere((item) => item.id == task.id);
+    if (index >= 0) tasks[index] = task;
+  }
+
+  @override
+  Future<void> updateTaskCompletion({
+    required String taskId,
+    required bool isCompleted,
+  }) async {
+    final index = tasks.indexWhere((item) => item.id == taskId);
+    if (index >= 0) {
+      tasks[index] = tasks[index].copyWith(isCompleted: isCompleted);
+    }
+  }
+
+  @override
+  Future<void> deleteTask(String taskId) async {
+    final index = tasks.indexWhere((item) => item.id == taskId);
+    if (index >= 0) {
+      tasks[index] = tasks[index].copyWith(deletedAt: DateTime.now());
+    }
+  }
+}
+
+class _MemoryReminderRepository implements ReminderRepository {
+  _MemoryReminderRepository([List<Reminder> reminders = const []])
+    : reminders = [...reminders];
+
+  final List<Reminder> reminders;
+
+  @override
+  Future<List<Reminder>> getReminders({DateTime? from, DateTime? to}) async =>
+      List.unmodifiable(
+        reminders.where((reminder) {
+          if (reminder.deletedAt != null) return false;
+          if (from != null && reminder.scheduledAt.isBefore(from)) return false;
+          if (to != null && reminder.scheduledAt.isAfter(to)) return false;
+          return true;
+        }),
+      );
+
+  @override
+  Future<Reminder?> getReminderById(String reminderId) async =>
+      reminders.where((item) => item.id == reminderId).firstOrNull;
+
+  @override
+  Future<List<Reminder>> getRemindersByRelatedItemId(
+    String relatedItemId,
+  ) async => reminders
+      .where(
+        (item) => item.relatedItemId == relatedItemId && item.deletedAt == null,
+      )
+      .toList(growable: false);
+
+  @override
+  Future<void> createReminder(Reminder reminder) async =>
+      reminders.add(reminder);
+
+  @override
+  Future<void> updateReminder(Reminder reminder) async {
+    final index = reminders.indexWhere((item) => item.id == reminder.id);
+    if (index >= 0) reminders[index] = reminder;
+  }
+
+  @override
+  Future<void> deleteReminder(String reminderId) async {
+    final index = reminders.indexWhere((item) => item.id == reminderId);
+    if (index >= 0) {
+      reminders[index] = reminders[index].copyWith(deletedAt: DateTime.now());
+    }
+  }
+
+  @override
+  Future<void> setReminderActive({
+    required String reminderId,
+    required bool isActive,
+  }) async {
+    final index = reminders.indexWhere((item) => item.id == reminderId);
+    if (index >= 0) {
+      reminders[index] = reminders[index].copyWith(isActive: isActive);
+    }
+  }
+}
+
 Reminder _reminder({
   required String id,
   required String title,
@@ -90,6 +208,12 @@ Reminder _reminder({
 
 String _selectedDateLabel(WidgetTester tester) => tester
     .widget<Text>(find.byKey(const ValueKey('calendar-selected-date-label')))
+    .data!;
+
+String _summaryValue(WidgetTester tester, String label) => tester
+    .widget<Text>(
+      find.byKey(ValueKey('calendar-summary-${label.toLowerCase()}')),
+    )
     .data!;
 
 void main() {
@@ -118,6 +242,23 @@ void main() {
       );
       expect(
         find.byKey(const ValueKey('calendar-reminders-empty')),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Day'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('calendar-daily-empty')),
+        findsOneWidget,
+      );
+      expect(_summaryValue(tester, 'Pending'), '0');
+      expect(_summaryValue(tester, 'Completed'), '0');
+      expect(_summaryValue(tester, 'Reminders'), '0');
+      expect(
+        find.byKey(const ValueKey('calendar-create-task')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('calendar-create-reminder')),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -445,6 +586,184 @@ void main() {
     expect(_selectedDateLabel(tester), contains('June 17, 2026'));
   });
 
+  testWidgets(
+    'daily counters and task status actions persist through controller',
+    (tester) async {
+      final selectedDate = DateTime(2026, 6, 17);
+      final repository = _MemoryTaskRepository([
+        _task(id: 'pending', title: 'Pending', dueDate: selectedDate),
+        _task(
+          id: 'completed',
+          title: 'Completed',
+          dueDate: selectedDate,
+          isCompleted: true,
+        ),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          initialDate: selectedDate,
+          clock: () => selectedDate,
+          loadTasks: repository.getActiveTasks,
+          taskController: TaskController(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Day'));
+      await tester.pumpAndSettle();
+
+      expect(_summaryValue(tester, 'Pending'), '1');
+      expect(_summaryValue(tester, 'Completed'), '1');
+      final pendingToggle = find.byKey(
+        const ValueKey('calendar-toggle-task-pending'),
+      );
+      await tester.ensureVisible(pendingToggle);
+      await tester.tap(pendingToggle);
+      await tester.pumpAndSettle();
+      expect(
+        repository.tasks.firstWhere((task) => task.id == 'pending').isCompleted,
+        isTrue,
+      );
+      expect(_summaryValue(tester, 'Pending'), '0');
+      expect(_summaryValue(tester, 'Completed'), '2');
+
+      final completedToggle = find.byKey(
+        const ValueKey('calendar-toggle-task-completed'),
+      );
+      await tester.ensureVisible(completedToggle);
+      await tester.tap(completedToggle);
+      await tester.pumpAndSettle();
+      expect(
+        repository.tasks
+            .firstWhere((task) => task.id == 'completed')
+            .isCompleted,
+        isFalse,
+      );
+      expect(_summaryValue(tester, 'Pending'), '1');
+      expect(_summaryValue(tester, 'Completed'), '1');
+    },
+  );
+
+  testWidgets('daily reminder action toggles active state and summary', (
+    tester,
+  ) async {
+    final selectedDate = DateTime(2026, 6, 17);
+    final repository = _MemoryReminderRepository([
+      _reminder(
+        id: 'active',
+        title: 'Active reminder',
+        scheduledAt: DateTime(2026, 6, 17, 9),
+      ),
+      _reminder(
+        id: 'inactive',
+        title: 'Inactive reminder',
+        scheduledAt: DateTime(2026, 6, 17, 10),
+        isActive: false,
+      ),
+    ]);
+    await tester.pumpWidget(
+      _app(
+        initialDate: selectedDate,
+        clock: () => selectedDate,
+        loadReminders: repository.getReminders,
+        reminderController: ReminderController(repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Day'));
+    await tester.pumpAndSettle();
+
+    expect(_summaryValue(tester, 'Reminders'), '1');
+    expect(find.text('Inactive'), findsOneWidget);
+    final activeToggle = find.byKey(
+      const ValueKey('calendar-toggle-reminder-active'),
+    );
+    await tester.ensureVisible(activeToggle);
+    await tester.tap(activeToggle);
+    await tester.pumpAndSettle();
+    expect(
+      repository.reminders
+          .firstWhere((reminder) => reminder.id == 'active')
+          .isActive,
+      isFalse,
+    );
+    expect(_summaryValue(tester, 'Reminders'), '0');
+
+    final inactiveToggle = find.byKey(
+      const ValueKey('calendar-toggle-reminder-inactive'),
+    );
+    await tester.ensureVisible(inactiveToggle);
+    await tester.tap(inactiveToggle);
+    await tester.pumpAndSettle();
+    expect(
+      repository.reminders
+          .firstWhere((reminder) => reminder.id == 'inactive')
+          .isActive,
+      isTrue,
+    );
+    expect(_summaryValue(tester, 'Reminders'), '1');
+  });
+
+  testWidgets('daily quick actions create entities with the selected date', (
+    tester,
+  ) async {
+    final selectedDate = DateTime(2026, 6, 17);
+    final taskRepository = _MemoryTaskRepository();
+    final reminderRepository = _MemoryReminderRepository();
+    await tester.pumpWidget(
+      _app(
+        initialDate: selectedDate,
+        clock: () => selectedDate,
+        loadTasks: taskRepository.getActiveTasks,
+        loadReminders: reminderRepository.getReminders,
+        taskController: TaskController(repository: taskRepository),
+        reminderController: ReminderController(repository: reminderRepository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Day'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('calendar-create-task')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTaskScreen), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('create-task-due-date-label')),
+          )
+          .data,
+      '17 Jun 2026',
+    );
+    await tester.enterText(find.byType(TextFormField).first, 'Created task');
+    await tester.ensureVisible(find.text('Create Task'));
+    await tester.tap(find.text('Create Task'));
+    await tester.pumpAndSettle();
+    expect(taskRepository.tasks.single.dueDate, selectedDate);
+    expect(find.text('Created task'), findsOneWidget);
+    expect(_summaryValue(tester, 'Pending'), '1');
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('calendar-create-reminder')),
+    );
+    await tester.tap(find.byKey(const ValueKey('calendar-create-reminder')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateReminderScreen), findsOneWidget);
+    expect(find.text('2026-06-17'), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Created reminder',
+    );
+    final saveReminder = find.widgetWithText(ElevatedButton, 'Create Reminder');
+    await tester.ensureVisible(saveReminder);
+    await tester.tap(saveReminder);
+    await tester.pumpAndSettle();
+    expect(reminderRepository.reminders.single.scheduledAt.year, 2026);
+    expect(reminderRepository.reminders.single.scheduledAt.month, 6);
+    expect(reminderRepository.reminders.single.scheduledAt.day, 17);
+    expect(find.text('Created reminder'), findsOneWidget);
+    expect(_summaryValue(tester, 'Reminders'), '1');
+  });
+
   testWidgets('shows loading and recoverable error states', (tester) async {
     final completer = Completer<List<Task>>();
     await tester.pumpWidget(
@@ -454,14 +773,19 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.tap(find.text('Day'));
+    await tester.pump();
     expect(
       find.byKey(const ValueKey('calendar-tasks-loading')),
-      findsOneWidget,
+      findsAtLeastNWidgets(1),
     );
 
     completer.completeError(StateError('offline'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('calendar-tasks-error')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('calendar-tasks-error')),
+      findsAtLeastNWidgets(1),
+    );
     expect(find.text('Try again'), findsOneWidget);
   });
 
@@ -474,16 +798,18 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.tap(find.text('Day'));
+    await tester.pump();
     expect(
       find.byKey(const ValueKey('calendar-reminders-loading')),
-      findsOneWidget,
+      findsAtLeastNWidgets(1),
     );
 
     completer.completeError(StateError('offline'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('calendar-reminders-error')),
-      findsOneWidget,
+      findsAtLeastNWidgets(1),
     );
     expect(find.text('Try again'), findsOneWidget);
   });
