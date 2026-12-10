@@ -1,135 +1,142 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/services/notification_service.dart';
 
 void main() {
-  group('NotificationService', () {
-    late NotificationService notificationService;
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final calls = <MethodCall>[];
+  var failInitialize = false;
+  var failOperation = false;
+  Object? operationResult;
 
-    setUp(() {
-      notificationService = NotificationService();
-    });
+  setUpAll(() {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  });
 
-    group('initialize', () {
-      test('should be initialized after calling initialize', () async {
-        expect(notificationService.isInitialized, false);
-        
-        // Note: This test may fail in CI without proper flutter setup
-        // It's meant to document the initialization API contract
-        // In production, flutter_local_notifications requires native layer setup
-        try {
-          await notificationService.initialize();
-          expect(notificationService.isInitialized, true);
-        } catch (e) {
-          // Expected in test environment without native setup
-          expect(e, isA<NotificationInitializationException>());
-        }
-      });
-
-      test('should not reinitialize if already initialized', () async {
-        // First initialization (may fail in test)
-        try {
-          await notificationService.initialize();
-        } catch (_) {
-          // Ignore initialization errors in test
-        }
-        
-        final wasInitialized = notificationService.isInitialized;
-        
-        // Second call should be a no-op
-        try {
-          await notificationService.initialize();
-        } catch (_) {
-          // Ignore
-        }
-        
-        // Should maintain same state
-        expect(notificationService.isInitialized, wasInitialized);
-      });
-    });
-
-    group('showNotification', () {
-      test('should throw NotificationOperationException if not initialized', () async {
-        expect(
-          () => notificationService.showNotification(
-            id: 1,
-            title: 'Test',
-            body: 'Test body',
-          ),
-          throwsA(isA<NotificationOperationException>()),
-        );
-      });
-    });
-
-    group('scheduleNotification', () {
-      test('should throw NotificationOperationException if not initialized', () async {
-        expect(
-          () => notificationService.scheduleNotification(
-            id: 1,
-            title: 'Test',
-            body: 'Test body',
-            scheduledDateTime: DateTime.now().add(Duration(hours: 1)),
-          ),
-          throwsA(isA<NotificationOperationException>()),
-        );
-      });
-
-      test(
-        'should throw NotificationOperationException for scheduling',
-        () async {
-          // Initialize first (or catch initialization error)
-          try {
-            await notificationService.initialize();
-          } catch (_) {
-            // Ignore initialization errors
-          }
-
-          expect(
-            () => notificationService.scheduleNotification(
-              id: 1,
-              title: 'Test',
-              body: 'Test body',
-              scheduledDateTime: DateTime.now().add(Duration(hours: 1)),
-            ),
-            throwsA(isA<NotificationOperationException>()),
-          );
-        },
-      );
-    });
-
-    group('cancelNotification', () {
-      test('should throw NotificationOperationException if not initialized', () async {
-        expect(
-          () => notificationService.cancelNotification(1),
-          throwsA(isA<NotificationOperationException>()),
-        );
-      });
-    });
-
-    group('cancelAllNotifications', () {
-      test('should throw NotificationOperationException if not initialized', () async {
-        expect(
-          () => notificationService.cancelAllNotifications(),
-          throwsA(isA<NotificationOperationException>()),
-        );
-      });
-    });
-
-    group('getPendingNotifications', () {
-      test('should throw NotificationOperationException if not initialized', () async {
-        expect(
-          () => notificationService.getPendingNotifications(),
-          throwsA(isA<NotificationOperationException>()),
-        );
-      });
-    });
-
-    group('singleton pattern', () {
-      test('should return same instance', () {
-        final service1 = NotificationService();
-        final service2 = NotificationService();
-        expect(service1, same(service2));
-      });
+  setUp(() {
+    calls.clear();
+    failInitialize = false;
+    failOperation = false;
+    operationResult = null;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'initialize' && failInitialize) {
+        throw PlatformException(code: 'init_failed');
+      }
+      if (call.method == 'initialize') return true;
+      if (call.method == 'canScheduleExactNotifications') return true;
+      if (failOperation && call.method != 'initialize') {
+        throw PlatformException(code: 'operation_failed');
+      }
+      if (call.method == 'pendingNotificationRequests') {
+        return operationResult ?? <Map<String, Object?>>[];
+      }
+      return operationResult;
     });
   });
+
+  tearDownAll(() {
+    messenger.setMockMethodCallHandler(channel, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('initialization errors are surfaced and can be retried', () async {
+    final service = NotificationService();
+    expect(service.isInitialized, isFalse);
+    failInitialize = true;
+    await expectLater(
+      service.initialize(),
+      throwsA(isA<NotificationInitializationException>()),
+    );
+    expect(service.isInitialized, isFalse);
+
+    failInitialize = false;
+    await service.initialize();
+    expect(service.isInitialized, isTrue);
+    expect(calls.map((call) => call.method), containsAll(['initialize', 'createNotificationChannel']));
+  });
+
+  test('initialization is idempotent', () async {
+    final service = NotificationService();
+    final before = calls.length;
+    await service.initialize();
+    expect(service.isInitialized, isTrue);
+    expect(calls.length, before);
+  });
+
+  test('shows an immediate notification', () async {
+    await NotificationService().showNotification(id: 1, title: 'Title', body: 'Body');
+    final call = calls.singleWhere((call) => call.method == 'show');
+    expect(call.arguments, isA<Map>());
+    expect((call.arguments as Map)['id'], 1);
+    expect((call.arguments as Map)['title'], 'Title');
+    expect((call.arguments as Map)['body'], 'Body');
+  });
+
+  test('schedules a future notification', () async {
+    final when = DateTime.now().add(const Duration(hours: 1));
+    await NotificationService().scheduleNotification(
+      id: 2, title: 'Title', body: 'Body', scheduledDateTime: when,
+    );
+    final call = calls.singleWhere((call) => call.method == 'zonedSchedule');
+    final args = call.arguments as Map;
+    expect(args['id'], 2);
+    expect(args['title'], 'Title');
+    expect(args['body'], 'Body');
+    expect(args['matchDateTimeComponents'], isNull);
+  });
+
+  test('rejects past dates before calling the platform', () async {
+    final before = calls.length;
+    await expectLater(
+      NotificationService().scheduleNotification(
+        id: 3, title: 'Title', body: 'Body',
+        scheduledDateTime: DateTime.now().subtract(const Duration(minutes: 1)),
+      ),
+      throwsA(isA<NotificationOperationException>()),
+    );
+    expect(calls.length, before);
+  });
+
+  test('wraps scheduling platform errors', () async {
+    failOperation = true;
+    await expectLater(
+      NotificationService().scheduleNotification(
+        id: 4, title: 'Title', body: 'Body',
+        scheduledDateTime: DateTime.now().add(const Duration(hours: 1)),
+      ),
+      throwsA(isA<NotificationOperationException>()),
+    );
+  });
+
+  test('cancels a single notification and reports errors', () async {
+    final service = NotificationService();
+    await service.cancelNotification(5);
+    expect(
+      (calls.singleWhere((call) => call.method == 'cancel').arguments as Map)['id'],
+      5,
+    );
+
+    failOperation = true;
+    await expectLater(
+      service.cancelNotification(6),
+      throwsA(isA<NotificationOperationException>()),
+    );
+  });
+
+  test('cancels all notifications and retrieves pending requests', () async {
+    await NotificationService().cancelAllNotifications();
+    expect(calls.any((call) => call.method == 'cancelAll'), isTrue);
+
+    operationResult = [
+      {'id': 7, 'title': 'Pending', 'body': 'Body', 'payload': null},
+    ];
+    final pending = await NotificationService().getPendingNotifications();
+    expect(pending.map((item) => item.id), [7]);
+  });
+
 }

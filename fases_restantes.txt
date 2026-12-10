@@ -24,17 +24,8 @@ Fase 7 — Sistema de notificaciones
 
 7E — Recurring Notifications
 
-Integrar recurrencia de reminders.
-Evitar duplicados.
-Reprogramación segura.
-
 7F — Notification QA
 
-Tests.
-Manejo de errores.
-Android/iOS.
-Casos de reinicio de aplicación.
-Verificación de permisos.
 🟣 BLOQUE 5 — Calendar / Planning
 Fase 8 — Planning
 

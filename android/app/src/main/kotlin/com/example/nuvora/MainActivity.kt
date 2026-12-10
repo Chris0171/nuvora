@@ -26,9 +26,18 @@ class MainActivity : FlutterActivity() {
                             val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                                 PackageManager.PERMISSION_GRANTED
                             val rationale = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                            val wasAmbiguous = preferences.getBoolean("ambiguous_request", false)
+                            val permanentlyDenied = !granted && !rationale && wasAmbiguous
                             preferences.edit()
-                                .putBoolean("observed_decision", preferences.getBoolean("observed_decision", false) || granted || rationale)
-                                .putBoolean("ambiguous_request", !granted && !rationale)
+                                .putBoolean(
+                                    "observed_decision",
+                                    preferences.getBoolean("observed_decision", false) ||
+                                        granted || rationale || permanentlyDenied
+                                )
+                                .putBoolean(
+                                    "ambiguous_request",
+                                    !granted && !rationale && !permanentlyDenied
+                                )
                                 .apply()
                         }
                         result.success(null)
