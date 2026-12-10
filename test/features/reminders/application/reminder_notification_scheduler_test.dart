@@ -16,6 +16,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class _Notifications extends Fake implements NotificationService {
   final pending = <int, PendingNotificationRequest>{};
   final scheduled = <int>[];
+  final scheduledTimes = <int, DateTime>{};
   final canceled = <int>[];
   bool failCancel = false;
   bool failSchedule = false;
@@ -44,6 +45,7 @@ class _Notifications extends Fake implements NotificationService {
   }) async {
     if (failSchedule) throw StateError('schedule failed');
     scheduled.add(id);
+    scheduledTimes[id] = scheduledDateTime;
     pending[id] = PendingNotificationRequest(id, title, body, payload);
   }
 }
@@ -78,8 +80,17 @@ void main() {
   late _Permissions permissions;
   late ReminderNotificationScheduler scheduler;
   late ReminderController controller;
+  Future<void>? lastSynchronization;
+
+  Future<void> waitForMutationSync() async {
+    final sync = lastSynchronization;
+    lastSynchronization = null;
+    expect(sync, isNotNull, reason: 'The controller must initiate synchronization');
+    await sync!;
+  }
 
   setUp(() {
+    lastSynchronization = null;
     dataSource = SQLiteReminderDataSource(
       databaseFactory: databaseFactoryFfi,
       databasePath: 'file:scheduling_${sequence++}?mode=memory&cache=shared',
@@ -96,59 +107,88 @@ void main() {
     );
     controller = ReminderController(
       repository: repository,
-      synchronizeNotifications: scheduler.synchronize,
+      synchronizeNotifications: () => lastSynchronization = scheduler.synchronize(),
     );
   });
 
   test('creates, updates, deactivates, reactivates and deletes with a stable ID', () async {
     await controller.createReminder(_reminder('1234567890123456'));
-    await scheduler.synchronize();
+    await waitForMutationSync();
     var reminder = (await repository.getReminders()).single;
     expect(reminder.id, isNot('1234567890123456'));
     final id = notifications.pending.keys.single;
     expect(notifications.pending[id]!.title, reminder.title);
+    expect(notifications.pending[id]!.body, reminder.description);
+    expect(notifications.scheduledTimes[id], reminder.scheduledAt);
     expect(jsonDecode(notifications.pending[id]!.payload!)['id'], reminder.id);
 
     reminder = reminder.copyWith(
-      title: 'Changed',
-      description: 'Updated',
       scheduledAt: reminder.scheduledAt.add(const Duration(hours: 2)),
     );
     await controller.updateReminder(reminder);
-    await scheduler.synchronize();
+    await waitForMutationSync();
     expect(notifications.canceled, [id]);
     expect(notifications.pending.keys, [id]);
-    expect(notifications.pending[id]!.title, 'Changed');
-    expect(notifications.pending[id]!.body, 'Updated');
+    expect(notifications.scheduledTimes[id], reminder.scheduledAt);
     expect(jsonDecode(notifications.pending[id]!.payload!)['at'],
         reminder.scheduledAt.millisecondsSinceEpoch);
+
+    reminder = reminder.copyWith(title: 'Changed');
+    await controller.updateReminder(reminder);
+    await waitForMutationSync();
+    expect(notifications.pending[id]!.title, 'Changed');
+
+    reminder = reminder.copyWith(description: 'Updated');
+    await controller.updateReminder(reminder);
+    await waitForMutationSync();
+    expect(notifications.pending[id]!.body, 'Updated');
+    expect(notifications.canceled, [id, id, id]);
     await scheduler.synchronize();
-    expect(notifications.scheduled, [id, id]);
+    expect(notifications.scheduled, [id, id, id, id]);
 
     reminder = reminder.copyWith(clearDescription: true);
     await controller.updateReminder(reminder);
-    await scheduler.synchronize();
+    await waitForMutationSync();
     expect(notifications.pending[id]!.body, isEmpty);
 
     await controller.setReminderActive(reminderId: reminder.id, isActive: false);
-    await scheduler.synchronize();
+    await waitForMutationSync();
     expect(notifications.pending, isEmpty);
     await controller.setReminderActive(reminderId: reminder.id, isActive: true);
-    await scheduler.synchronize();
+    await waitForMutationSync();
     expect(notifications.pending.keys, [id]);
     await controller.deleteReminder(reminder.id);
-    await scheduler.synchronize();
+    await waitForMutationSync();
     expect(notifications.pending, isEmpty);
   });
 
   test('does not schedule past or inactive reminders, but schedules on activation', () async {
     await controller.createReminder(_reminder('past', at: DateTime.now().subtract(const Duration(minutes: 1))));
+    await waitForMutationSync();
     await controller.createReminder(_reminder('inactive', active: false));
-    await scheduler.synchronize();
+    await waitForMutationSync();
     expect(notifications.pending, isEmpty);
     await controller.setReminderActive(reminderId: 'inactive', isActive: true);
-    await scheduler.synchronize();
+    await waitForMutationSync();
     expect(notifications.pending, hasLength(1));
+  });
+
+  test('moving a reminder to the past cancels only its notification', () async {
+    await controller.createReminder(_reminder('changed'));
+    await waitForMutationSync();
+    final changedId = notifications.pending.keys.single;
+    await controller.createReminder(_reminder('other'));
+    await waitForMutationSync();
+    final otherId = notifications.pending.keys.singleWhere((id) => id != changedId);
+
+    final reminder = (await repository.getReminderById('changed'))!;
+    await controller.updateReminder(
+      reminder.copyWith(scheduledAt: DateTime.now().subtract(const Duration(minutes: 1))),
+    );
+    await waitForMutationSync();
+
+    expect(notifications.pending.keys, [otherId]);
+    expect(notifications.canceled, [changedId]);
   });
 
   test('reconciles persisted reminders and avoids duplicating unchanged notifications', () async {

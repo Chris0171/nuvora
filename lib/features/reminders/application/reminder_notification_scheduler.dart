@@ -85,8 +85,9 @@ class ReminderNotificationScheduler {
     for (final entry in owned.entries) {
       final reminder = desiredById[entry.value];
       final current = byId[entry.key]!;
-      if (!forceReschedule && reminder != null && _matches(current, reminder))
+      if (!forceReschedule && reminder != null && _matches(current, reminder)) {
         continue;
+      }
       try {
         await notifications.cancelNotification(entry.key);
         byId.remove(entry.key);

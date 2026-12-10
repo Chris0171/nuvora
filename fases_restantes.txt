@@ -20,11 +20,6 @@ Fase 7 — Sistema de notificaciones
 
 7C — Scheduling
 
-Programar notificaciones.
-Cancelarlas.
-Actualizarlas.
-Reprogramarlas.
-
 7D — Reminder → Notification
 
 Conectar Reminder.scheduledAt.
