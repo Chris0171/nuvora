@@ -265,8 +265,57 @@ void main() {
       final columnNames = columns.map((row) => row['name']).toSet();
       expect(columnNames, contains('archived'));
       expect(columnNames, contains('deleted_at'));
+      expect(columnNames, contains('time_zone'));
       final notificationId = await migrated.notificationIdFor('legacy-rem', {});
       expect((await migrated.getNotificationIds())['legacy-rem'], notificationId);
+      final occurrenceId = await migrated.occurrenceNotificationIdFor('legacy-rem', 123, {});
+      expect(occurrenceId, isNot(notificationId));
+      expect((await migrated.getOccurrenceNotificationIds())[('legacy-rem', 123)], occurrenceId);
+      await migrated.setTimeZoneIfMissing('legacy-rem', 'Europe/Madrid');
+      await migrated.setTimeZoneIfMissing('legacy-rem', 'UTC');
+      expect((await migrated.getReminderById('legacy-rem'))!.timeZone, 'Europe/Madrid');
+    });
+
+    test('upgrades v3 while preserving existing notification IDs', () async {
+      final path = 'reminder_v3_migration_${DateTime.now().microsecondsSinceEpoch}_${_dbCounter++}.db';
+      final oldDb = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onCreate: (db, _) async {
+            await db.execute('''
+              CREATE TABLE reminders (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT,
+                scheduled_at INTEGER NOT NULL, reminder_type TEXT NOT NULL,
+                is_active INTEGER NOT NULL, related_item_id TEXT,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                archived INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE reminder_notification_ids (
+                reminder_id TEXT PRIMARY KEY, notification_id INTEGER NOT NULL UNIQUE
+              )
+            ''');
+            await db.insert('reminder_notification_ids', {
+              'reminder_id': 'existing', 'notification_id': 1000000000,
+            });
+          },
+        ),
+      );
+      await oldDb.close();
+      final migrated = SQLiteReminderDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: path,
+      );
+      addTearDown(() async {
+        await (await migrated.db).close();
+        await databaseFactoryFfi.deleteDatabase(path);
+      });
+      expect((await migrated.getNotificationIds())['existing'], 1000000000);
+      final id = await migrated.occurrenceNotificationIdFor('existing', 123, {});
+      expect(id, 1000000001);
+      expect(await migrated.occurrenceNotificationIdFor('existing', 123, {}), id);
     });
   });
 

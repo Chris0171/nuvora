@@ -1,10 +1,24 @@
+import 'dart:async';
+
+import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 
 class TaskController {
-	TaskController({required this.repository});
+	TaskController({required this.repository, this.synchronizeNotifications});
 
 	final TaskRepository repository;
+	final Future<void> Function()? synchronizeNotifications;
+	static const _log = AppLogger('TaskController');
+
+	Future<void> _synchronizeReminders() async {
+		if (synchronizeNotifications == null) return;
+		try {
+			await synchronizeNotifications!();
+		} catch (error, stack) {
+			_log.error('Task saved but reminder synchronization failed', error, stack);
+		}
+	}
 
 	Future<List<Task>> loadTasks() async {
 		return repository.getTasks();
@@ -20,10 +34,12 @@ class TaskController {
 
 	Future<void> createTask(Task task) async {
 		await repository.createTask(task);
+		unawaited(_synchronizeReminders());
 	}
 
 	Future<void> updateTask(Task task) async {
 		await repository.updateTask(task);
+		unawaited(_synchronizeReminders());
 	}
 
 	Future<void> archiveTask(Task task) async {
@@ -33,6 +49,7 @@ class TaskController {
 				deletedAt: task.deletedAt,
 			),
 		);
+		unawaited(_synchronizeReminders());
 	}
 
 	Future<void> unarchiveTask(Task task) async {
@@ -42,10 +59,12 @@ class TaskController {
 				deletedAt: task.deletedAt,
 			),
 		);
+		unawaited(_synchronizeReminders());
 	}
 
 	Future<void> deleteTask(String taskId) async {
 		await repository.deleteTask(taskId);
+		unawaited(_synchronizeReminders());
 	}
 
 	Future<void> markTaskAsCompleted({

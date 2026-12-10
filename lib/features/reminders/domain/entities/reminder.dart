@@ -6,6 +6,7 @@ class Reminder {
 		required this.title,
 		this.description,
 		required this.scheduledAt,
+		this.timeZone,
 		this.relatedItemId,
 		required this.type,
 		required this.isActive,
@@ -19,6 +20,7 @@ class Reminder {
 	final String title;
 	final String? description;
 	final DateTime scheduledAt;
+	final String? timeZone;
 	final String? relatedItemId;
 	final ReminderType type;
 	final bool isActive;
@@ -33,6 +35,8 @@ class Reminder {
 		String? description,
 		bool clearDescription = false,
 		DateTime? scheduledAt,
+		String? timeZone,
+		bool clearTimeZone = false,
 		String? relatedItemId,
 		ReminderType? type,
 		bool? isActive,
@@ -46,6 +50,7 @@ class Reminder {
 			title: title ?? this.title,
 			description: clearDescription ? null : description ?? this.description,
 			scheduledAt: scheduledAt ?? this.scheduledAt,
+			timeZone: clearTimeZone ? null : timeZone ?? this.timeZone,
 			relatedItemId: relatedItemId ?? this.relatedItemId,
 			type: type ?? this.type,
 			isActive: isActive ?? this.isActive,

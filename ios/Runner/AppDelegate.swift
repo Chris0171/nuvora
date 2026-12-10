@@ -44,5 +44,17 @@ import UserNotifications
         result(FlutterMethodNotImplemented)
       }
     }
+    let timeZoneChannel = FlutterMethodChannel(
+      name: "nuvora/timezone",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    timeZoneChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "current":
+        result(TimeZone.current.identifier)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

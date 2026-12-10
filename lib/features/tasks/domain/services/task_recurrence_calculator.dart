@@ -7,16 +7,20 @@ class TaskRecurrenceCalculator {
 	static DateTime? nextOccurrence({
 		required RepeatType repeatType,
 		required DateTime fromDate,
+		bool useUtcCalendar = false,
 	}) {
+		final date = useUtcCalendar
+			? DateTime.utc(fromDate.year, fromDate.month, fromDate.day)
+			: _dateOnly(fromDate);
 		switch (repeatType) {
 			case RepeatType.none:
 				return null;
 			case RepeatType.daily:
-				return _dateOnly(fromDate).add(const Duration(days: 1));
+				return date.add(const Duration(days: 1));
 			case RepeatType.weekly:
-				return _dateOnly(fromDate).add(const Duration(days: 7));
+				return date.add(const Duration(days: 7));
 			case RepeatType.monthly:
-				return _nextMonthly(_dateOnly(fromDate));
+				return _nextMonthly(date);
 		}
 	}
 
@@ -37,6 +41,8 @@ class TaskRecurrenceCalculator {
 		final int targetMonth = fromDate.month == 12 ? 1 : fromDate.month + 1;
 		final int maxDayInMonth = DateTime(targetYear, targetMonth + 1, 0).day;
 		final int day = fromDate.day > maxDayInMonth ? maxDayInMonth : fromDate.day;
-		return DateTime(targetYear, targetMonth, day);
+		return fromDate.isUtc
+			? DateTime.utc(targetYear, targetMonth, day)
+			: DateTime(targetYear, targetMonth, day);
 	}
 }

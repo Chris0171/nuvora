@@ -5,6 +5,7 @@ import 'package:nuvora/features/tasks/data/datasources/task_datasource.dart';
 import 'package:nuvora/features/tasks/data/repositories/task_repository_impl.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
+import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 
 final taskDataSourceProvider = Provider<TaskDataSource>((ref) {
 	return SQLiteTaskDataSource();
@@ -15,7 +16,10 @@ final taskRepositoryProvider = Provider<TaskRepository>((ref) {
 });
 
 final taskControllerProvider = Provider<TaskController>((ref) {
-	return TaskController(repository: ref.read(taskRepositoryProvider));
+	return TaskController(
+		repository: ref.read(taskRepositoryProvider),
+		synchronizeNotifications: ref.read(reminderNotificationSchedulerProvider).synchronize,
+	);
 });
 
 final tasksProvider = FutureProvider<List<Task>>((ref) async {

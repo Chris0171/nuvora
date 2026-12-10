@@ -132,6 +132,23 @@ void main() {
     sync.complete();
   });
 
+  test('saves the device time zone and preserves CRUD on lookup failure', () async {
+    controller = ReminderController(
+      repository: repo,
+      currentTimeZone: () async => 'Europe/Madrid',
+    );
+    await controller.createReminder(_reminder());
+    expect(repo.lastCreated!.timeZone, 'Europe/Madrid');
+
+    controller = ReminderController(
+      repository: repo,
+      currentTimeZone: () async => throw StateError('timezone unavailable'),
+    );
+    await controller.updateReminder(_reminder().copyWith(timeZone: 'Europe/Madrid'));
+    expect(repo.lastUpdated, isNotNull);
+    expect(repo.lastUpdated!.timeZone, isNull);
+  });
+
   test('updateReminder delegates', () async {
     final reminder = _reminder(id: 'u1');
     await controller.updateReminder(reminder);

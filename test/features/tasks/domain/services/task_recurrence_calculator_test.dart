@@ -15,6 +15,21 @@ void main() {
 			expect(result, isNull);
 		});
 
+		test('keeps task dates local unless UTC calendar arithmetic is requested', () {
+			final original = DateTime.utc(2026, 3, 28);
+			final taskDate = TaskRecurrenceCalculator.nextOccurrence(
+				repeatType: RepeatType.daily,
+				fromDate: original,
+			);
+			final calendarDate = TaskRecurrenceCalculator.nextOccurrence(
+				repeatType: RepeatType.daily,
+				fromDate: original,
+				useUtcCalendar: true,
+			);
+			expect(taskDate!.isUtc, isFalse);
+			expect(calendarDate, DateTime.utc(2026, 3, 29));
+		});
+
 		test('adds one day for daily', () {
 			final result = TaskRecurrenceCalculator.nextOccurrence(
 				repeatType: RepeatType.daily,

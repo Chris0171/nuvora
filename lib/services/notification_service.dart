@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 /// Service for managing local notifications on Android and iOS.
@@ -31,6 +32,39 @@ class NotificationService {
 
   /// Returns true if the notification service has been initialized.
   bool get isInitialized => _isInitialized;
+  static bool _timeZonesInitialized = false;
+
+  static tz.Location resolveTimeZone(String name) {
+    if (!_timeZonesInitialized) {
+      tzdata.initializeTimeZones();
+      _timeZonesInitialized = true;
+    }
+    try {
+      return tz.getLocation(name);
+    } on tz.LocationNotFoundException {
+      final match = RegExp(r'^(?:GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?$').firstMatch(name);
+      if (match == null) rethrow;
+      final hours = int.parse(match[2]!);
+      final minutes = int.parse(match[3] ?? '0');
+      if (hours > 23 || minutes > 59) rethrow;
+      final offset = (hours * 60 + minutes) * 60000 * (match[1] == '-' ? -1 : 1);
+      return tz.Location(name, [], [], [tz.TimeZone(offset, isDst: false, abbreviation: name)]);
+    }
+  }
+
+  Future<String?> currentTimeZone() async {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
+      return null;
+    }
+    final name = await const MethodChannel('nuvora/timezone').invokeMethod<String>('current');
+    if (name == null || name.isEmpty) {
+      throw const NotificationOperationException('Could not determine the device time zone');
+    }
+    resolveTimeZone(name);
+    return name;
+  }
 
   /// Initializes the notification service.
   ///

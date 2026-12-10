@@ -1,14 +1,21 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart' hide Priority;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
+import 'package:nuvora/core/constants/repeat_type.dart';
+import 'package:nuvora/core/constants/priority.dart';
+import 'package:nuvora/features/notes/domain/entities/note.dart';
+import 'package:nuvora/features/notes/domain/repositories/note_repository.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_controller.dart';
 import 'package:nuvora/features/reminders/application/reminder_notification_scheduler.dart';
 import 'package:nuvora/features/reminders/data/datasources/sqlite_reminder_datasource.dart';
 import 'package:nuvora/features/reminders/data/repositories/reminder_repository_impl.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
+import 'package:nuvora/features/tasks/application/controllers/task_controller.dart';
+import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 import 'package:nuvora/services/notification_service.dart';
 import 'package:nuvora/services/permission_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -20,6 +27,12 @@ class _Notifications extends Fake implements NotificationService {
   final canceled = <int>[];
   bool failCancel = false;
   bool failSchedule = false;
+  int? failAfter;
+  String? zone = 'Europe/Madrid';
+  String? failTitle;
+
+  @override
+  Future<String?> currentTimeZone() async => zone;
 
   @override
   Future<void> initialize() async {}
@@ -43,7 +56,10 @@ class _Notifications extends Fake implements NotificationService {
     required DateTime scheduledDateTime,
     String? payload,
   }) async {
-    if (failSchedule) throw StateError('schedule failed');
+    if (failSchedule || title == failTitle ||
+        (failAfter != null && scheduled.length >= failAfter!)) {
+      throw StateError('schedule failed');
+    }
     scheduled.add(id);
     scheduledTimes[id] = scheduledDateTime;
     pending[id] = PendingNotificationRequest(id, title, body, payload);
@@ -59,6 +75,29 @@ class _Permissions extends Fake implements PermissionService {
     if (fail) throw StateError('permission failure');
     return value;
   }
+}
+
+class _Tasks extends Fake implements TaskRepository {
+  final items = <Task>[];
+
+  @override
+  Future<List<Task>> getTasks() async => List.of(items);
+
+  @override
+  Future<void> updateTask(Task task) async {
+    items[items.indexWhere((item) => item.id == task.id)] = task;
+  }
+
+  @override
+  Future<void> deleteTask(String taskId) async {
+    items.removeWhere((item) => item.id == taskId);
+  }
+}
+
+class _Notes extends Fake implements NoteRepository {
+  final items = <Note>[];
+  @override
+  Future<List<Note>> getNotes() async => List.of(items);
 }
 
 Reminder _reminder(String id, {DateTime? at, bool active = true}) => Reminder(
@@ -80,6 +119,7 @@ void main() {
   late _Permissions permissions;
   late ReminderNotificationScheduler scheduler;
   late ReminderController controller;
+  late _Tasks tasks;
   Future<void>? lastSynchronization;
 
   Future<void> waitForMutationSync() async {
@@ -98,11 +138,13 @@ void main() {
     repository = ReminderRepositoryImpl(dataSource: dataSource);
     notifications = _Notifications();
     permissions = _Permissions();
+    tasks = _Tasks();
     scheduler = ReminderNotificationScheduler(
       repository: repository,
       dataSource: dataSource,
       notifications: notifications,
       permissions: permissions,
+      tasks: tasks,
       platform: TargetPlatform.android,
     );
     controller = ReminderController(
@@ -286,6 +328,303 @@ void main() {
     permissions.fail = false;
     await scheduler.synchronize();
     expect(notifications.pending, isEmpty);
+  });
+
+  test('recurring reminders preserve wall time through the spring DST gap', () async {
+    final now = DateTime.utc(2026, 3, 28);
+    final recurring = Reminder(
+      id: 'daily', title: 'Daily', description: 'Details',
+      scheduledAt: DateTime.utc(2026, 3, 28, 1, 30),
+      timeZone: 'Europe/Madrid', relatedItemId: 'task',
+      type: ReminderType.task, isActive: true, createdAt: now,
+    );
+    tasks.items.add(Task(
+      id: 'task', title: 'Task', createdAt: now, isCompleted: false,
+      priority: Priority.medium, repeatType: RepeatType.daily,
+    ));
+    for (var i = 0; i < 60; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    await repository.createReminder(recurring);
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+
+    await iosScheduler.synchronize();
+    final dates = notifications.pending.keys
+        .where(notifications.scheduledTimes.containsKey)
+        .map((id) => notifications.scheduledTimes[id]!.toUtc()).toList()..sort();
+    expect(dates, [
+      DateTime.utc(2026, 3, 28, 1, 30),
+      DateTime.utc(2026, 3, 29, 1),
+      DateTime.utc(2026, 3, 30, 0, 30),
+      DateTime.utc(2026, 3, 31, 0, 30),
+    ]);
+    final ids = notifications.pending.keys.toSet();
+    await iosScheduler.synchronize();
+    expect(notifications.pending.keys.toSet(), ids);
+    expect(notifications.scheduled, hasLength(4));
+    final recreated = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+    await recreated.synchronize();
+    expect(notifications.pending.keys.toSet(), ids);
+    expect(notifications.scheduled, hasLength(4));
+  });
+
+  test('recurring reminders choose the first occurrence in the autumn DST overlap', () async {
+    final now = DateTime.utc(2026, 10, 24);
+    tasks.items.add(Task(
+      id: 'task', title: 'Task', createdAt: now, isCompleted: false,
+      priority: Priority.medium, repeatType: RepeatType.daily,
+    ));
+    for (var i = 0; i < 61; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    await repository.createReminder(Reminder(
+      id: 'daily', title: 'Daily', scheduledAt: DateTime.utc(2026, 10, 24, 0, 30),
+      timeZone: 'Europe/Madrid', relatedItemId: 'task',
+      type: ReminderType.task, isActive: true, createdAt: now,
+    ));
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+
+    await iosScheduler.synchronize();
+    final dates = notifications.scheduledTimes.values.map((date) => date.toUtc()).toList()..sort();
+    expect(dates, [
+      DateTime.utc(2026, 10, 24, 0, 30),
+      DateTime.utc(2026, 10, 25, 0, 30),
+      DateTime.utc(2026, 10, 26, 1, 30),
+    ]);
+  });
+
+  test('monthly recurrence follows task clamping across a leap year', () async {
+    final now = DateTime.utc(2024, 1, 1);
+    tasks.items.add(Task(
+      id: 'task', title: 'Task', createdAt: now, isCompleted: false,
+      priority: Priority.medium, repeatType: RepeatType.monthly,
+    ));
+    for (var i = 0; i < 61; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    await repository.createReminder(Reminder(
+      id: 'monthly', title: 'Monthly', scheduledAt: DateTime.utc(2024, 1, 31, 9),
+      timeZone: 'UTC', relatedItemId: 'task',
+      type: ReminderType.task, isActive: true, createdAt: now,
+    ));
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+
+    await iosScheduler.synchronize();
+    final dates = notifications.scheduledTimes.values.map((date) => date.toUtc()).toList()..sort();
+    expect(dates, [DateTime.utc(2024, 1, 31, 9), DateTime.utc(2024, 2, 29, 9), DateTime.utc(2024, 3, 29, 9)]);
+  });
+
+  test('does not extrapolate recurring DST rules beyond bundled zone data', () async {
+    final now = DateTime.utc(2037, 12, 30);
+    tasks.items.add(Task(
+      id: 'task', title: 'Task', createdAt: now, isCompleted: false,
+      priority: Priority.medium, repeatType: RepeatType.daily,
+    ));
+    for (var i = 0; i < 61; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    await repository.createReminder(Reminder(
+      id: 'daily', title: 'Daily', scheduledAt: DateTime.utc(2037, 12, 31, 9),
+      timeZone: 'Europe/Madrid', relatedItemId: 'task',
+      type: ReminderType.task, isActive: true, createdAt: now,
+    ));
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+    await iosScheduler.synchronize();
+    expect(notifications.scheduledTimes.values.map((date) => date.toUtc()), [DateTime.utc(2037, 12, 31, 9)]);
+  });
+
+  test('task recurrence changes and reminder lifecycle reconcile occurrence notifications', () async {
+    final now = DateTime.utc(2026, 12, 1);
+    var task = Task(
+      id: 'task', title: 'Task', createdAt: now, isCompleted: false,
+      priority: Priority.medium, repeatType: RepeatType.daily,
+    );
+    tasks.items.add(task);
+    for (var i = 0; i < 61; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, notes: _Notes(), platform: TargetPlatform.iOS, clock: () => now,
+    );
+    Future<void>? lastTaskSync;
+    final taskController = TaskController(
+      repository: tasks, synchronizeNotifications: () => lastTaskSync = iosScheduler.synchronize(),
+    );
+    final reminderController = ReminderController(
+      repository: repository, synchronizeNotifications: () => lastSynchronization = iosScheduler.synchronize(),
+    );
+    var reminder = Reminder(
+      id: 'daily', title: 'Daily', scheduledAt: DateTime.utc(2026, 11, 30, 9),
+      timeZone: 'UTC', relatedItemId: 'task',
+      type: ReminderType.task, isActive: true, createdAt: now,
+    );
+    await reminderController.createReminder(reminder);
+    await waitForMutationSync();
+    var dates = notifications.pending.keys.where(notifications.scheduledTimes.containsKey)
+        .map((id) => notifications.scheduledTimes[id]!.toUtc()).toList()..sort();
+    expect(dates, [DateTime.utc(2026, 12, 1, 9), DateTime.utc(2026, 12, 2, 9), DateTime.utc(2026, 12, 3, 9)]);
+
+    task = task.copyWith(repeatType: RepeatType.weekly);
+    await taskController.updateTask(task);
+    expect(lastTaskSync, isNotNull);
+    await lastTaskSync!;
+    dates = notifications.pending.keys.where(notifications.scheduledTimes.containsKey)
+        .map((id) => notifications.scheduledTimes[id]!.toUtc()).toList()..sort();
+    expect(dates, [DateTime.utc(2026, 12, 7, 9), DateTime.utc(2026, 12, 14, 9), DateTime.utc(2026, 12, 21, 9)]);
+
+    await reminderController.setReminderActive(reminderId: reminder.id, isActive: false);
+    await waitForMutationSync();
+    expect(notifications.pending, hasLength(61));
+    await reminderController.setReminderActive(reminderId: reminder.id, isActive: true);
+    await waitForMutationSync();
+    expect(notifications.pending, hasLength(64));
+    reminder = (await repository.getReminderById(reminder.id))!.copyWith(
+      title: 'Updated',
+      scheduledAt: DateTime.utc(2026, 11, 30, 10),
+    );
+    await reminderController.updateReminder(reminder);
+    await waitForMutationSync();
+    expect(
+      notifications.pending.values.where((item) => item.title == 'Updated'),
+      hasLength(3),
+    );
+    dates = notifications.pending.keys.where(notifications.scheduledTimes.containsKey)
+        .map((id) => notifications.scheduledTimes[id]!.toUtc()).toList()..sort();
+    expect(dates, [DateTime.utc(2026, 12, 7, 10), DateTime.utc(2026, 12, 14, 10), DateTime.utc(2026, 12, 21, 10)]);
+    reminder = (await repository.getReminderById(reminder.id))!.copyWith(archived: true);
+    await reminderController.updateReminder(reminder);
+    await waitForMutationSync();
+    expect(notifications.pending, hasLength(61));
+    reminder = reminder.copyWith(archived: false);
+    await reminderController.updateReminder(reminder);
+    await waitForMutationSync();
+    expect(notifications.pending, hasLength(64));
+    await taskController.deleteTask(task.id);
+    await lastTaskSync!;
+    expect(notifications.pending, hasLength(61));
+  });
+
+  test('recurring reminders recover permission and cancel when deleted', () async {
+    final now = DateTime.utc(2026, 12, 31);
+    tasks.items.add(Task(
+      id: 'task', title: 'Task', createdAt: now, isCompleted: false,
+      priority: Priority.medium, repeatType: RepeatType.daily,
+    ));
+    for (var i = 0; i < 61; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+    final reminderController = ReminderController(
+      repository: repository, synchronizeNotifications: () => lastSynchronization = iosScheduler.synchronize(),
+    );
+    permissions.value = NotificationPermissionStatus.denied;
+    await reminderController.createReminder(Reminder(
+      id: 'daily', title: 'Daily', scheduledAt: DateTime.utc(2026, 12, 31, 9),
+      relatedItemId: 'task', type: ReminderType.task, isActive: true, createdAt: now,
+    ));
+    await waitForMutationSync();
+    expect(await repository.getReminderById('daily'), isNotNull);
+    expect(notifications.pending, hasLength(61));
+    permissions.value = NotificationPermissionStatus.granted;
+    await iosScheduler.synchronize();
+    expect((await repository.getReminderById('daily'))!.timeZone, 'Europe/Madrid');
+    final dates = notifications.pending.keys.where(notifications.scheduledTimes.containsKey)
+        .map((id) => notifications.scheduledTimes[id]!.toUtc()).toList()..sort();
+    expect(dates, [DateTime.utc(2026, 12, 31, 9), DateTime.utc(2027, 1, 1, 9), DateTime.utc(2027, 1, 2, 9)]);
+    await reminderController.deleteReminder('daily');
+    await waitForMutationSync();
+    expect(notifications.pending, hasLength(61));
+  });
+
+  test('a note link stays one-off even when the reminder type says task', () async {
+    final notes = _Notes();
+    final now = DateTime.now();
+    notes.items.add(Note(
+      id: 'note', title: 'Note', content: 'Content', createdAt: now, isPinned: false,
+    ));
+    final linked = _reminder('note-reminder').copyWith(relatedItemId: 'note');
+    await repository.createReminder(linked);
+    final linkedScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, notes: notes, platform: TargetPlatform.iOS,
+    );
+    await linkedScheduler.synchronize();
+    expect(notifications.pending, hasLength(1));
+    expect(
+      notifications.scheduledTimes.values.single.millisecondsSinceEpoch,
+      linked.scheduledAt.millisecondsSinceEpoch,
+    );
+  });
+
+  test('rolls back newly scheduled occurrences after a scheduling failure', () async {
+    final now = DateTime.utc(2026, 12, 1);
+    tasks.items.add(Task(
+      id: 'task', title: 'Task', createdAt: now, isCompleted: false,
+      priority: Priority.medium, repeatType: RepeatType.daily,
+    ));
+    for (var i = 0; i < 61; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    await repository.createReminder(Reminder(
+      id: 'daily', title: 'Daily', scheduledAt: DateTime.utc(2026, 12, 2, 9),
+      timeZone: 'UTC', relatedItemId: 'task',
+      type: ReminderType.task, isActive: true, createdAt: now,
+    ));
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+    notifications.failAfter = 1;
+    await iosScheduler.synchronize();
+    expect(notifications.pending, hasLength(61));
+    notifications.failAfter = null;
+    await iosScheduler.synchronize();
+    expect(notifications.pending, hasLength(64));
+  });
+
+  test('a scheduling failure does not block another recurring reminder', () async {
+    final now = DateTime.utc(2026, 12, 1);
+    for (final id in ['a', 'b']) {
+      tasks.items.add(Task(
+        id: id, title: id, createdAt: now, isCompleted: false,
+        priority: Priority.medium, repeatType: RepeatType.daily,
+      ));
+      await repository.createReminder(Reminder(
+        id: id, title: id, scheduledAt: DateTime.utc(2026, 12, 2, 9),
+        timeZone: 'UTC', relatedItemId: id,
+        type: ReminderType.task, isActive: true, createdAt: now,
+      ));
+    }
+    for (var i = 0; i < 62; i++) {
+      notifications.pending[i] = PendingNotificationRequest(i, 'Other', '', 'foreign');
+    }
+    notifications.failTitle = 'a';
+    final iosScheduler = ReminderNotificationScheduler(
+      repository: repository, dataSource: dataSource, notifications: notifications,
+      permissions: permissions, tasks: tasks, platform: TargetPlatform.iOS, clock: () => now,
+    );
+    await iosScheduler.synchronize();
+    expect(notifications.pending.values.where((item) => item.title == 'a'), isEmpty);
+    expect(notifications.pending.values.where((item) => item.title == 'b'), hasLength(1));
   });
 
   test('on iOS schedules the earliest reminders within remaining system capacity', () async {

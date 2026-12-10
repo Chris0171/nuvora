@@ -22,11 +22,24 @@ asynchronous, serialized reconciliation; startup and permission changes also
 reconcile pending notifications. Stable notification IDs are stored in the
 reminders database, and failures are logged without failing reminder CRUD.
 
-Notifications use the saved instant in UTC. Android uses exact scheduling when
-available and otherwise uses inexact scheduling, which may be delayed. iOS
-allows at most 64 pending notifications per app; the earliest reminders are
-scheduled within the available capacity, and the rest are reconsidered when the
-app next starts or resumes. Other platforms do not schedule reminders.
+Reminders linked to tasks inherit the task's daily, weekly, or monthly repeat
+setting. One-off reminders retain their saved instant. Recurring occurrences
+use the reminder's saved device time zone and the task recurrence calculator;
+legacy reminders without a zone use the current device zone on first sync.
+Nonexistent local times advance to the first valid instant, and ambiguous times
+use the earlier instant. Unknown related items are not scheduled.
+
+Occurrence IDs are persisted separately from one-off IDs. Notification APIs
+are not transactional: failed operations are logged, newly scheduled
+occurrences are rolled back when possible, and later reconciliations retry.
+Android uses exact scheduling when available and otherwise uses inexact
+scheduling, which may be delayed. Scheduling is limited to the earliest 64
+pending notifications on iOS and 500 on Android, less notifications belonging
+to other features. Future occurrences beyond the limit require a later sync;
+already scheduled occurrences do not require the app to remain open. Other
+platforms do not schedule reminders. The bundled timezone database has a 2037
+transition cutoff for some zones; those recurring occurrences are not scheduled
+from 2038 onward until a newer database is available.
 
 ---
 

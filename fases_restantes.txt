@@ -22,11 +22,6 @@ Fase 7 — Sistema de notificaciones
 
 7D — Reminder → Notification
 
-Conectar Reminder.scheduledAt.
-Crear notificación al crear reminder.
-Actualizar al modificar.
-Cancelar al eliminar/desactivar.
-
 7E — Recurring Notifications
 
 Integrar recurrencia de reminders.

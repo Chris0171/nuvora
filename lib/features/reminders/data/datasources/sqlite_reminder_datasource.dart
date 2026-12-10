@@ -7,16 +7,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class SQLiteReminderDataSource extends SqliteDatasourceBase
     implements ReminderDataSource {
-  SQLiteReminderDataSource({
-    super.databaseFactory,
-    super.databasePath,
-  });
+  SQLiteReminderDataSource({super.databaseFactory, super.databasePath});
 
   @override
   String get databaseName => 'nuvora_reminders.db';
 
   @override
-  int get databaseVersion => 3;
+  int get databaseVersion => 4;
 
   @override
   String get tableName => 'reminders';
@@ -29,6 +26,7 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
         title TEXT NOT NULL,
         description TEXT,
         scheduled_at INTEGER NOT NULL,
+        time_zone TEXT,
         reminder_type TEXT NOT NULL,
         is_active INTEGER NOT NULL,
         related_item_id TEXT,
@@ -51,17 +49,20 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
       'ON $tableName(related_item_id, scheduled_at ASC)',
     );
     await _createNotificationIdsTable(db);
+    await _createOccurrenceIdsTable(db);
   }
 
   @override
-  Future<void> onUpgradeSchema(Database db, int oldVersion, int newVersion) async {
+  Future<void> onUpgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
     if (oldVersion < 2) {
       await db.execute(
         'ALTER TABLE $tableName ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
       );
-      await db.execute(
-        'ALTER TABLE $tableName ADD COLUMN deleted_at INTEGER',
-      );
+      await db.execute('ALTER TABLE $tableName ADD COLUMN deleted_at INTEGER');
       await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_reminders_active_scheduled '
         'ON $tableName(scheduled_at ASC) WHERE deleted_at IS NULL AND is_active = 1',
@@ -78,12 +79,25 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
     if (oldVersion < 3) {
       await _createNotificationIdsTable(db);
     }
+    if (oldVersion < 4) {
+      await db.execute('ALTER TABLE $tableName ADD COLUMN time_zone TEXT');
+      await _createOccurrenceIdsTable(db);
+    }
   }
 
   Future<void> _createNotificationIdsTable(Database db) => db.execute('''
     CREATE TABLE reminder_notification_ids (
       reminder_id TEXT PRIMARY KEY,
       notification_id INTEGER NOT NULL UNIQUE
+    )
+  ''');
+
+  Future<void> _createOccurrenceIdsTable(Database db) => db.execute('''
+    CREATE TABLE reminder_notification_occurrences (
+      reminder_id TEXT NOT NULL,
+      occurrence_at INTEGER NOT NULL,
+      notification_id INTEGER NOT NULL UNIQUE,
+      PRIMARY KEY (reminder_id, occurrence_at)
     )
   ''');
 
@@ -118,9 +132,17 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
         'SELECT MAX(notification_id) AS maximum FROM reminder_notification_ids',
       );
       var id = ((maximum.single['maximum'] as int?) ?? 999999999) + 1;
-      while (occupiedIds.contains(id)) {
+      final occurrenceIds = await txn.query(
+        'reminder_notification_occurrences',
+        columns: ['notification_id'],
+      );
+      final reserved = occurrenceIds
+          .map((row) => row['notification_id']! as int)
+          .toSet();
+      while (occupiedIds.contains(id) || reserved.contains(id)) {
         id++;
       }
+
       if (id > 2147483647) {
         throw StateError('No reminder notification IDs are available');
       }
@@ -132,12 +154,78 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
     });
   }
 
+  Future<Map<(String, int), int>> getOccurrenceNotificationIds() async {
+    final database = await db;
+    final rows = await database.query('reminder_notification_occurrences');
+    return {
+      for (final row in rows)
+        (row['reminder_id']! as String, row['occurrence_at']! as int):
+            row['notification_id']! as int,
+    };
+  }
+
+  Future<int> occurrenceNotificationIdFor(
+    String reminderId,
+    int occurrenceAt,
+    Set<int> occupiedIds,
+  ) async {
+    final database = await db;
+    return database.transaction((txn) async {
+      final existing = await txn.query(
+        'reminder_notification_occurrences',
+        columns: ['notification_id'],
+        where: 'reminder_id = ? AND occurrence_at = ?',
+        whereArgs: [reminderId, occurrenceAt],
+      );
+      if (existing.isNotEmpty) {
+        final id = existing.single['notification_id']! as int;
+        if (!occupiedIds.contains(id)) return id;
+        await txn.delete(
+          'reminder_notification_occurrences',
+          where: 'reminder_id = ? AND occurrence_at = ?',
+          whereArgs: [reminderId, occurrenceAt],
+        );
+      }
+      final rows = await txn.rawQuery('''
+            SELECT MAX(notification_id) AS maximum FROM (
+              SELECT notification_id FROM reminder_notification_ids
+              UNION ALL
+              SELECT notification_id FROM reminder_notification_occurrences
+            )
+          ''');
+      var id = ((rows.single['maximum'] as int?) ?? 999999999) + 1;
+      while (occupiedIds.contains(id)) {
+        id++;
+      }
+      if (id > 2147483647) {
+        throw StateError('No reminder notification IDs are available');
+      }
+      await txn.insert('reminder_notification_occurrences', {
+        'reminder_id': reminderId,
+        'occurrence_at': occurrenceAt,
+        'notification_id': id,
+      });
+      return id;
+    });
+  }
+
+  Future<void> setTimeZoneIfMissing(String reminderId, String timeZone) async {
+    final database = await db;
+    await database.update(
+      tableName,
+      {'time_zone': timeZone},
+      where: 'id = ? AND time_zone IS NULL',
+      whereArgs: [reminderId],
+    );
+  }
+
   Map<String, Object?> _reminderToMap(Reminder reminder) {
     return <String, Object?>{
       'id': reminder.id,
       'title': reminder.title,
       'description': reminder.description,
       'scheduled_at': reminder.scheduledAt.millisecondsSinceEpoch,
+      'time_zone': reminder.timeZone,
       'reminder_type': reminder.type.name,
       'is_active': reminder.isActive ? 1 : 0,
       'related_item_id': reminder.relatedItemId,
@@ -153,7 +241,10 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
       id: map['id']! as String,
       title: map['title']! as String,
       description: map['description'] as String?,
-      scheduledAt: DateTime.fromMillisecondsSinceEpoch(map['scheduled_at']! as int),
+      scheduledAt: DateTime.fromMillisecondsSinceEpoch(
+        map['scheduled_at']! as int,
+      ),
+      timeZone: map['time_zone'] as String?,
       type: ReminderType.values.byName(map['reminder_type']! as String),
       isActive: (map['is_active']! as int) == 1,
       relatedItemId: map['related_item_id'] as String?,
@@ -167,10 +258,7 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
   }
 
   @override
-  Future<List<Reminder>> getReminders({
-    DateTime? from,
-    DateTime? to,
-  }) async {
+  Future<List<Reminder>> getReminders({DateTime? from, DateTime? to}) async {
     final database = await db;
     final clauses = <String>['deleted_at IS NULL'];
     final args = <Object?>[];
@@ -207,7 +295,9 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
   }
 
   @override
-  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+  Future<List<Reminder>> getRemindersByRelatedItemId(
+    String relatedItemId,
+  ) async {
     final database = await db;
     final rows = await database.query(
       tableName,
@@ -260,10 +350,7 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
     final now = DateTime.now().millisecondsSinceEpoch;
     final deleted = await database.update(
       tableName,
-      <String, Object?>{
-        'deleted_at': now,
-        'updated_at': now,
-      },
+      <String, Object?>{'deleted_at': now, 'updated_at': now},
       where: 'id = ? AND deleted_at IS NULL',
       whereArgs: <Object?>[reminderId],
     );

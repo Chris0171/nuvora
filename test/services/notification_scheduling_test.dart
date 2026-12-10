@@ -7,13 +7,16 @@ import 'package:nuvora/services/notification_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+  const timeZoneChannel = MethodChannel('nuvora/timezone');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final calls = <Map<Object?, Object?>>[];
   var exactAllowed = true;
   var revokeDuringSchedule = false;
+  var timeZone = 'Europe/Madrid';
 
   setUpAll(() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(timeZoneChannel, (_) async => timeZone);
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'initialize':
@@ -38,10 +41,12 @@ void main() {
     calls.clear();
     exactAllowed = true;
     revokeDuringSchedule = false;
+    timeZone = 'Europe/Madrid';
   });
 
   tearDownAll(() {
     messenger.setMockMethodCallHandler(channel, null);
+    messenger.setMockMethodCallHandler(timeZoneChannel, null);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -52,6 +57,15 @@ void main() {
     scheduledDateTime: when,
     payload: 'payload',
   );
+
+  test('validates device time zones including fixed offsets', () async {
+    expect(await NotificationService().currentTimeZone(), 'Europe/Madrid');
+    timeZone = 'GMT+05:30';
+    expect(await NotificationService().currentTimeZone(), timeZone);
+    expect(NotificationService.resolveTimeZone(timeZone).timeZone(0).offset, 19800000);
+    timeZone = 'invalid-zone';
+    await expectLater(NotificationService().currentTimeZone(), throwsException);
+  });
 
   test('schedules the selected instant in UTC with exact mode when available', () async {
     final when = DateTime.now().add(const Duration(days: 3));

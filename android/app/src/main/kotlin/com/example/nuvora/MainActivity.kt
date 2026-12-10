@@ -10,6 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
     private val preferences by lazy { getSharedPreferences("notification_permissions", MODE_PRIVATE) }
@@ -42,6 +43,13 @@ class MainActivity : FlutterActivity() {
                             result.error("settings_unavailable", error.message, null)
                         }
                     }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nuvora/timezone")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "current" -> result.success(TimeZone.getDefault().id)
                     else -> result.notImplemented()
                 }
             }

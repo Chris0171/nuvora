@@ -6,11 +6,13 @@ import 'package:nuvora/services/notification_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+  const timeZoneChannel = MethodChannel('nuvora/timezone');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   test('schedules a one-time iOS notification at the selected UTC instant', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     Map<Object?, Object?>? scheduled;
+    messenger.setMockMethodCallHandler(timeZoneChannel, (_) async => 'Europe/Madrid');
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'initialize') {
         final args = call.arguments as Map;
@@ -26,11 +28,13 @@ void main() {
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(timeZoneChannel, null);
       debugDefaultTargetPlatformOverride = null;
     });
 
     final service = NotificationService();
     await service.initialize();
+    expect(await service.currentTimeZone(), 'Europe/Madrid');
     final when = DateTime.now().add(const Duration(days: 1));
     await service.scheduleNotification(
       id: 5, title: 'Title', body: 'Body', scheduledDateTime: when, payload: 'reminder',

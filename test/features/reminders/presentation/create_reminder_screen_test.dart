@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
@@ -80,6 +81,16 @@ Widget _buildSubject({
 }
 
 void main() {
+	TestWidgetsFlutterBinding.ensureInitialized();
+	const timeZoneChannel = MethodChannel('nuvora/timezone');
+	setUpAll(() {
+		TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+			.setMockMethodCallHandler(timeZoneChannel, (_) async => 'UTC');
+	});
+	tearDownAll(() {
+		TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+			.setMockMethodCallHandler(timeZoneChannel, null);
+	});
 	group('CreateReminderScreen', () {
 		testWidgets('renders all form fields', (tester) async {
 			final repo = _FakeReminderRepository([]);
