@@ -390,9 +390,9 @@ class _AnimatedCheckmark extends StatelessWidget {
 			height: 24,
 			decoration: BoxDecoration(
 				shape: BoxShape.circle,
-				color: value ? AppColors.primary : Colors.transparent,
+				color: value ? context.appPrimary : Colors.transparent,
 				border: Border.all(
-					color: value ? AppColors.primary : context.appTextSecondary,
+					color: value ? context.appPrimary : context.appTextSecondary,
 					width: 1.8,
 				),
 			),

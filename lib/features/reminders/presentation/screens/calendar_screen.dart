@@ -403,7 +403,7 @@ class _SectionHeader extends StatelessWidget {
 	Widget build(BuildContext context) {
 		return Row(
 			children: [
-				Icon(icon, size: 18, color: AppColors.primary),
+				Icon(icon, size: 18, color: context.appPrimary),
 				const SizedBox(width: AppSpacing.sm),
 				Text(title, style: AppTypography.headlineSmall),
 				if (count != null) ...[

@@ -133,8 +133,8 @@ class HomeScreen extends ConsumerWidget {
                             minHeight: 8,
                             value: focusScore,
                             backgroundColor: context.appSurfaceSecondary,
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              AppColors.primary,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              context.appPrimary,
                             ),
                           ),
                         ),
@@ -309,7 +309,7 @@ class _ActivityRow extends StatelessWidget {
               color: context.appSurfaceSecondary,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Icon(icon, size: 18, color: AppColors.primary),
+            child: Icon(icon, size: 18, color: context.appPrimary),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(

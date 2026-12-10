@@ -156,8 +156,8 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 													value: value,
 													minHeight: 8,
 													backgroundColor: context.appSurfaceSecondary,
-													valueColor: const AlwaysStoppedAnimation<Color>(
-														AppColors.primary,
+													valueColor: AlwaysStoppedAnimation<Color>(
+														context.appPrimary,
 													),
 												);
 											},

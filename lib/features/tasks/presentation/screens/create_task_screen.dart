@@ -128,7 +128,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
               ListTile(
                 title: const Text('No category'),
                 leading: _selectedCategoryId == null
-                    ? const Icon(Icons.check_circle, color: AppColors.primary)
+                    ? Icon(Icons.check_circle, color: context.appPrimary)
                     : const Icon(Icons.circle_outlined),
                 onTap: () => Navigator.of(context).pop('__none__'),
               ),
@@ -136,7 +136,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 (category) => ListTile(
                   title: Text(category.name),
                   leading: _selectedCategoryId == category.id
-                      ? const Icon(Icons.check_circle, color: AppColors.primary)
+                      ? Icon(Icons.check_circle, color: context.appPrimary)
                       : const Icon(Icons.circle_outlined),
                   onTap: () => Navigator.of(context).pop(category.id),
                 ),
@@ -319,9 +319,9 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                   controller: _titleController,
                   decoration: InputDecoration(
                     hintText: 'Enter task title',
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.title,
-                      color: AppColors.primary,
+                      color: context.appPrimary,
                     ),
                   ),
                   style: AppTypography.bodyMedium,
@@ -345,9 +345,9 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                   controller: _descriptionController,
                   decoration: InputDecoration(
                     hintText: 'Add task details',
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.description,
-                      color: AppColors.primary,
+                      color: context.appPrimary,
                     ),
                   ),
                   style: AppTypography.bodyMedium,

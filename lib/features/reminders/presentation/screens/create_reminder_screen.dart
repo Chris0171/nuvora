@@ -278,9 +278,9 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                   controller: _titleController,
                   decoration: InputDecoration(
                     hintText: 'Enter reminder title',
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.title,
-                      color: AppColors.primary,
+                      color: context.appPrimary,
                     ),
                   ),
                   style: AppTypography.bodyMedium,
@@ -304,9 +304,9 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                   controller: _descriptionController,
                   decoration: InputDecoration(
                     hintText: 'Enter reminder details (optional)',
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.description,
-                      color: AppColors.primary,
+                      color: context.appPrimary,
                     ),
                   ),
                   style: AppTypography.bodyMedium,
@@ -384,7 +384,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                     ),
                     Switch(
                       value: _isActive,
-                      activeThumbColor: AppColors.primary,
+                      activeThumbColor: context.appPrimary,
                       activeTrackColor: context.appPrimaryContainer,
                       onChanged: (value) {
                         setState(() => _isActive = value);

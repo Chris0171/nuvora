@@ -37,6 +37,7 @@ class SettingsController extends AsyncNotifier<UserSettings> {
 
   Future<void> updateSettings({
     ThemePreference? themePreference,
+    AccentColorPreference? accentColor,
     bool? notificationsEnabled,
     String? language,
   }) async {
@@ -45,6 +46,7 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     await saveSettings(
       current.copyWith(
         themePreference: themePreference,
+        accentColor: accentColor,
         notificationsEnabled: notificationsEnabled,
         language: language,
       ),

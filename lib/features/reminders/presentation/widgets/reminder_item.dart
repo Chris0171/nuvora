@@ -185,7 +185,7 @@ class _ReminderItemState extends State<ReminderItem> {
 																	borderRadius: BorderRadius.circular(AppRadius.full),
 																	border: Border.all(
 																		color: isActive
-																			? AppColors.primary.withValues(alpha: 0.2)
+																			? context.appPrimary.withValues(alpha: 0.2)
 																			: context.appBorder,
 																	),
 																),
@@ -275,7 +275,7 @@ class _ReminderItemState extends State<ReminderItem> {
 													label: toggleSemanticsLabel,
 													child: Switch(
 														value: isActive,
-														activeThumbColor: AppColors.primary,
+														activeThumbColor: context.appPrimary,
 														activeTrackColor: context.appPrimaryContainer,
 														onChanged: widget.onToggleActive,
 													),

@@ -83,10 +83,14 @@ void main() {
 
     await container
         .read(settingsControllerProvider.notifier)
-        .updateSettings(themePreference: ThemePreference.dark);
+        .updateSettings(
+          themePreference: ThemePreference.dark,
+          accentColor: AccentColorPreference.violet,
+        );
 
     expect(container.read(userSettingsProvider).value, repository.settings);
     expect(repository.settings.themePreference, ThemePreference.dark);
+    expect(repository.settings.accentColor, AccentColorPreference.violet);
     expect(repository.settings.notificationsEnabled, isFalse);
     expect(repository.settings.language, 'es');
   });

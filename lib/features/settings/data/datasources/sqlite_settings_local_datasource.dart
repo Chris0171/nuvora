@@ -13,7 +13,7 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   String get databaseName => 'nuvora_settings.db';
 
   @override
-  int get databaseVersion => 2;
+  int get databaseVersion => 3;
 
   @override
   String get tableName => 'user_settings';
@@ -26,7 +26,9 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
         notifications_enabled INTEGER NOT NULL DEFAULT 1,
         language TEXT NOT NULL DEFAULT 'en',
         theme_mode TEXT NOT NULL DEFAULT 'system'
-          CHECK (theme_mode IN ('system', 'light', 'dark'))
+          CHECK (theme_mode IN ('system', 'light', 'dark')),
+        accent_color TEXT NOT NULL DEFAULT 'blue'
+          CHECK (accent_color IN ('indigo', 'blue', 'teal', 'violet', 'rose'))
       )
     ''');
   }
@@ -48,6 +50,13 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
         SET theme_mode = CASE WHEN dark_mode = 1 THEN 'dark' ELSE 'system' END
       ''');
     }
+    if (oldVersion < 3) {
+      await db.execute('''
+        ALTER TABLE $tableName
+        ADD COLUMN accent_color TEXT NOT NULL DEFAULT 'blue'
+          CHECK (accent_color IN ('indigo', 'blue', 'teal', 'violet', 'rose'))
+      ''');
+    }
   }
 
   @override
@@ -63,9 +72,19 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
     final row = rows.single;
     return UserSettings(
       themePreference: _themePreferenceFromValue(row['theme_mode'] as String?),
+      accentColor: _accentColorFromValue(row['accent_color'] as String?),
       notificationsEnabled: (row['notifications_enabled'] as int? ?? 1) == 1,
       language: row['language'] as String? ?? 'en',
     );
+  }
+
+  AccentColorPreference _accentColorFromValue(String? value) {
+    if (value == null) return AccentColorPreference.blue;
+    for (final preference in AccentColorPreference.values) {
+      if (preference.name == value) return preference;
+    }
+    logger.warning('Invalid stored accent color; using blue', value);
+    return AccentColorPreference.blue;
   }
 
   ThemePreference _themePreferenceFromValue(String? value) {
@@ -84,6 +103,7 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
       'notifications_enabled': settings.notificationsEnabled ? 1 : 0,
       'language': settings.language,
       'theme_mode': settings.themePreference.name,
+      'accent_color': settings.accentColor.name,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:nuvora/core/theme/app_colors.dart';
+import 'package:nuvora/core/theme/app_design_system.dart'
+    show AppThemeColors;
 import 'package:nuvora/core/theme/app_radius.dart';
 import 'package:nuvora/core/theme/app_spacing.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
@@ -47,7 +48,7 @@ class ShellContainer extends StatelessWidget {
                     color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.72),
                     borderRadius: BorderRadius.circular(AppRadius.xl),
                     border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.08),
+                      color: context.appPrimary.withValues(alpha: 0.08),
                     ),
                     boxShadow: [
                       BoxShadow(

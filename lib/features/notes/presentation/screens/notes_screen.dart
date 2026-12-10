@@ -314,7 +314,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 					borderRadius: BorderRadius.circular(AppRadius.xl),
 					side: BorderSide(color: context.appBorder),
 				),
-				icon: const Icon(Icons.add, color: AppColors.primary),
+				icon: Icon(Icons.add, color: context.appPrimary),
 				label: const Text('New Note'),
 			),
 		);
@@ -788,7 +788,7 @@ class _SectionHeader extends StatelessWidget {
 	Widget build(BuildContext context) {
 		return Row(
 			children: [
-				Icon(icon, size: 18, color: AppColors.primary),
+				Icon(icon, size: 18, color: context.appPrimary),
 				const SizedBox(width: AppSpacing.sm),
 				Text(title, style: AppTypography.headlineSmall),
 				if (count != null) ...[

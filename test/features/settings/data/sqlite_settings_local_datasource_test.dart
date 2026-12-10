@@ -25,6 +25,7 @@ void main() {
     final settings = await dataSource.getSettings();
 
     expect(settings.themePreference, ThemePreference.system);
+    expect(settings.accentColor, AccentColorPreference.blue);
     expect(settings.notificationsEnabled, isTrue);
     expect(settings.language, 'en');
   });
@@ -34,6 +35,7 @@ void main() {
     addTearDown(() async => (await dataSource.db).close());
     const saved = UserSettings(
       themePreference: ThemePreference.dark,
+      accentColor: AccentColorPreference.rose,
       notificationsEnabled: false,
       language: 'es',
     );
@@ -41,6 +43,7 @@ void main() {
     await dataSource.saveSettings(saved);
     final restored = await dataSource.getSettings();
     expect(restored.themePreference, ThemePreference.dark);
+    expect(restored.accentColor, AccentColorPreference.rose);
     expect(restored.notificationsEnabled, isFalse);
     expect(restored.language, 'es');
 
@@ -49,6 +52,7 @@ void main() {
     );
     final updated = await dataSource.getSettings();
     expect(updated.themePreference, ThemePreference.light);
+    expect(updated.accentColor, AccentColorPreference.rose);
     expect(updated.notificationsEnabled, isFalse);
     expect(updated.language, 'en');
   });
@@ -61,6 +65,36 @@ void main() {
       await dataSource.saveSettings(UserSettings(themePreference: preference));
       expect((await dataSource.getSettings()).themePreference, preference);
     }
+  });
+
+  test('serializes every accent color preference', () async {
+    final dataSource = _inMemoryDataSource();
+    addTearDown(() async => (await dataSource.db).close());
+
+    for (final preference in AccentColorPreference.values) {
+      await dataSource.saveSettings(UserSettings(accentColor: preference));
+      expect((await dataSource.getSettings()).accentColor, preference);
+    }
+  });
+
+  test('falls back to the default accent for an unknown stored value', () async {
+    final dataSource = _inMemoryDataSource();
+    addTearDown(() async => (await dataSource.db).close());
+    await dataSource.saveSettings(const UserSettings());
+
+    final database = await dataSource.db;
+    await database.execute('PRAGMA ignore_check_constraints = ON');
+    await database.update(
+      'user_settings',
+      {'accent_color': 'ultraviolet'},
+      where: 'id = ?',
+      whereArgs: [1],
+    );
+
+    expect(
+      (await dataSource.getSettings()).accentColor,
+      AccentColorPreference.blue,
+    );
   });
 
   test('preferences survive reopening the local database', () async {
@@ -77,6 +111,7 @@ void main() {
       await first.saveSettings(
         const UserSettings(
           themePreference: ThemePreference.dark,
+          accentColor: AccentColorPreference.blue,
           notificationsEnabled: false,
           language: 'fr',
         ),
@@ -89,6 +124,7 @@ void main() {
       );
       final restored = await reopened.getSettings();
       expect(restored.themePreference, ThemePreference.dark);
+      expect(restored.accentColor, AccentColorPreference.blue);
       expect(restored.notificationsEnabled, isFalse);
       expect(restored.language, 'fr');
       await (await reopened.db).close();
@@ -134,6 +170,7 @@ void main() {
     try {
       final settings = await migrated.getSettings();
       expect(settings.themePreference, ThemePreference.dark);
+      expect(settings.accentColor, AccentColorPreference.blue);
       expect(settings.notificationsEnabled, isFalse);
       expect(settings.language, 'es');
     } finally {
@@ -176,6 +213,57 @@ void main() {
         (await migrated.getSettings()).themePreference,
         ThemePreference.system,
       );
+      expect(
+        (await migrated.getSettings()).accentColor,
+        AccentColorPreference.blue,
+      );
+    } finally {
+      await (await migrated.db).close();
+      await databaseFactoryFfi.deleteDatabase(databasePath);
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('upgrades existing 9B settings with the default accent color', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'nuvora_settings_v2_migration_',
+    );
+    final databasePath = p.join(directory.path, 'settings_v2.db');
+    final oldDatabase = await databaseFactoryFfi.openDatabase(
+      databasePath,
+      options: OpenDatabaseOptions(
+        version: 2,
+        onCreate: (db, version) async {
+          await db.execute('''
+            CREATE TABLE user_settings (
+              id INTEGER PRIMARY KEY CHECK (id = 1),
+              notifications_enabled INTEGER NOT NULL DEFAULT 1,
+              language TEXT NOT NULL DEFAULT 'en',
+              theme_mode TEXT NOT NULL DEFAULT 'system'
+                CHECK (theme_mode IN ('system', 'light', 'dark'))
+            )
+          ''');
+          await db.insert('user_settings', {
+            'id': 1,
+            'notifications_enabled': 0,
+            'language': 'fr',
+            'theme_mode': 'dark',
+          });
+        },
+      ),
+    );
+    await oldDatabase.close();
+
+    final migrated = SQLiteSettingsLocalDataSource(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: databasePath,
+    );
+    try {
+      final settings = await migrated.getSettings();
+      expect(settings.themePreference, ThemePreference.dark);
+      expect(settings.accentColor, AccentColorPreference.blue);
+      expect(settings.notificationsEnabled, isFalse);
+      expect(settings.language, 'fr');
     } finally {
       await (await migrated.db).close();
       await databaseFactoryFfi.deleteDatabase(databasePath);

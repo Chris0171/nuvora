@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
+import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_controller.dart';
@@ -62,6 +63,25 @@ void main() {
         Theme.of(tester.element(find.byType(AppShell))).brightness;
 
     expect(app().themeMode, ThemeMode.system);
+    expect(
+      app().theme!.colorScheme.primary,
+      buildAppTheme().colorScheme.primary,
+    );
+
+    await container
+        .read(settingsControllerProvider.notifier)
+        .updateSettings(accentColor: AccentColorPreference.blue);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final blueSeed = Color(AccentColorPreference.blue.seedColorValue);
+    expect(
+      app().theme!.colorScheme.primary,
+      buildAppTheme(seedColor: blueSeed).colorScheme.primary,
+    );
+    expect(
+      app().darkTheme!.colorScheme.primary,
+      buildDarkAppTheme(seedColor: blueSeed).colorScheme.primary,
+    );
 
     await container
         .read(settingsControllerProvider.notifier)

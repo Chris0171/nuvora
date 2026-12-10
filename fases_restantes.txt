@@ -46,16 +46,7 @@ Fase 9 — Settings MVP
 
 9B — Theme
 
-System.
-Light.
-Dark.
-Persistencia.
-
 9C — Appearance
-
-Accent color.
-Type size si realmente aporta valor.
-Persistencia.
 
 9D — Notifications Settings
 

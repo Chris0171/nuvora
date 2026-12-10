@@ -61,8 +61,8 @@ class AppLoadingState extends StatelessWidget {
 									border: Border.all(color: context.appBorder),
 									borderRadius: BorderRadius.circular(AppRadius.xl),
 								),
-								child: const Center(
-									child: CircularProgressIndicator(color: AppColors.primary),
+								child: Center(
+									child: CircularProgressIndicator(color: context.appPrimary),
 								),
 							),
 							const SizedBox(height: AppSpacing.lg),
@@ -125,7 +125,7 @@ class AppEmptyState extends StatelessWidget {
 										),
 									],
 								),
-								child: Icon(icon, size: 44, color: AppColors.primary),
+								child: Icon(icon, size: 44, color: context.appPrimary),
 							),
 							const SizedBox(height: AppSpacing.lg),
 							Text(

@@ -110,7 +110,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             height: 8,
                             decoration: BoxDecoration(
                               color: selected
-                                  ? AppColors.primary
+                                  ? context.appPrimary
                                   : context.appTextTertiary.withValues(alpha: 0.35),
                               borderRadius: BorderRadius.circular(AppRadius.full),
                             ),
@@ -242,7 +242,7 @@ class _FeatureCard extends StatelessWidget {
               color: context.appPrimaryContainer,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Icon(icon, color: AppColors.primary, size: 20),
+            child: Icon(icon, color: context.appPrimary, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(

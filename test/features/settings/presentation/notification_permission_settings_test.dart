@@ -77,6 +77,7 @@ void main() {
     final settingsRepository = _MemorySettingsRepository(
       const UserSettings(
         themePreference: ThemePreference.dark,
+        accentColor: AccentColorPreference.rose,
         notificationsEnabled: false,
         language: 'es',
       ),
@@ -93,8 +94,35 @@ void main() {
       find.byKey(const ValueKey('settings-theme-preference')),
     );
     expect(themeSelector.selected, {ThemePreference.dark});
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.byKey(const ValueKey('settings-accent-color-rose')),
+          )
+          .selected,
+      isTrue,
+    );
     expect(find.text('Off'), findsOneWidget);
     expect(find.text('es'), findsOneWidget);
+  });
+
+  testWidgets('changing accent color persists and updates its selection', (tester) async {
+    final settingsRepository = _MemorySettingsRepository(const UserSettings());
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      settingsRepository: settingsRepository,
+    );
+    final accentOption = find.byKey(
+      const ValueKey('settings-accent-color-teal'),
+    );
+    await tester.ensureVisible(accentOption);
+    await tester.pumpAndSettle();
+    await tester.tap(accentOption);
+    await tester.pumpAndSettle();
+
+    expect(settingsRepository.settings.accentColor, AccentColorPreference.teal);
+    expect(tester.widget<ChoiceChip>(accentOption).selected, isTrue);
   });
 
   testWidgets('changing theme persists and updates the selected option', (tester) async {

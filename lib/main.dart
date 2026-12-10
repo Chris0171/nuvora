@@ -106,19 +106,22 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final themePreference =
-        ref.watch(userSettingsProvider).valueOrNull?.themePreference ??
-        ThemePreference.system;
+    final settings = ref.watch(userSettingsProvider).valueOrNull;
+    final themePreference = settings?.themePreference ?? ThemePreference.system;
     final themeMode = switch (themePreference) {
       ThemePreference.system => ThemeMode.system,
       ThemePreference.light => ThemeMode.light,
       ThemePreference.dark => ThemeMode.dark,
     };
+    final seedColor = Color(
+      settings?.accentColor.seedColorValue ??
+          AccentColorPreference.blue.seedColorValue,
+    );
 
     return MaterialApp(
       title: 'Nuvora',
-      theme: buildAppTheme(),
-      darkTheme: buildDarkAppTheme(),
+      theme: buildAppTheme(seedColor: seedColor),
+      darkTheme: buildDarkAppTheme(seedColor: seedColor),
       themeMode: themeMode,
       home: _didCompleteOnboarding
           ? const AppShell()

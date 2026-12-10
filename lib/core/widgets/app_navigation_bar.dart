@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:nuvora/core/theme/app_colors.dart';
+import 'package:nuvora/core/theme/app_design_system.dart'
+    show AppThemeColors;
 import 'package:nuvora/core/theme/app_radius.dart';
 import 'package:nuvora/core/theme/app_spacing.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
@@ -43,7 +44,7 @@ class AppNavigationBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: scheme.surface.withValues(alpha: 0.94),
           borderRadius: BorderRadius.circular(AppRadius.full),
-          border: Border.all(color: AppColors.primary.withValues(alpha: 0.08)),
+          border: Border.all(color: context.appPrimary.withValues(alpha: 0.08)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.12),

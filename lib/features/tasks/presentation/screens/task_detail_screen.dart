@@ -248,7 +248,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 							ListTile(
 								title: const Text('No category'),
 								leading: _selectedCategoryId == null
-									? const Icon(Icons.check_circle, color: AppColors.primary)
+									? Icon(Icons.check_circle, color: context.appPrimary)
 									: const Icon(Icons.circle_outlined),
 								onTap: () => Navigator.of(context).pop('__none__'),
 							),
@@ -256,7 +256,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 								(category) => ListTile(
 									title: Text(category.name),
 									leading: _selectedCategoryId == category.id
-										? const Icon(Icons.check_circle, color: AppColors.primary)
+										? Icon(Icons.check_circle, color: context.appPrimary)
 										: const Icon(Icons.circle_outlined),
 									onTap: () => Navigator.of(context).pop(category.id),
 								),

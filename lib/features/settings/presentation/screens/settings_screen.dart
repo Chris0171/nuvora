@@ -114,22 +114,16 @@ class _SettingsContent extends StatelessWidget {
 			children: [
 				_SettingsGroup(
 					title: 'Appearance',
-					subtitle: 'A visual layer for theme, color and reading comfort.',
-					items: [
-						_SettingsItemData(
-							'Accent Color',
-							Icons.palette_outlined,
-							trailingText: 'Soon',
-							enabled: false,
-						),
-						_SettingsItemData(
-							'Type Size',
-							Icons.text_fields_outlined,
-							trailingText: 'Default',
-							enabled: false,
-						),
-					],
-					child: const _ThemePreferencePicker(),
+					subtitle: 'Choose a theme and accent color for Nuvora.',
+					items: const [],
+					child: const Column(
+						crossAxisAlignment: CrossAxisAlignment.start,
+						children: [
+							_AccentColorPicker(),
+							SizedBox(height: AppSpacing.lg),
+							_ThemePreferencePicker(),
+						],
+					),
 				),
 				const SizedBox(height: AppSpacing.lg),
 				const _SavedPreferencesSection(),
@@ -225,12 +219,18 @@ class _SavedPreferencesSection extends ConsumerWidget {
 		return settings.when(
 			data: (value) => _SettingsGroup(
 				title: 'Saved preferences',
-				subtitle: 'Stored on this device. Theme can be changed above.',
+				subtitle: 'Stored on this device. Appearance can be changed above.',
 				items: [
 					_SettingsItemData(
 						'Theme preference',
 						Icons.dark_mode_outlined,
 						trailingText: _themePreferenceLabel(value.themePreference),
+						enabled: false,
+					),
+					_SettingsItemData(
+						'Accent color',
+						Icons.palette_outlined,
+						trailingText: _accentColorLabel(value.accentColor),
 						enabled: false,
 					),
 					_SettingsItemData(
@@ -285,6 +285,76 @@ String _themePreferenceLabel(ThemePreference preference) => switch (preference) 
 	ThemePreference.light => 'Light',
 	ThemePreference.dark => 'Dark',
 };
+
+String _accentColorLabel(AccentColorPreference preference) => switch (preference) {
+	AccentColorPreference.indigo => 'Indigo',
+	AccentColorPreference.blue => 'Blue',
+	AccentColorPreference.teal => 'Teal',
+	AccentColorPreference.violet => 'Violet',
+	AccentColorPreference.rose => 'Rose',
+};
+
+class _AccentColorPicker extends ConsumerWidget {
+	const _AccentColorPicker();
+
+	@override
+	Widget build(BuildContext context, WidgetRef ref) {
+		final settings = ref.watch(userSettingsProvider);
+		final current = settings.valueOrNull;
+		return Column(
+			crossAxisAlignment: CrossAxisAlignment.start,
+			children: [
+				Text('Accent color', style: AppTypography.bodyMedium),
+				const SizedBox(height: AppSpacing.sm),
+				if (current == null)
+					settings.when(
+						data: (_) => const SizedBox.shrink(),
+						loading: () => const LinearProgressIndicator(),
+						error: (error, stackTrace) => const Text(
+							'Accent color is unavailable. Retry loading preferences below.',
+						),
+					)
+				else
+					Wrap(
+						spacing: AppSpacing.sm,
+						runSpacing: AppSpacing.xs,
+						children: AccentColorPreference.values.map((preference) {
+							return ChoiceChip(
+								key: ValueKey(
+									'settings-accent-color-${preference.name}',
+								),
+								avatar: CircleAvatar(
+									radius: 8,
+									backgroundColor: Color(
+										preference.seedColorValue,
+									),
+								),
+								label: Text(_accentColorLabel(preference)),
+								selected: current.accentColor == preference,
+								onSelected: settings.isLoading
+									? null
+									: (selected) async {
+										if (!selected) return;
+										try {
+											await ref
+												.read(settingsControllerProvider.notifier)
+												.updateSettings(accentColor: preference);
+										} catch (error) {
+											if (context.mounted) {
+												AppFeedback.showSnackBar(
+													context,
+													'Could not save accent color.',
+												);
+											}
+										}
+									},
+							);
+						}).toList(),
+					),
+			],
+		);
+	}
+}
 
 class _ThemePreferencePicker extends ConsumerWidget {
 	const _ThemePreferencePicker();
@@ -576,7 +646,7 @@ class _ProfileCard extends StatelessWidget {
 					CircleAvatar(
 						radius: 28,
 						backgroundColor: context.appSurfaceSecondary,
-						child: const Icon(Icons.person, color: AppColors.primary),
+						child: Icon(Icons.person, color: context.appPrimary),
 					),
 					const SizedBox(width: AppSpacing.md),
 					Expanded(
@@ -675,7 +745,7 @@ class _SettingsRow extends StatelessWidget {
 						child: Icon(
 							item.icon,
 							size: 18,
-							color: item.enabled ? AppColors.primary : context.appTextSecondary,
+							color: item.enabled ? context.appPrimary : context.appTextSecondary,
 						),
 					),
 					const SizedBox(width: AppSpacing.md),

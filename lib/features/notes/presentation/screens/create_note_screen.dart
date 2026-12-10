@@ -137,7 +137,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 									controller: _titleController,
 									decoration: InputDecoration(
 										hintText: 'Enter note title',
-										prefixIcon: const Icon(Icons.title, color: AppColors.primary),
+										prefixIcon: Icon(Icons.title, color: context.appPrimary),
 									),
 									style: AppTypography.bodyMedium,
 									validator: (value) {
@@ -162,7 +162,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 									maxLines: 15,
 									decoration: InputDecoration(
 										hintText: 'Write your note...',
-										prefixIcon: const Icon(Icons.description, color: AppColors.primary),
+										prefixIcon: Icon(Icons.description, color: context.appPrimary),
 										alignLabelWithHint: true,
 									),
 									style: AppTypography.bodyMedium,

@@ -95,7 +95,7 @@ class HomeScreen extends ConsumerWidget {
 													value: completion,
 													minHeight: 6,
 													backgroundColor: context.appSurfaceSecondary,
-													valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+													valueColor: AlwaysStoppedAnimation<Color>(context.appPrimary),
 												),
 											),
 										],
@@ -127,7 +127,7 @@ class HomeScreen extends ConsumerWidget {
 						),
 					);
 				},
-				icon: const Icon(Icons.add, color: AppColors.primary),
+				icon: Icon(Icons.add, color: context.appPrimary),
 				label: const Text('New Task'),
 			),
 		);

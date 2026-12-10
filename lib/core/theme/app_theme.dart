@@ -7,9 +7,9 @@ import 'package:nuvora/core/theme/app_typography.dart';
 class AppTheme {
   const AppTheme._();
 
-  static ThemeData light() {
+  static ThemeData light({Color? seedColor}) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+      seedColor: seedColor ?? AppColors.primary,
       brightness: Brightness.light,
     );
 
@@ -21,9 +21,9 @@ class AppTheme {
     );
   }
 
-  static ThemeData dark() {
+  static ThemeData dark({Color? seedColor}) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+      seedColor: seedColor ?? AppColors.primary,
       brightness: Brightness.dark,
     );
 
@@ -190,6 +190,8 @@ class AppTheme {
   }
 }
 
-ThemeData buildAppTheme() => AppTheme.light();
+ThemeData buildAppTheme({Color? seedColor}) =>
+    AppTheme.light(seedColor: seedColor);
 
-ThemeData buildDarkAppTheme() => AppTheme.dark();
+ThemeData buildDarkAppTheme({Color? seedColor}) =>
+    AppTheme.dark(seedColor: seedColor);

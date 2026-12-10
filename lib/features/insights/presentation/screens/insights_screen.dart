@@ -123,9 +123,9 @@ class InsightsScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(Icons.rocket_launch_outlined, color: AppColors.primary),
+                          Icon(Icons.rocket_launch_outlined, color: context.appPrimary),
                           SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
@@ -209,7 +209,7 @@ class InsightsScreen extends ConsumerWidget {
                                             curve: AppMotion.curve,
                                             height: 12 + (weeklyBars[index] * 52),
                                             decoration: BoxDecoration(
-                                              color: AppColors.primary.withValues(
+                                              color: context.appPrimary.withValues(
                                                 alpha: 0.3 + (weeklyBars[index] * 0.7),
                                               ),
                                               borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -434,7 +434,7 @@ class _ScoreRing extends StatelessWidget {
             value: score / 100,
             strokeWidth: 7,
             backgroundColor: context.appSurfaceSecondary,
-            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+            valueColor: AlwaysStoppedAnimation<Color>(context.appPrimary),
           ),
           Text('${score.round()}', style: AppTypography.labelLarge),
         ],
