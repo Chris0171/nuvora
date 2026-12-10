@@ -28,6 +28,7 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late DateTime _selectedDate;
+  late int _preferredDayOfMonth;
   CalendarView _view = CalendarView.month;
 
   DateTime get _today => _dateOnly((widget.clock ?? DateTime.now)());
@@ -44,6 +45,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _selectedDate = _dateOnly(
       widget.initialDate ?? (widget.clock ?? DateTime.now)(),
     );
+    _preferredDayOfMonth = _selectedDate.day;
   }
 
   List<Task> _datedActiveTasks(List<Task> tasks) => tasks
@@ -75,7 +77,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     await Navigator.of(context).push<void>(
       AppPageRoute<void>(builder: (_) => TaskDetailScreen(task: task)),
     );
-    if (mounted) ref.invalidate(activeTasksProvider);
   }
 
   Future<void> _openReminder(Reminder reminder) async {
@@ -84,7 +85,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         builder: (_) => CreateReminderScreen(initialReminder: reminder),
       ),
     );
-    if (mounted) ref.invalidate(remindersProvider);
   }
 
   Future<void> _createTask() async {
@@ -93,11 +93,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         builder: (_) => CreateTaskScreen(initialDueDate: _selectedDate),
       ),
     );
-    if (!mounted) return;
-    ref
-      ..invalidate(tasksProvider)
-      ..invalidate(activeTasksProvider)
-      ..invalidate(archivedTasksProvider);
   }
 
   Future<void> _createReminder() async {
@@ -106,7 +101,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         builder: (_) => CreateReminderScreen(initialDate: _selectedDate),
       ),
     );
-    if (mounted) ref.invalidate(remindersProvider);
   }
 
   Future<void> _toggleTaskCompleted(Task task) async {
@@ -141,6 +135,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   void _selectDate(DateTime date) => setState(() {
     _selectedDate = _dateOnly(date);
+    _preferredDayOfMonth = _selectedDate.day;
   });
 
   void _movePeriod(int amount) {
@@ -148,15 +143,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       switch (_view) {
         case CalendarView.day:
           _selectedDate = _addCalendarDays(_selectedDate, amount);
+          _preferredDayOfMonth = _selectedDate.day;
         case CalendarView.week:
           _selectedDate = _addCalendarDays(_selectedDate, amount * 7);
+          _preferredDayOfMonth = _selectedDate.day;
         case CalendarView.month:
           final month = DateTime(
             _selectedDate.year,
             _selectedDate.month + amount,
             1,
           );
-          final day = _selectedDate.day.clamp(
+          final day = _preferredDayOfMonth.clamp(
             1,
             DateUtils.getDaysInMonth(month.year, month.month),
           );

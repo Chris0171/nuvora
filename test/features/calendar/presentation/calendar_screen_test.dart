@@ -327,6 +327,92 @@ void main() {
     expect(_selectedDateLabel(tester), contains('July 21, 2026'));
   });
 
+  testWidgets('month and week navigation handles calendar boundaries', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        initialDate: DateTime(2025, 1, 31),
+        clock: () => DateTime(2025, 1, 31),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('calendar-next')));
+    await tester.pumpAndSettle();
+    expect(_selectedDateLabel(tester), contains('February 28, 2025'));
+    await tester.tap(find.byKey(const ValueKey('calendar-next')));
+    await tester.pumpAndSettle();
+    expect(_selectedDateLabel(tester), contains('March 31, 2025'));
+    await tester.tap(find.byKey(const ValueKey('calendar-previous')));
+    await tester.pumpAndSettle();
+    expect(_selectedDateLabel(tester), contains('February 28, 2025'));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _app(
+        initialDate: DateTime(2024, 2, 29),
+        clock: () => DateTime(2024, 2, 29),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('calendar-date-2024-2-29')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Week'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('calendar-date-2024-2-26')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('calendar-date-2024-3-3')),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _app(
+        initialDate: DateTime(2026, 1, 1),
+        clock: () => DateTime(2026, 1, 1),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Week'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('calendar-date-2025-12-29')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('calendar-date-2026-1-4')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('calendar views fit a narrow mobile viewport', (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _app(
+        initialDate: DateTime(2026, 6, 17),
+        clock: () => DateTime(2026, 6, 17),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    for (final view in ['Week', 'Day', 'Month']) {
+      await tester.tap(find.text(view));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('Today returns to the injected current date', (tester) async {
     final today = DateTime(2026, 8, 20);
     await tester.pumpWidget(
@@ -815,19 +901,26 @@ void main() {
   });
 
   testWidgets(
-    'opens the existing reminder editor and refreshes after returning',
+    'editing a reminder refreshes Calendar once and preserves its selection',
     (tester) async {
-      var reminders = [
+      final repository = _MemoryReminderRepository([
         _reminder(
           id: 'edit',
           title: 'Edit reminder',
           scheduledAt: DateTime(2026, 6, 17, 9),
         ),
-      ];
+      ]);
+      var reminderLoads = 0;
       final container = ProviderContainer(
         overrides: [
           activeTasksProvider.overrideWith((_) async => const <Task>[]),
-          remindersProvider.overrideWith((_) async => reminders),
+          remindersProvider.overrideWith((_) async {
+            reminderLoads++;
+            return repository.getReminders();
+          }),
+          reminderControllerProvider.overrideWithValue(
+            ReminderController(repository: repository),
+          ),
           categoriesProvider.overrideWith((_) async => const <Category>[]),
         ],
       );
@@ -853,12 +946,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(CreateReminderScreen), findsOneWidget);
 
-      reminders = [
-        reminders.single.copyWith(scheduledAt: DateTime(2026, 6, 18, 9)),
-      ];
-      await tester.pageBack();
+      await tester.tap(find.widgetWithText(OutlinedButton, '2026-06-17'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('18'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      final updateReminder = find.widgetWithText(
+        ElevatedButton,
+        'Update Reminder',
+      );
+      await tester.ensureVisible(updateReminder);
+      await tester.tap(updateReminder);
       await tester.pumpAndSettle();
 
+      expect(repository.reminders.single.scheduledAt.day, 18);
+      expect(reminderLoads, 2);
       expect(find.byType(CalendarScreen), findsOneWidget);
       expect(
         find.byKey(const ValueKey('calendar-reminder-count-2026-6-17')),

@@ -39,11 +39,6 @@ Fase 8 — Planning
 
 8E — Calendar QA
 
-Navegación.
-Fechas.
-Estados vacíos.
-Rendimiento.
-Tests.
 ⚙️ BLOQUE 6 — Settings
 Fase 9 — Settings MVP
 
