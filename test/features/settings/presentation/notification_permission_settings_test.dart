@@ -102,7 +102,14 @@ void main() {
           .selected,
       isTrue,
     );
-    expect(find.text('Off'), findsOneWidget);
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const ValueKey('settings-notifications-enabled')),
+          )
+          .value,
+      isFalse,
+    );
     expect(find.text('es'), findsOneWidget);
   });
 
@@ -172,22 +179,43 @@ void main() {
     expect(find.text('Light'), findsOneWidget);
   });
 
-  testWidgets('shows enabled without a request action', (tester) async {
+  testWidgets('shows granted permission without a request action', (tester) async {
     await showSettings(tester, _FakePermissionService(NotificationPermissionStatus.granted));
-    expect(find.text('Enabled'), findsOneWidget);
+    expect(find.text('Granted'), findsOneWidget);
     expect(find.text('Request permission'), findsNothing);
   });
 
   testWidgets('shows disabled and offers a request when denied', (tester) async {
     await showSettings(tester, _FakePermissionService(NotificationPermissionStatus.denied));
-    expect(find.text('Disabled'), findsOneWidget);
+    expect(find.text('Denied'), findsOneWidget);
     expect(find.text('Request permission'), findsOneWidget);
+  });
+
+  testWidgets('global notifications preference is separate from device permission', (tester) async {
+    final settingsRepository = _MemorySettingsRepository(const UserSettings());
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.denied),
+      settingsRepository: settingsRepository,
+    );
+    final toggle = find.byKey(
+      const ValueKey('settings-notifications-enabled'),
+    );
+
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(find.text('Denied'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(settingsRepository.settings.notificationsEnabled, isFalse);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(find.text('Denied'), findsOneWidget);
   });
 
   testWidgets('canceling the explanation never requests permission', (tester) async {
     final service = _FakePermissionService(NotificationPermissionStatus.notDetermined);
     await showSettings(tester, service);
-    expect(find.text('Permission required'), findsOneWidget);
+    expect(find.text('Not requested'), findsOneWidget);
     await tester.tap(find.text('Enable'));
     await tester.pumpAndSettle();
     expect(find.text('Never miss an important reminder'), findsOneWidget);
@@ -205,8 +233,8 @@ void main() {
     await tester.tap(find.text('Enable notifications'));
     await tester.pumpAndSettle();
     expect(service.requests, 1);
-    expect(find.text('Enabled'), findsOneWidget);
-    expect(find.text('Notifications enabled.'), findsOneWidget);
+    expect(find.text('Granted'), findsOneWidget);
+    expect(find.text('Device permission granted.'), findsOneWidget);
   });
 
   testWidgets('a rejected request leaves the app usable and offers retry', (tester) async {
@@ -217,9 +245,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Enable notifications'));
     await tester.pumpAndSettle();
-    expect(find.text('Disabled'), findsOneWidget);
+    expect(find.text('Denied'), findsOneWidget);
     expect(find.text('Request permission'), findsOneWidget);
-    expect(find.text('Notifications are not enabled. You can try again later.'), findsOneWidget);
+    expect(find.text('Device permission not granted. You can try again later.'), findsOneWidget);
   });
 
   testWidgets('restricted and unsupported statuses do not offer a request', (tester) async {
@@ -236,16 +264,16 @@ void main() {
   testWidgets('opens settings after explanation and refreshes on resume', (tester) async {
     final service = _FakePermissionService(NotificationPermissionStatus.permanentlyDenied);
     await showSettings(tester, service);
-    expect(find.text('Disabled'), findsOneWidget);
+    expect(find.text('Blocked'), findsOneWidget);
     await tester.tap(find.text('Open settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Notifications are disabled'), findsOneWidget);
+    expect(find.text('Device notifications are blocked'), findsOneWidget);
     await tester.tap(find.text('Open settings').last);
     await tester.pumpAndSettle();
     expect(service.settingsOpens, 1);
     service.current = NotificationPermissionStatus.granted;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('Enabled'), findsOneWidget);
+    expect(find.text('Granted'), findsOneWidget);
   });
 }

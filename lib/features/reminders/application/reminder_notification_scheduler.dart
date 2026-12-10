@@ -34,6 +34,7 @@ class ReminderNotificationScheduler {
     required this.permissions,
     this.tasks,
     this.notes,
+    this.isNotificationsEnabled,
     TargetPlatform? platform,
     DateTime Function()? clock,
   }) : platform = platform ?? defaultTargetPlatform,
@@ -45,6 +46,7 @@ class ReminderNotificationScheduler {
   final PermissionService permissions;
   final TaskRepository? tasks;
   final NoteRepository? notes;
+  final Future<bool> Function()? isNotificationsEnabled;
   final TargetPlatform platform;
   final DateTime Function() _clock;
   final AppLogger _log = const AppLogger('ReminderNotifications');
@@ -62,7 +64,12 @@ class ReminderNotificationScheduler {
   }
 
   Future<void> _reconcile(bool forceReschedule) async {
-    final permission = await permissions.status();
+    if (kIsWeb ||
+        (platform != TargetPlatform.android && platform != TargetPlatform.iOS)) {
+      return;
+    }
+    final enabled = await isNotificationsEnabled?.call() ?? true;
+    final permission = enabled ? await permissions.status() : null;
     if (permission == NotificationPermissionStatus.unsupported) return;
     await notifications.initialize();
 
@@ -92,7 +99,9 @@ class ReminderNotificationScheduler {
     final capacity = (limit - foreignIds.length).clamp(0, limit);
     final now = _clock();
     final desired = <_Occurrence>[];
-    if (permission == NotificationPermissionStatus.granted && capacity > 0) {
+    if (enabled &&
+        permission == NotificationPermissionStatus.granted &&
+        capacity > 0) {
       final needsTasks = reminders.any((r) => r.relatedItemId != null);
       if (needsTasks && tasks == null) {
         throw StateError('Task repository is required for linked reminders');
@@ -227,6 +236,11 @@ class ReminderNotificationScheduler {
           }
         }
       }
+    }
+    if (!enabled && failedOwners.isNotEmpty) {
+      throw StateError(
+        'Could not cancel notifications for ${failedOwners.length} reminders',
+      );
     }
   }
 

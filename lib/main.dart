@@ -55,6 +55,14 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
             next.stackTrace,
           );
         }
+        final previousEnabled =
+            previous?.valueOrNull?.notificationsEnabled;
+        final nextEnabled = next.valueOrNull?.notificationsEnabled;
+        if (previousEnabled != null &&
+            nextEnabled != null &&
+            previousEnabled != nextEnabled) {
+          unawaited(_synchronizeReminders());
+        }
       },
       fireImmediately: true,
     );

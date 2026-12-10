@@ -50,9 +50,6 @@ Fase 9 — Settings MVP
 
 9D — Notifications Settings
 
-Activar/desactivar notificaciones.
-Preferencias relacionadas.
-
 9E — Data
 
 Export.

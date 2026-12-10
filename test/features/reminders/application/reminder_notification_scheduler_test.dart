@@ -120,6 +120,7 @@ void main() {
   late ReminderNotificationScheduler scheduler;
   late ReminderController controller;
   late _Tasks tasks;
+  var notificationsEnabled = true;
   Future<void>? lastSynchronization;
 
   Future<void> waitForMutationSync() async {
@@ -131,6 +132,7 @@ void main() {
 
   setUp(() {
     lastSynchronization = null;
+    notificationsEnabled = true;
     dataSource = SQLiteReminderDataSource(
       databaseFactory: databaseFactoryFfi,
       databasePath: 'file:scheduling_${sequence++}?mode=memory&cache=shared',
@@ -144,6 +146,7 @@ void main() {
       dataSource: dataSource,
       notifications: notifications,
       permissions: permissions,
+      isNotificationsEnabled: () async => notificationsEnabled,
       tasks: tasks,
       platform: TargetPlatform.android,
     );
@@ -301,6 +304,40 @@ void main() {
     permissions.value = NotificationPermissionStatus.granted;
     await scheduler.synchronize();
     expect(notifications.pending, hasLength(1));
+  });
+
+  test('pauses and restores reminders without changing saved reminders', () async {
+    await controller.createReminder(_reminder('paused'));
+    await waitForMutationSync();
+    final before = (await repository.getReminderById('paused'))!;
+    final notificationId = notifications.pending.keys.single;
+
+    notificationsEnabled = false;
+    await scheduler.synchronize();
+    expect(notifications.pending, isEmpty);
+    expect(notifications.canceled, [notificationId]);
+    final paused = await repository.getReminderById('paused');
+    expect(paused?.title, before.title);
+    expect(paused?.scheduledAt, before.scheduledAt);
+    expect(paused?.isActive, before.isActive);
+
+    notificationsEnabled = true;
+    await scheduler.synchronize();
+    expect(notifications.pending.keys, [notificationId]);
+    expect(notifications.scheduled, [notificationId, notificationId]);
+    await scheduler.synchronize();
+    expect(notifications.scheduled, [notificationId, notificationId]);
+  });
+
+  test('reports cancellation failures when notifications are disabled', () async {
+    await controller.createReminder(_reminder('cancel-failure'));
+    await waitForMutationSync();
+    notificationsEnabled = false;
+    notifications.failCancel = true;
+
+    await expectLater(scheduler.synchronize(), throwsStateError);
+    expect(notifications.pending, hasLength(1));
+    expect(await repository.getReminderById('cancel-failure'), isNotNull);
   });
 
   test('preserves saved changes and retries after notification failures', () async {

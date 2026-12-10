@@ -234,12 +234,6 @@ class _SavedPreferencesSection extends ConsumerWidget {
 						enabled: false,
 					),
 					_SettingsItemData(
-						'App notifications',
-						Icons.notifications_outlined,
-						trailingText: value.notificationsEnabled ? 'On' : 'Off',
-						enabled: false,
-					),
-					_SettingsItemData(
 						'Language',
 						Icons.language_outlined,
 						trailingText: value.language,
@@ -480,11 +474,14 @@ class _NotificationPermissionSectionState
 			if (!mounted) return;
 			ref.invalidate(notificationPermissionProvider);
 			if (status == NotificationPermissionStatus.granted) {
-				AppFeedback.showSnackBar(context, 'Notifications enabled.');
+				AppFeedback.showSnackBar(context, 'Device permission granted.');
 			} else if (status == NotificationPermissionStatus.permanentlyDenied) {
 				await _showSettingsDialog();
 			} else {
-				AppFeedback.showSnackBar(context, 'Notifications are not enabled. You can try again later.');
+				AppFeedback.showSnackBar(
+					context,
+					'Device permission not granted. You can try again later.',
+				);
 			}
 		} catch (_) {
 			if (mounted) {
@@ -500,7 +497,7 @@ class _NotificationPermissionSectionState
 		final open = await showDialog<bool>(
 			context: context,
 			builder: (context) => AlertDialog(
-				title: const Text('Notifications are disabled'),
+				title: const Text('Device notifications are blocked'),
 				content: const Text(
 					'You can enable notifications from your device settings to receive your reminders.',
 				),
@@ -539,9 +536,25 @@ class _NotificationPermissionSectionState
 		}
 	}
 
+	Future<void> _setNotificationsEnabled(bool enabled) async {
+		try {
+			await ref
+				.read(settingsControllerProvider.notifier)
+				.updateSettings(notificationsEnabled: enabled);
+		} catch (error) {
+			if (mounted) {
+				AppFeedback.showSnackBar(
+					context,
+					'Could not update notification preference.',
+				);
+			}
+		}
+	}
+
 	@override
 	Widget build(BuildContext context) {
 		final permission = ref.watch(notificationPermissionProvider);
+		final settings = ref.watch(userSettingsProvider);
 		return Container(
 			padding: const EdgeInsets.all(AppSpacing.lg),
 			decoration: BoxDecoration(
@@ -562,10 +575,36 @@ class _NotificationPermissionSectionState
 					const Text('Notifications', style: AppTypography.headlineSmall),
 					const SizedBox(height: AppSpacing.xs),
 					Text(
-						'Manage your device notification permission.',
+						'Control Nuvora notifications separately from device permissions.',
 						style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
 					),
 					const SizedBox(height: AppSpacing.md),
+					settings.when(
+						loading: () => const LinearProgressIndicator(),
+						error: (error, stack) => const Text(
+							'Could not load notification preferences.',
+						),
+						data: (value) => Material(
+							color: Colors.transparent,
+							child: SwitchListTile.adaptive(
+								key: const ValueKey('settings-notifications-enabled'),
+								contentPadding: EdgeInsets.zero,
+								title: const Text('Notifications in Nuvora'),
+								subtitle: Text(
+									value.notificationsEnabled
+										? 'Scheduled reminders are allowed.'
+										: 'Scheduled reminders are paused.',
+								),
+								value: value.notificationsEnabled,
+								onChanged: settings.isLoading
+									? null
+									: _setNotificationsEnabled,
+							),
+						),
+					),
+					const Divider(),
+					const Text('Device permission', style: AppTypography.labelLarge),
+					const SizedBox(height: AppSpacing.xs),
 					permission.when(
 						loading: () => const Text('Checking permission...'),
 						error: (error, stack) => Column(
@@ -580,11 +619,11 @@ class _NotificationPermissionSectionState
 						),
 						data: (status) {
 							final label = switch (status) {
-								NotificationPermissionStatus.granted => 'Enabled',
-								NotificationPermissionStatus.denied ||
-								NotificationPermissionStatus.permanentlyDenied => 'Disabled',
-								NotificationPermissionStatus.notDetermined ||
-								NotificationPermissionStatus.unknown => 'Permission required',
+								NotificationPermissionStatus.granted => 'Granted',
+								NotificationPermissionStatus.denied => 'Denied',
+								NotificationPermissionStatus.permanentlyDenied => 'Blocked',
+								NotificationPermissionStatus.notDetermined => 'Not requested',
+								NotificationPermissionStatus.unknown => 'Unknown',
 								NotificationPermissionStatus.restricted => 'Restricted',
 								NotificationPermissionStatus.unsupported => 'Unavailable on this device',
 							};
