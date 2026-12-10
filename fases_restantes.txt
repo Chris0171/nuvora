@@ -52,16 +52,8 @@ Fase 9 — Settings MVP
 
 9E — Data
 
-Export.
-Import/backup, si entra en MVP.
-Confirmaciones de acciones destructivas.
-
 9F — Settings QA
 
-Tests.
-Persistencia.
-Reinicio de aplicación.
-Verificación de UI.
 🌙 BLOQUE 7 — Design System / Dark Mode
 Fase 10 — Consolidación visual
 

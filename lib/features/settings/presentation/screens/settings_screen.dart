@@ -825,63 +825,89 @@ class _SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: item.enabled
-                  ? context.appPrimaryContainer.withValues(alpha: 0.35)
-                  : context.appSurfaceSecondary,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(
-              item.icon,
-              size: 18,
-              color: item.enabled
-                  ? context.appPrimary
-                  : context.appTextSecondary,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(
-              item.label,
-              style: AppTypography.bodyMedium.copyWith(
-                color: item.enabled
-                    ? context.appTextPrimary
-                    : context.appTextSecondary,
-              ),
-            ),
-          ),
-          if (item.trailingText != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              decoration: BoxDecoration(
-                color: context.appSurfaceSecondary,
-                borderRadius: BorderRadius.circular(AppRadius.full),
-              ),
-              child: Text(
-                item.trailingText!,
-                style: AppTypography.labelSmall.copyWith(
-                  color: context.appTextSecondary,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 300;
+        final trailing = item.trailingText == null
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: context.appSurfaceSecondary,
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                ),
+                child: Text(
+                  item.trailingText!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.labelSmall.copyWith(
+                    color: context.appTextSecondary,
+                  ),
+                ),
+              );
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: item.enabled
+                      ? context.appPrimaryContainer.withValues(alpha: 0.35)
+                      : context.appSurfaceSecondary,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Icon(
+                  item.icon,
+                  size: 18,
+                  color: item.enabled
+                      ? context.appPrimary
+                      : context.appTextSecondary,
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-          ],
-          const Spacer(),
-          Icon(
-            Icons.chevron_right,
-            color: item.enabled ? context.appTextTertiary : context.appDisabled,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: compact && trailing != null
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _label(context),
+                          const SizedBox(height: AppSpacing.xs),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: trailing,
+                          ),
+                        ],
+                      )
+                    : _label(context),
+              ),
+              if (!compact && trailing != null) ...[
+                trailing,
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Icon(
+                Icons.chevron_right,
+                color: item.enabled
+                    ? context.appTextTertiary
+                    : context.appDisabled,
+              ),
+            ],
           ),
-        ],
+        );
+      },
+    );
+  }
+
+  Widget _label(BuildContext context) {
+    return Text(
+      item.label,
+      style: AppTypography.bodyMedium.copyWith(
+        color: item.enabled ? context.appTextPrimary : context.appTextSecondary,
       ),
     );
   }

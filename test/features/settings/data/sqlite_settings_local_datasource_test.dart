@@ -28,6 +28,7 @@ void main() {
     expect(settings.accentColor, AccentColorPreference.blue);
     expect(settings.notificationsEnabled, isTrue);
     expect(settings.language, 'en');
+    expect(await (await dataSource.db).query('user_settings'), isEmpty);
   });
 
   test('saves and updates all preference values', () async {
@@ -77,25 +78,32 @@ void main() {
     }
   });
 
-  test('falls back to the default accent for an unknown stored value', () async {
-    final dataSource = _inMemoryDataSource();
-    addTearDown(() async => (await dataSource.db).close());
-    await dataSource.saveSettings(const UserSettings());
+  test(
+    'falls back safely when stored enum and boolean values are invalid',
+    () async {
+      final dataSource = _inMemoryDataSource();
+      addTearDown(() async => (await dataSource.db).close());
+      await dataSource.saveSettings(const UserSettings());
 
-    final database = await dataSource.db;
-    await database.execute('PRAGMA ignore_check_constraints = ON');
-    await database.update(
-      'user_settings',
-      {'accent_color': 'ultraviolet'},
-      where: 'id = ?',
-      whereArgs: [1],
-    );
+      final database = await dataSource.db;
+      await database.execute('PRAGMA ignore_check_constraints = ON');
+      await database.update(
+        'user_settings',
+        {
+          'accent_color': 'ultraviolet',
+          'theme_mode': 'automatic',
+          'notifications_enabled': 2,
+        },
+        where: 'id = ?',
+        whereArgs: [1],
+      );
 
-    expect(
-      (await dataSource.getSettings()).accentColor,
-      AccentColorPreference.blue,
-    );
-  });
+      final settings = await dataSource.getSettings();
+      expect(settings.accentColor, AccentColorPreference.blue);
+      expect(settings.themePreference, ThemePreference.system);
+      expect(settings.notificationsEnabled, isFalse);
+    },
+  );
 
   test('preferences survive reopening the local database', () async {
     final directory = await Directory.systemTemp.createTemp(

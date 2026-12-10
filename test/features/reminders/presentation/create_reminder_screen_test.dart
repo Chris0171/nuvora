@@ -4,9 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
+import 'package:nuvora/features/reminders/application/reminder_notification_scheduler.dart';
+import 'package:nuvora/features/reminders/data/datasources/sqlite_reminder_datasource.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/domain/repositories/reminder_repository.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
+import 'package:nuvora/services/notification_service.dart';
+import 'package:nuvora/services/permission_service.dart';
 
 class _FakeReminderRepository implements ReminderRepository {
 	final List<Reminder> reminders;
@@ -71,6 +75,15 @@ Widget _buildSubject({
 		home: ProviderScope(
 			overrides: [
 				reminderRepositoryProvider.overrideWithValue(fakeRepository),
+				reminderNotificationSchedulerProvider.overrideWithValue(
+					ReminderNotificationScheduler(
+						repository: fakeRepository,
+						dataSource: SQLiteReminderDataSource(),
+						notifications: NotificationService(),
+						permissions: PermissionService(),
+						platform: TargetPlatform.fuchsia,
+					),
+				),
 			],
 			child: CreateReminderScreen(
 				initialReminder: initialReminder,

@@ -86,6 +86,19 @@ class _FakeDataExportShareService implements DataExportShareService {
   }
 }
 
+Future<void> _ensureVisibleAfterScrolling(
+  WidgetTester tester,
+  Finder finder,
+) async {
+  for (var attempt = 0; attempt < 12 && finder.evaluate().isEmpty; attempt++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+  }
+  expect(finder, findsOneWidget);
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   Future<void> showSettings(
     WidgetTester tester,
@@ -93,6 +106,7 @@ void main() {
     _MemorySettingsRepository? settingsRepository,
     _FakeDataExportService? exportService,
     _FakeDataExportShareService? shareService,
+    MediaQueryData? mediaQueryData,
   }) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -109,10 +123,14 @@ void main() {
             shareService ?? _FakeDataExportShareService(),
           ),
       ],
-      child: const MaterialApp(home: SettingsScreen()),
+      child: MaterialApp(
+        home: mediaQueryData == null
+            ? const SettingsScreen()
+            : MediaQuery(data: mediaQueryData, child: const SettingsScreen()),
+      ),
     ));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Notifications'));
+    await _ensureVisibleAfterScrolling(tester, find.text('Notifications'));
     await tester.pumpAndSettle();
   }
 
@@ -388,4 +406,25 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Settings stays usable on a compact screen with large system text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await showSettings(
+        tester,
+        _FakePermissionService(NotificationPermissionStatus.granted),
+        mediaQueryData: MediaQueryData.fromView(
+          tester.view,
+        ).copyWith(textScaler: TextScaler.linear(1.8)),
+      );
+
+      final exportButton = find.byKey(const ValueKey('settings-export-data'));
+      await _ensureVisibleAfterScrolling(tester, exportButton);
+
+      expect(exportButton, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

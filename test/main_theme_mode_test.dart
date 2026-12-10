@@ -68,20 +68,22 @@ void main() {
       buildAppTheme().colorScheme.primary,
     );
 
-    await container
-        .read(settingsControllerProvider.notifier)
-        .updateSettings(accentColor: AccentColorPreference.blue);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    final blueSeed = Color(AccentColorPreference.blue.seedColorValue);
-    expect(
-      app().theme!.colorScheme.primary,
-      buildAppTheme(seedColor: blueSeed).colorScheme.primary,
-    );
-    expect(
-      app().darkTheme!.colorScheme.primary,
-      buildDarkAppTheme(seedColor: blueSeed).colorScheme.primary,
-    );
+    for (final accent in AccentColorPreference.values) {
+      await container
+          .read(settingsControllerProvider.notifier)
+          .updateSettings(accentColor: accent);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final seed = Color(accent.seedColorValue);
+      expect(
+        app().theme!.colorScheme.primary,
+        buildAppTheme(seedColor: seed).colorScheme.primary,
+      );
+      expect(
+        app().darkTheme!.colorScheme.primary,
+        buildDarkAppTheme(seedColor: seed).colorScheme.primary,
+      );
+    }
 
     await container
         .read(settingsControllerProvider.notifier)
@@ -105,5 +107,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(app().themeMode, ThemeMode.system);
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(appBrightness(), Brightness.dark);
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(appBrightness(), Brightness.light);
+    tester.platformDispatcher.clearPlatformBrightnessTestValue();
   });
 }
