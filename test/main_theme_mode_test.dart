@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
+import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
@@ -28,6 +29,39 @@ class _MemorySettingsRepository implements SettingsRepository {
 }
 
 void main() {
+  test('builds Material 3 light and dark themes from shared tokens', () {
+    const accent = Color(0xFF14B8A6);
+    final light = AppTheme.light(seedColor: accent);
+    final dark = AppTheme.dark(seedColor: accent);
+
+    expect(light.useMaterial3, isTrue);
+    expect(dark.useMaterial3, isTrue);
+    expect(light.colorScheme.brightness, Brightness.light);
+    expect(dark.colorScheme.brightness, Brightness.dark);
+    expect(
+      light.colorScheme.primary,
+      ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: Brightness.light,
+      ).primary,
+    );
+    expect(
+      dark.colorScheme.primary,
+      ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: Brightness.dark,
+      ).primary,
+    );
+    expect(light.scaffoldBackgroundColor, AppColors.lightBackground);
+    expect(dark.scaffoldBackgroundColor, AppColors.darkBackground);
+    expect(
+      light.inputDecorationTheme.contentPadding,
+      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+    );
+    expect(light.appBarTheme.titleTextStyle?.fontSize, 24);
+    expect(light.textTheme.headlineLarge?.fontSize, 30);
+  });
+
   testWidgets('applies the persisted preference as MaterialApp theme mode', (
     tester,
   ) async {

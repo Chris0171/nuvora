@@ -43,8 +43,8 @@ class AnimatedNavItem extends StatelessWidget {
               duration: motionDuration,
               curve: motionCurve,
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
               ),
               decoration: BoxDecoration(
                 color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
@@ -61,7 +61,7 @@ class AnimatedNavItem extends StatelessWidget {
                     child: AnimatedContainer(
                       duration: motionDuration,
                       curve: motionCurve,
-                      padding: const EdgeInsets.all(AppSpacing.xs),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
                       decoration: BoxDecoration(
                         color: selected ? scheme.primary.withValues(alpha: 0.16) : Colors.transparent,
                         shape: BoxShape.circle,

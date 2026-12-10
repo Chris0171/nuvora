@@ -61,13 +61,15 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         foregroundColor: onSurfaceColor,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: AppTypography.h2.copyWith(color: onSurfaceColor),
+        titleTextStyle: AppTypography.themeHeadlineMedium.copyWith(
+          color: onSurfaceColor,
+        ),
       ),
       cardTheme: CardThemeData(
         color: surfaceColor,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           side: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
@@ -82,27 +84,27 @@ class AppTheme {
             ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.38)
             : colorScheme.surfaceContainerLowest,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.md,
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.lg,
         ),
-        hintStyle: AppTypography.body.copyWith(
+        hintStyle: AppTypography.themeBody.copyWith(
           color: onSurfaceColor.withValues(alpha: 0.58),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           borderSide: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.6),
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           borderSide: BorderSide(
             color: colorScheme.primary,
             width: 1.5,
           ),
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           borderSide: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.6),
           ),
@@ -112,52 +114,52 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           elevation: 0,
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xl,
-            vertical: AppSpacing.md,
+            horizontal: AppSpacing.xxl,
+            vertical: AppSpacing.lg,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
-          textStyle: AppTypography.body,
+          textStyle: AppTypography.themeBody,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xl,
-            vertical: AppSpacing.md,
+            horizontal: AppSpacing.xxl,
+            vertical: AppSpacing.lg,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
-          textStyle: AppTypography.body,
+          textStyle: AppTypography.themeBody,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xl,
-            vertical: AppSpacing.md,
+            horizontal: AppSpacing.xxl,
+            vertical: AppSpacing.lg,
           ),
           side: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.7),
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
-          textStyle: AppTypography.body,
+          textStyle: AppTypography.themeBody,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
-          textStyle: AppTypography.body,
+          textStyle: AppTypography.themeBody,
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -166,7 +168,7 @@ class AppTheme {
         hoverElevation: 1,
         highlightElevation: 1,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
         ),
         backgroundColor: colorScheme.primary,
         foregroundColor: colorScheme.onPrimary,
@@ -178,11 +180,15 @@ class AppTheme {
         indicatorColor: colorScheme.primary.withValues(alpha: 0.12),
       ),
       textTheme: TextTheme(
-        headlineLarge: AppTypography.h1.copyWith(color: onSurfaceColor),
-        headlineMedium: AppTypography.h2.copyWith(color: onSurfaceColor),
-        bodyLarge: AppTypography.body.copyWith(color: onSurfaceColor),
-        bodyMedium: AppTypography.body.copyWith(color: onSurfaceColor),
-        bodySmall: AppTypography.caption.copyWith(
+        headlineLarge: AppTypography.themeHeadlineLarge.copyWith(
+          color: onSurfaceColor,
+        ),
+        headlineMedium: AppTypography.themeHeadlineMedium.copyWith(
+          color: onSurfaceColor,
+        ),
+        bodyLarge: AppTypography.themeBody.copyWith(color: onSurfaceColor),
+        bodyMedium: AppTypography.themeBody.copyWith(color: onSurfaceColor),
+        bodySmall: AppTypography.themeCaption.copyWith(
           color: onSurfaceColor.withValues(alpha: 0.72),
         ),
       ),

@@ -59,11 +59,6 @@ Fase 10 — Consolidación visual
 
 10A — Unificar Theme Systems
 
-Resolver la coexistencia de:
-app_theme.dart
-app_design_system.dart
-No duplicar tokens.
-
 10B — Dark Mode Real
 
 Eliminar colores hardcoded problemáticos.

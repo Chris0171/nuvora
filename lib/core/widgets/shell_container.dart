@@ -39,14 +39,14 @@ class ShellContainer extends StatelessWidget {
               padding: EdgeInsets.only(
                 left: horizontalPadding,
                 right: horizontalPadding,
-                top: AppSpacing.sm,
+                top: AppSpacing.md,
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.xl),
+                borderRadius: BorderRadius.circular(AppRadius.xxl),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
+                    borderRadius: BorderRadius.circular(AppRadius.xxl),
                     border: Border.all(
                       color: context.appPrimary.withValues(alpha: 0.08),
                     ),

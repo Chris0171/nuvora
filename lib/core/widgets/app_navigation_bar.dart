@@ -38,7 +38,7 @@ class AppNavigationBar extends StatelessWidget {
         horizontalPadding,
         0,
         horizontalPadding,
-        AppSpacing.md,
+        AppSpacing.lg,
       ),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -55,8 +55,8 @@ class AppNavigationBar extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.xs,
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
           ),
           child: Row(
             children: List.generate(destinations.length, (index) {
