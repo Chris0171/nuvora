@@ -9,6 +9,7 @@ import 'package:nuvora/features/notes/presentation/screens/create_note_screen.da
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
+import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 
@@ -42,14 +43,38 @@ class HomeScreen extends ConsumerWidget {
 
     final tasksAsync = ref.watch(tasksProvider);
     final notesAsync = ref.watch(notesProvider);
-    final tasks = tasksAsync.maybeWhen(
-      data: (items) => items,
-      orElse: () => <Task>[],
-    );
-    final notes = notesAsync.maybeWhen(
-      data: (items) => items,
-      orElse: () => <Note>[],
-    );
+    if (!tasksAsync.hasValue || !notesAsync.hasValue) {
+      final failedSources = [
+        if (tasksAsync.hasError) 'tasks',
+        if (notesAsync.hasError) 'notes',
+      ];
+      if (failedSources.isNotEmpty) {
+        return Scaffold(
+          body: AppEmptyState(
+            icon: Icons.error_outline,
+            title: 'Could not load your dashboard',
+            detail: 'Could not load ${failedSources.join(' and ')}.',
+            description: 'Please try again.',
+            button: ElevatedButton.icon(
+              onPressed: () {
+                ref
+                  ..invalidate(tasksProvider)
+                  ..invalidate(notesProvider);
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try again'),
+            ),
+          ),
+        );
+      }
+
+      return const Scaffold(
+        body: AppLoadingState(label: 'Loading your dashboard...'),
+      );
+    }
+
+    final tasks = tasksAsync.valueOrNull ?? const <Task>[];
+    final notes = notesAsync.valueOrNull ?? const <Note>[];
     final now = DateTime.now();
 
     final dueToday = tasks

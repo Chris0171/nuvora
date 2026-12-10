@@ -891,12 +891,11 @@ class _SettingsRow extends StatelessWidget {
                 trailing,
                 const SizedBox(width: AppSpacing.sm),
               ],
-              Icon(
-                Icons.chevron_right,
-                color: item.enabled
-                    ? context.appTextTertiary
-                    : context.appDisabled,
-              ),
+              if (item.enabled)
+                Icon(
+                  Icons.chevron_right,
+                  color: context.appTextTertiary,
+                ),
             ],
           ),
         );

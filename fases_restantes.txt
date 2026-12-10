@@ -65,20 +65,10 @@ Fase 10 — Consolidación visual
 
 10D — Responsive
 
-Móvil.
-Tablet.
-Desktop/Web.
-
 10E — UI QA
 
-Revisar Home.
-Tasks.
-Notes.
-Reminders.
-Calendar.
-Insights.
-Settings.
 🔎 BLOQUE 8 — Search & Filters
+
 Fase 11
 
 11A — Global Search

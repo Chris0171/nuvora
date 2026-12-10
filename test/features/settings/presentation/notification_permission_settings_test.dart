@@ -427,4 +427,27 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('non-interactive metadata rows do not imply navigation', (
+    tester,
+  ) async {
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+    );
+    await tester.ensureVisible(find.text('Version'));
+    await tester.pumpAndSettle();
+
+    final versionRow = find
+        .ancestor(of: find.text('Version'), matching: find.byType(Row))
+        .first;
+    expect(
+      find.descendant(
+        of: versionRow,
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

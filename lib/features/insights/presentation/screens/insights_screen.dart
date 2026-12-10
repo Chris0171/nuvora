@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
+import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
@@ -28,14 +29,40 @@ class InsightsScreen extends ConsumerWidget {
       desktop: 3,
     );
 
-    final tasks = ref.watch(tasksProvider).maybeWhen(
-      data: (items) => items,
-      orElse: () => <Task>[],
-    );
-    final notes = ref.watch(notesProvider).maybeWhen(
-      data: (items) => items,
-      orElse: () => <Note>[],
-    );
+    final tasksAsync = ref.watch(tasksProvider);
+    final notesAsync = ref.watch(notesProvider);
+    if (!tasksAsync.hasValue || !notesAsync.hasValue) {
+      final failedSources = [
+        if (tasksAsync.hasError) 'tasks',
+        if (notesAsync.hasError) 'notes',
+      ];
+      if (failedSources.isNotEmpty) {
+        return Scaffold(
+          body: AppEmptyState(
+            icon: Icons.error_outline,
+            title: 'Could not load insights',
+            detail: 'Could not load ${failedSources.join(' and ')}.',
+            description: 'Please try again.',
+            button: ElevatedButton.icon(
+              onPressed: () {
+                ref
+                  ..invalidate(tasksProvider)
+                  ..invalidate(notesProvider);
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try again'),
+            ),
+          ),
+        );
+      }
+
+      return const Scaffold(
+        body: AppLoadingState(label: 'Loading insights...'),
+      );
+    }
+
+    final tasks = tasksAsync.valueOrNull ?? const <Task>[];
+    final notes = notesAsync.valueOrNull ?? const <Note>[];
 
     final completionRate = ProductivityAnalyzer.calculateCompletionRate(tasks);
     final completed = tasks.where((task) => task.isCompleted).length;
