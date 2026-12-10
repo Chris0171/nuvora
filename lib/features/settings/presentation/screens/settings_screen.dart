@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
+import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/services/permission_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
 	const SettingsScreen({super.key});
@@ -133,15 +135,7 @@ class _SettingsContent extends StatelessWidget {
 					],
 				),
 				const SizedBox(height: AppSpacing.lg),
-				const _ToggleGroup(
-					title: 'Notifications',
-					subtitle: 'Visual placeholders for reminders and daily summaries.',
-					items: [
-						_ToggleItemData('Daily reminders', true),
-						_ToggleItemData('Evening summary', false),
-						_ToggleItemData('Priority nudges', true),
-					],
-				),
+				const _NotificationPermissionSection(),
 				const SizedBox(height: AppSpacing.lg),
 				_SettingsGroup(
 					title: 'Data & Backup',
@@ -221,6 +215,205 @@ class _SettingsContent extends StatelessWidget {
 			],
 		);
  	}
+}
+
+class _NotificationPermissionSection extends ConsumerStatefulWidget {
+	const _NotificationPermissionSection();
+
+	@override
+	ConsumerState<_NotificationPermissionSection> createState() =>
+			_NotificationPermissionSectionState();
+}
+
+class _NotificationPermissionSectionState
+		extends ConsumerState<_NotificationPermissionSection> with WidgetsBindingObserver {
+	bool _busy = false;
+
+	@override
+	void initState() {
+		super.initState();
+		WidgetsBinding.instance.addObserver(this);
+	}
+
+	@override
+	void dispose() {
+		WidgetsBinding.instance.removeObserver(this);
+		super.dispose();
+	}
+
+	@override
+	void didChangeAppLifecycleState(AppLifecycleState state) {
+		if (state == AppLifecycleState.resumed) {
+			ref.invalidate(notificationPermissionProvider);
+		}
+	}
+
+	Future<void> _requestPermission() async {
+		if (_busy) return;
+		setState(() => _busy = true);
+		try {
+			final proceed = await showDialog<bool>(
+				context: context,
+				builder: (context) => AlertDialog(
+					title: const Text('Never miss an important reminder'),
+					content: const Text(
+						'Allow Nuvora to send notifications so you can stay on top of your tasks and reminders.',
+					),
+					actions: [
+						TextButton(
+							onPressed: () => Navigator.pop(context, false),
+							child: const Text('Not now'),
+						),
+						TextButton(
+							onPressed: () => Navigator.pop(context, true),
+							child: const Text('Enable notifications'),
+						),
+					],
+				),
+			);
+			if (proceed != true || !mounted) return;
+			final status = await ref.read(permissionServiceProvider).request();
+			if (!mounted) return;
+			ref.invalidate(notificationPermissionProvider);
+			if (status == NotificationPermissionStatus.granted) {
+				AppFeedback.showSnackBar(context, 'Notifications enabled.');
+			} else if (status == NotificationPermissionStatus.permanentlyDenied) {
+				await _showSettingsDialog();
+			} else {
+				AppFeedback.showSnackBar(context, 'Notifications are not enabled. You can try again later.');
+			}
+		} catch (_) {
+			if (mounted) {
+				ref.invalidate(notificationPermissionProvider);
+				AppFeedback.showSnackBar(context, 'Could not request notification permission. Please try again.');
+			}
+		} finally {
+			if (mounted) setState(() => _busy = false);
+		}
+	}
+
+	Future<void> _showSettingsDialog() async {
+		final open = await showDialog<bool>(
+			context: context,
+			builder: (context) => AlertDialog(
+				title: const Text('Notifications are disabled'),
+				content: const Text(
+					'You can enable notifications from your device settings to receive your reminders.',
+				),
+				actions: [
+					TextButton(
+						onPressed: () => Navigator.pop(context, false),
+						child: const Text('Maybe later'),
+					),
+					TextButton(
+						onPressed: () => Navigator.pop(context, true),
+						child: const Text('Open settings'),
+					),
+				],
+			),
+		);
+		if (open != true || !mounted) return;
+		try {
+			final opened = await ref.read(permissionServiceProvider).openSettings();
+			if (!opened && mounted) {
+				AppFeedback.showSnackBar(context, 'Could not open device settings.');
+			}
+		} catch (_) {
+			if (mounted) AppFeedback.showSnackBar(context, 'Could not open device settings.');
+		}
+	}
+
+	Future<void> _openSettings() async {
+		if (_busy) return;
+		setState(() => _busy = true);
+		try {
+			await _showSettingsDialog();
+		} finally {
+			if (mounted) setState(() => _busy = false);
+		}
+	}
+
+	@override
+	Widget build(BuildContext context) {
+		final permission = ref.watch(notificationPermissionProvider);
+		return Container(
+			padding: const EdgeInsets.all(AppSpacing.lg),
+			decoration: BoxDecoration(
+				color: AppColors.surface,
+				borderRadius: BorderRadius.circular(AppRadius.xl),
+				border: Border.all(color: AppColors.border),
+				boxShadow: [
+					BoxShadow(
+						color: Colors.black.withValues(alpha: 0.03),
+						blurRadius: 10,
+						offset: const Offset(0, 4),
+					),
+				],
+			),
+			child: Column(
+				crossAxisAlignment: CrossAxisAlignment.start,
+				children: [
+					const Text('Notifications', style: AppTypography.headlineSmall),
+					const SizedBox(height: AppSpacing.xs),
+					Text(
+						'Manage your device notification permission.',
+						style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+					),
+					const SizedBox(height: AppSpacing.md),
+					permission.when(
+						loading: () => const Text('Checking permission...'),
+						error: (error, stack) => Column(
+							crossAxisAlignment: CrossAxisAlignment.start,
+							children: [
+								const Text('Could not check notification permission.'),
+								TextButton(
+									onPressed: () => ref.invalidate(notificationPermissionProvider),
+									child: const Text('Retry'),
+								),
+							],
+						),
+						data: (status) {
+							final label = switch (status) {
+								NotificationPermissionStatus.granted => 'Enabled',
+								NotificationPermissionStatus.denied ||
+								NotificationPermissionStatus.permanentlyDenied => 'Disabled',
+								NotificationPermissionStatus.notDetermined ||
+								NotificationPermissionStatus.unknown => 'Permission required',
+								NotificationPermissionStatus.restricted => 'Restricted',
+								NotificationPermissionStatus.unsupported => 'Unavailable on this device',
+							};
+							final action = switch (status) {
+								NotificationPermissionStatus.notDetermined => 'Enable',
+								NotificationPermissionStatus.denied ||
+								NotificationPermissionStatus.unknown => 'Request permission',
+								NotificationPermissionStatus.permanentlyDenied => 'Open settings',
+								_ => null,
+							};
+							return Column(
+								crossAxisAlignment: CrossAxisAlignment.start,
+								children: [
+									Text(label, style: AppTypography.bodyMedium),
+									if (status == NotificationPermissionStatus.restricted)
+										const Text('Notifications are restricted by your device.'),
+									if (action != null)
+										TextButton(
+											onPressed: _busy ? null : status == NotificationPermissionStatus.permanentlyDenied
+												? _openSettings : _requestPermission,
+											child: Text(action),
+										),
+									if (status == NotificationPermissionStatus.unknown)
+										TextButton(
+											onPressed: _busy ? null : _openSettings,
+											child: const Text('Open settings'),
+										),
+								],
+							);
+						},
+					),
+				],
+			),
+		);
+	}
 }
 
 class _ProfileCard extends StatelessWidget {
@@ -446,87 +639,4 @@ class _SettingsItemData {
 	final IconData icon;
 	final String? trailingText;
 	final bool enabled;
-}
-
-class _ToggleGroup extends StatelessWidget {
-	const _ToggleGroup({
-		required this.title,
-		required this.subtitle,
-		required this.items,
-	});
-
-	final String title;
-	final String subtitle;
-	final List<_ToggleItemData> items;
-
-	@override
-	Widget build(BuildContext context) {
-		return Container(
-			padding: const EdgeInsets.all(AppSpacing.lg),
-			decoration: BoxDecoration(
-				color: AppColors.surface,
-				borderRadius: BorderRadius.circular(AppRadius.xl),
-				border: Border.all(color: AppColors.border),
-				boxShadow: [
-					BoxShadow(
-						color: Colors.black.withValues(alpha: 0.03),
-						blurRadius: 10,
-						offset: const Offset(0, 4),
-					),
-				],
-			),
-			child: Column(
-				crossAxisAlignment: CrossAxisAlignment.start,
-				children: [
-					Text(title, style: AppTypography.headlineSmall),
-					const SizedBox(height: AppSpacing.xs),
-					Text(
-						subtitle,
-						style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
-					),
-					const SizedBox(height: AppSpacing.md),
-					...items.map((item) => _ToggleRow(item: item)),
-				],
-			),
-		);
-	}
-}
-
-class _ToggleRow extends StatelessWidget {
-	const _ToggleRow({required this.item});
-
-	final _ToggleItemData item;
-
-	@override
-	Widget build(BuildContext context) {
-		return MergeSemantics(
-			child: Padding(
-				padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-				child: Semantics(
-					enabled: false,
-					label: item.label,
-					child: Row(
-						children: [
-							Expanded(
-								child: Text(item.label, style: AppTypography.bodyMedium),
-							),
-							Switch(
-								value: item.value,
-								onChanged: null,
-								activeThumbColor: AppColors.primary,
-								activeTrackColor: AppColors.primaryLight,
-							),
-						],
-					),
-				),
-			),
-		);
-	}
-}
-
-class _ToggleItemData {
-	const _ToggleItemData(this.label, this.value);
-
-	final String label;
-	final bool value;
 }

@@ -60,7 +60,6 @@ class PermissionService {
 				final android = _plugin.resolvePlatformSpecificImplementation<
 						AndroidFlutterLocalNotificationsPlugin>();
 				if (android == null) throw StateError('Android notification plugin unavailable');
-				await _channel.invokeMethod<void>('beforeRequest');
 				await android.requestNotificationsPermission();
 				await _channel.invokeMethod<void>('afterRequest');
 			} else {
@@ -78,7 +77,11 @@ class PermissionService {
 	Future<bool> openSettings() async {
 		if (!_supported) return false;
 		try {
-			return await _channel.invokeMethod<bool>('openSettings') ?? false;
+			final opened = await _channel.invokeMethod<bool>('openSettings');
+			if (opened == null) {
+				throw const NotificationPermissionException('No response from system settings');
+			}
+			return opened;
 		} catch (error) {
 			throw NotificationPermissionException('Could not open system settings: $error');
 		}

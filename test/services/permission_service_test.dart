@@ -115,9 +115,9 @@ void main() {
   });
 
   group('openSettings', () {
-    for (final response in <bool?>[true, false, null]) {
+    for (final response in <bool>[true, false]) {
       test(
-        'returns ${response ?? false} for channel response $response',
+        'returns $response for channel response $response',
         () async {
           final calls = <String>[];
           mockChannel((call) async {
@@ -125,11 +125,19 @@ void main() {
             return response;
           });
 
-          expect(await service().openSettings(), response ?? false);
+          expect(await service().openSettings(), response);
           expect(calls, ['openSettings']);
         },
       );
     }
+
+    test('throws when the channel returns no result', () async {
+      mockChannel((call) async => null);
+      await expectLater(
+        service().openSettings(),
+        throwsA(isA<NotificationPermissionException>()),
+      );
+    });
 
     test('wraps channel errors', () async {
       mockChannel((call) async {
@@ -219,5 +227,55 @@ void main() {
         expect(calls, ['status']);
       });
     }
+
+    test('requests Android permission and reads the actual resulting status', () async {
+      const pluginChannel = MethodChannel('dexterous.com/flutter/local_notifications');
+      final calls = <String>[];
+      var current = 'notDetermined';
+      mockChannel((call) async {
+        calls.add(call.method);
+        if (call.method == 'afterRequest') current = 'granted';
+        return call.method == 'status' ? current : null;
+      });
+      messenger.setMockMethodCallHandler(pluginChannel, (call) async {
+        calls.add(call.method);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(pluginChannel, null));
+
+      expect(await service().request(), NotificationPermissionStatus.granted);
+      expect(calls, ['status', 'requestNotificationsPermission', 'afterRequest', 'status']);
+    });
+
+    test('returns the actual denied status after a rejected request', () async {
+      const pluginChannel = MethodChannel('dexterous.com/flutter/local_notifications');
+      var current = 'notDetermined';
+      mockChannel((call) async {
+        if (call.method == 'afterRequest') current = 'denied';
+        return call.method == 'status' ? current : null;
+      });
+      messenger.setMockMethodCallHandler(pluginChannel, (call) async => false);
+      addTearDown(() => messenger.setMockMethodCallHandler(pluginChannel, null));
+
+      expect(await service().request(), NotificationPermissionStatus.denied);
+    });
+
+    test('surfaces errors from the notification plugin', () async {
+      const pluginChannel = MethodChannel('dexterous.com/flutter/local_notifications');
+      mockChannel((call) async => 'notDetermined');
+      messenger.setMockMethodCallHandler(pluginChannel, (call) async {
+        throw PlatformException(code: 'request_failed', message: 'plugin failure');
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(pluginChannel, null));
+
+      await expectLater(
+        service().request(),
+        throwsA(isA<NotificationPermissionException>().having(
+          (error) => error.message,
+          'message',
+          contains('plugin failure'),
+        )),
+      );
+    });
   });
 }
