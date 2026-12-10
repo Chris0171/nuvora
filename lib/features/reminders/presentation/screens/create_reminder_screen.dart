@@ -270,7 +270,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 Text(
                   'Title',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -296,7 +296,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 Text(
                   'Description',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -318,7 +318,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 Text(
                   'Date',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -332,7 +332,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 Text(
                   'Time',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -346,7 +346,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 Text(
                   'Type',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -373,7 +373,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 Text(
                   'Status',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -385,7 +385,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                     Switch(
                       value: _isActive,
                       activeThumbColor: AppColors.primary,
-                      activeTrackColor: AppColors.primaryLight,
+                      activeTrackColor: context.appPrimaryContainer,
                       onChanged: (value) {
                         setState(() => _isActive = value);
                       },

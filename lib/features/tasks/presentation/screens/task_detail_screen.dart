@@ -534,8 +534,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 							child: Container(
 								padding: const EdgeInsets.all(AppSpacing.md),
 								decoration: BoxDecoration(
-									color: AppColors.surface,
-									border: Border.all(color: AppColors.border),
+									color: context.appSurface,
+									border: Border.all(color: context.appBorder),
 									borderRadius: BorderRadius.circular(AppRadius.lg),
 								),
 								child: Row(
@@ -546,8 +546,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 												key: const ValueKey('task-edit-category-label'),
 												style: AppTypography.bodyMedium.copyWith(
 													color: _selectedCategoryId == null
-														? AppColors.textSecondary
-														: AppColors.textPrimary,
+														? context.appTextSecondary
+														: context.appTextPrimary,
 												),
 											),
 										),
@@ -562,8 +562,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 						Container(
 							padding: const EdgeInsets.all(AppSpacing.md),
 							decoration: BoxDecoration(
-								color: AppColors.surface,
-								border: Border.all(color: AppColors.border),
+								color: context.appSurface,
+								border: Border.all(color: context.appBorder),
 								borderRadius: BorderRadius.circular(AppRadius.lg),
 							),
 							child: Row(
@@ -574,8 +574,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 											key: const ValueKey('task-edit-due-date-label'),
 											style: AppTypography.bodyMedium.copyWith(
 												color: _selectedDueDate == null
-													? AppColors.textSecondary
-													: AppColors.textPrimary,
+													? context.appTextSecondary
+													: context.appTextPrimary,
 											),
 										),
 									),
@@ -632,15 +632,15 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 								vertical: AppSpacing.sm,
 							),
 							decoration: BoxDecoration(
-								color: AppColors.surfaceSecondary,
+								color: context.appSurfaceSecondary,
 								borderRadius: BorderRadius.circular(AppRadius.full),
-								border: Border.all(color: AppColors.border),
+								border: Border.all(color: context.appBorder),
 							),
 							child: Text(
 								'Archived task',
 								key: const ValueKey('task-detail-archived-status'),
 								style: AppTypography.labelMedium.copyWith(
-									color: AppColors.textSecondary,
+									color: context.appTextSecondary,
 								),
 							),
 						),
@@ -651,16 +651,16 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 					Text(
 						_task.description ?? 'No description',
 						style: AppTypography.bodyMedium.copyWith(
-							color: AppColors.textSecondary,
+							color: context.appTextSecondary,
 						),
 					),
 					const SizedBox(height: AppSpacing.lg),
 					Container(
 						padding: const EdgeInsets.all(AppSpacing.lg),
 						decoration: BoxDecoration(
-							color: AppColors.surface,
+							color: context.appSurface,
 							borderRadius: BorderRadius.circular(AppRadius.lg),
-							border: Border.all(color: AppColors.border),
+							border: Border.all(color: context.appBorder),
 						),
 						child: Column(
 							crossAxisAlignment: CrossAxisAlignment.start,
@@ -677,8 +677,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 									key: const ValueKey('task-detail-repeat-label'),
 									style: AppTypography.bodyMedium.copyWith(
 										color: _task.repeatType == RepeatType.none
-											? AppColors.textSecondary
-											: AppColors.textPrimary,
+											? context.appTextSecondary
+											: context.appTextPrimary,
 									),
 								),
 								const SizedBox(height: AppSpacing.sm),
@@ -689,8 +689,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 									key: const ValueKey('task-detail-category-label'),
 									style: AppTypography.bodyMedium.copyWith(
 										color: detailCategoryLabel == 'No category'
-											? AppColors.textSecondary
-											: AppColors.textPrimary,
+											? context.appTextSecondary
+											: context.appTextPrimary,
 									),
 								),
 								const SizedBox(height: AppSpacing.sm),
@@ -702,7 +702,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 											_dueDateLabel(_task.dueDate),
 											key: const ValueKey('task-detail-due-date-label'),
 											style: AppTypography.bodyMedium.copyWith(
-												color: overdue ? AppColors.danger : AppColors.textPrimary,
+												color: overdue ? AppColors.danger : context.appTextPrimary,
 											),
 										),
 										if (overdue) ...[

@@ -122,9 +122,9 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 							width: double.infinity,
 							padding: const EdgeInsets.all(AppSpacing.lg),
 							decoration: BoxDecoration(
-								color: AppColors.surface,
+								color: context.appSurface,
 								borderRadius: BorderRadius.circular(AppRadius.xl),
-								border: Border.all(color: AppColors.border),
+								border: Border.all(color: context.appBorder),
 								boxShadow: [
 									BoxShadow(
 										color: Colors.black.withValues(alpha: 0.03),
@@ -141,7 +141,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 									Text(
 										progressLabel,
 										style: AppTypography.bodySmall.copyWith(
-											color: AppColors.textSecondary,
+											color: context.appTextSecondary,
 										),
 									),
 									const SizedBox(height: AppSpacing.md),
@@ -155,7 +155,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 												return LinearProgressIndicator(
 													value: value,
 													minHeight: 8,
-													backgroundColor: AppColors.surfaceSecondary,
+													backgroundColor: context.appSurfaceSecondary,
 													valueColor: const AlwaysStoppedAnimation<Color>(
 														AppColors.primary,
 													),
@@ -413,12 +413,12 @@ class _TaskPrioritySection extends StatelessWidget {
 									vertical: AppSpacing.xs,
 								),
 								decoration: BoxDecoration(
-									color: AppColors.surfaceSecondary,
+									color: context.appSurfaceSecondary,
 									borderRadius: BorderRadius.circular(AppRadius.full),
 								),
 								child: Text(
 									'${tasks.length}',
-									style: AppTypography.labelSmall.copyWith(color: AppColors.textSecondary),
+									style: AppTypography.labelSmall.copyWith(color: context.appTextSecondary),
 								),
 							),
 						],
@@ -431,7 +431,7 @@ class _TaskPrioritySection extends StatelessWidget {
 						child: Text(
 							emptyText,
 							style: AppTypography.bodySmall.copyWith(
-								color: AppColors.textSecondary,
+								color: context.appTextSecondary,
 							),
 						),
 					)

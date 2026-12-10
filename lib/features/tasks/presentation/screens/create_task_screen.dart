@@ -311,7 +311,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 Text(
                   'Title',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -337,7 +337,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 Text(
                   'Description',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -358,7 +358,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 Text(
                   'Repeat',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -384,7 +384,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 Text(
                   'Category',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -395,8 +395,8 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      border: Border.all(color: AppColors.border),
+                      color: context.appSurface,
+                      border: Border.all(color: context.appBorder),
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                     ),
                     child: Row(
@@ -407,8 +407,8 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                             key: const ValueKey('create-task-category-label'),
                             style: AppTypography.bodyMedium.copyWith(
                               color: _selectedCategoryId == null
-                                  ? AppColors.textSecondary
-                                  : AppColors.textPrimary,
+                                  ? context.appTextSecondary
+                                  : context.appTextPrimary,
                             ),
                           ),
                         ),
@@ -421,15 +421,15 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 Text(
                   'Due date',
                   style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.textPrimary,
+                    color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border.all(color: AppColors.border),
+                    color: context.appSurface,
+                    border: Border.all(color: context.appBorder),
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
                   child: Row(
@@ -442,8 +442,8 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                           key: const ValueKey('create-task-due-date-label'),
                           style: AppTypography.bodyMedium.copyWith(
                             color: _selectedDueDate == null
-                                ? AppColors.textSecondary
-                                : AppColors.textPrimary,
+                                ? context.appTextSecondary
+                                : context.appTextPrimary,
                           ),
                         ),
                       ),
@@ -474,8 +474,8 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                     onPressed: _isSaving ? null : _saveTask,
                     style: ElevatedButton.styleFrom(
                       elevation: _isSaving ? 0 : AppElevation.sm,
-                      disabledBackgroundColor: AppColors.disabledBackground,
-                      disabledForegroundColor: AppColors.textTertiary,
+                      disabledBackgroundColor: context.appDisabledBackground,
+                      disabledForegroundColor: context.appTextTertiary,
                     ),
                     child: AnimatedSwitcher(
                       duration: AppMotion.shortDuration,

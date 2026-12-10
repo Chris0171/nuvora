@@ -7,6 +7,8 @@ import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
+import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
+import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/services/notification_service.dart';
 import 'package:nuvora/services/permission_service.dart';
 
@@ -35,6 +37,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   static const bool _isTestEnvironment = bool.fromEnvironment('FLUTTER_TEST');
   bool _didCompleteOnboarding = _isTestEnvironment;
   late final ProviderSubscription<AsyncValue<NotificationPermissionStatus>> _permissionSubscription;
+  late final ProviderSubscription<AsyncValue<UserSettings>> _settingsSubscription;
   NotificationPermissionStatus? _lastPermission;
   bool _refreshPending = false;
 
@@ -42,6 +45,19 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _settingsSubscription = ref.listenManual(
+      userSettingsProvider,
+      (previous, next) {
+        if (next.hasError) {
+          const AppLogger('main').error(
+            'Could not load user settings',
+            next.error!,
+            next.stackTrace,
+          );
+        }
+      },
+      fireImmediately: true,
+    );
     _permissionSubscription = ref.listenManual(
       notificationPermissionProvider,
       (previous, next) {
@@ -83,17 +99,27 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _settingsSubscription.close();
     _permissionSubscription.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final themePreference =
+        ref.watch(userSettingsProvider).valueOrNull?.themePreference ??
+        ThemePreference.system;
+    final themeMode = switch (themePreference) {
+      ThemePreference.system => ThemeMode.system,
+      ThemePreference.light => ThemeMode.light,
+      ThemePreference.dark => ThemeMode.dark,
+    };
+
     return MaterialApp(
       title: 'Nuvora',
       theme: buildAppTheme(),
       darkTheme: buildDarkAppTheme(),
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       home: _didCompleteOnboarding
           ? const AppShell()
           : OnboardingScreen(

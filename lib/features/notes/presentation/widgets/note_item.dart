@@ -76,10 +76,10 @@ class _NoteItemState extends State<NoteItem> {
 					elevation: 0,
 					shape: RoundedRectangleBorder(
 						borderRadius: BorderRadius.circular(AppRadius.lg),
-						side: const BorderSide(color: AppColors.border, width: 1),
+						side: BorderSide(color: context.appBorder, width: 1),
 					),
 					child: Material(
-						color: AppColors.surface,
+						color: context.appSurface,
 						borderRadius: BorderRadius.circular(AppRadius.lg),
 						child: InkWell(
 							onTap: widget.onTap,
@@ -114,7 +114,7 @@ class _NoteItemState extends State<NoteItem> {
 													label: widget.note.isPinned
 														? 'Unpin note ${widget.note.title}'
 														: 'Pin note ${widget.note.title}',
-													color: widget.note.isPinned ? AppColors.warning : AppColors.textSecondary,
+													color: widget.note.isPinned ? AppColors.warning : context.appTextSecondary,
 													onPressed: widget.onTogglePin,
 												),
 												AppIconActionButton(
@@ -135,7 +135,7 @@ class _NoteItemState extends State<NoteItem> {
 										Text(
 											widget.note.content,
 											style: AppTypography.bodyMedium.copyWith(
-												color: AppColors.textSecondary,
+												color: context.appTextSecondary,
 												height: 1.45,
 											),
 											maxLines: contentLines,
@@ -153,13 +153,13 @@ class _NoteItemState extends State<NoteItem> {
 														vertical: AppSpacing.xs,
 													),
 													decoration: BoxDecoration(
-														color: AppColors.surfaceSecondary,
+														color: context.appSurfaceSecondary,
 														borderRadius: BorderRadius.circular(AppRadius.full),
 													),
 													child: Text(
 														dateLabel,
 														style: AppTypography.labelSmall.copyWith(
-															color: AppColors.textSecondary,
+															color: context.appTextSecondary,
 														),
 													),
 												),
@@ -170,23 +170,23 @@ class _NoteItemState extends State<NoteItem> {
 															vertical: AppSpacing.xs,
 														),
 														decoration: BoxDecoration(
-															color: AppColors.surfaceSecondary,
+															color: context.appSurfaceSecondary,
 															borderRadius: BorderRadius.circular(AppRadius.full),
-															border: Border.all(color: AppColors.border),
+															border: Border.all(color: context.appBorder),
 														),
 														child: Row(
 															mainAxisSize: MainAxisSize.min,
 															children: [
-																const Icon(
+																Icon(
 																	Icons.archive_outlined,
 																	size: 12,
-																	color: AppColors.textSecondary,
+																	color: context.appTextSecondary,
 																),
 																const SizedBox(width: AppSpacing.xs),
 																Text(
 																	'Archived',
 																	style: AppTypography.labelSmall.copyWith(
-																		color: AppColors.textSecondary,
+																		color: context.appTextSecondary,
 																	),
 																),
 															],

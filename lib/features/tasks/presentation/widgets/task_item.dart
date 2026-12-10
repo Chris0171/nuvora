@@ -152,7 +152,7 @@ class _TaskItemState extends State<TaskItem> {
 							side: BorderSide(
 								color: isDue
 									? AppColors.danger.withValues(alpha: 0.2)
-									: AppColors.border,
+									: context.appBorder,
 								width: 1,
 							),
 						),
@@ -161,8 +161,8 @@ class _TaskItemState extends State<TaskItem> {
 							curve: motionCurve,
 							decoration: BoxDecoration(
 								color: widget.task.isCompleted
-									? AppColors.surfaceSecondary
-									: AppColors.surface,
+									? context.appSurfaceSecondary
+									: context.appSurface,
 								borderRadius: BorderRadius.circular(AppRadius.lg),
 							),
 							child: InkWell(
@@ -222,8 +222,8 @@ class _TaskItemState extends State<TaskItem> {
 																	? TextDecoration.lineThrough
 																	: null,
 																color: widget.task.isCompleted
-																	? AppColors.textTertiary
-																	: AppColors.textPrimary,
+																	? context.appTextTertiary
+																	: context.appTextPrimary,
 																height: 1.2,
 															),
 															maxLines: 2,
@@ -235,8 +235,8 @@ class _TaskItemState extends State<TaskItem> {
 																widget.task.description!,
 																style: AppTypography.bodySmall.copyWith(
 																	color: widget.task.isCompleted
-																		? AppColors.textTertiary
-																		: AppColors.textSecondary,
+																		? context.appTextTertiary
+																		: context.appTextSecondary,
 																),
 																maxLines: 2,
 																overflow: TextOverflow.ellipsis,
@@ -269,7 +269,7 @@ class _TaskItemState extends State<TaskItem> {
 																Text(
 																	_getPriorityExplanation(),
 																	style: AppTypography.labelSmall.copyWith(
-																		color: AppColors.textSecondary,
+																		color: context.appTextSecondary,
 																	),
 																),
 																if (showCategory)
@@ -279,13 +279,13 @@ class _TaskItemState extends State<TaskItem> {
 																			vertical: AppSpacing.xs,
 																		),
 																		decoration: BoxDecoration(
-																			color: AppColors.surfaceSecondary,
+																			color: context.appSurfaceSecondary,
 																			borderRadius: BorderRadius.circular(AppRadius.full),
 																		),
 																		child: Text(
 																			widget.categoryName!,
 																			style: AppTypography.labelSmall.copyWith(
-																				color: AppColors.textSecondary,
+																				color: context.appTextSecondary,
 																			),
 																		),
 																	),
@@ -296,13 +296,13 @@ class _TaskItemState extends State<TaskItem> {
 																			vertical: AppSpacing.xs,
 																		),
 																		decoration: BoxDecoration(
-																			color: AppColors.primaryLight,
+																			color: context.appPrimaryContainer,
 																			borderRadius: BorderRadius.circular(AppRadius.full),
 																		),
 																		child: Text(
 																			_repeatLabel(),
 																			style: AppTypography.labelSmall.copyWith(
-																				color: AppColors.primaryDark,
+																				color: context.appPrimary,
 																			),
 																		),
 																	),
@@ -315,7 +315,7 @@ class _TaskItemState extends State<TaskItem> {
 																				size: 14,
 																				color: isDue
 																					? AppColors.danger
-																					: AppColors.textSecondary,
+																					: context.appTextSecondary,
 																			),
 																			const SizedBox(width: AppSpacing.xs),
 																			Text(
@@ -323,7 +323,7 @@ class _TaskItemState extends State<TaskItem> {
 																				style: AppTypography.labelSmall.copyWith(
 																					color: isDue
 																						? AppColors.danger
-																						: AppColors.textSecondary,
+																						: context.appTextSecondary,
 																				),
 																			),
 																		],
@@ -392,7 +392,7 @@ class _AnimatedCheckmark extends StatelessWidget {
 				shape: BoxShape.circle,
 				color: value ? AppColors.primary : Colors.transparent,
 				border: Border.all(
-					color: value ? AppColors.primary : AppColors.textSecondary,
+					color: value ? AppColors.primary : context.appTextSecondary,
 					width: 1.8,
 				),
 			),

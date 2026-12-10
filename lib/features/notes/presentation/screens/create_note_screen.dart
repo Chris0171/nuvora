@@ -105,13 +105,13 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 					if (_isEdit)
 						IconButton(
 							icon: Icon(_isArchived ? Icons.unarchive_outlined : Icons.archive_outlined),
-							color: AppColors.textSecondary,
+							color: context.appTextSecondary,
 							tooltip: _isArchived ? 'Unarchive note' : 'Archive note',
 							onPressed: () => setState(() => _isArchived = !_isArchived),
 						),
 					IconButton(
 						icon: Icon(_isPinned ? Icons.push_pin : Icons.push_pin_outlined),
-						color: _isPinned ? AppColors.warning : AppColors.textSecondary,
+						color: _isPinned ? AppColors.warning : context.appTextSecondary,
 						tooltip: _isPinned ? 'Unpin note' : 'Pin note',
 						onPressed: () => setState(() => _isPinned = !_isPinned),
 					),
@@ -129,7 +129,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 								Text(
 									'Title',
 									style: AppTypography.labelLarge.copyWith(
-										color: AppColors.textPrimary,
+										color: context.appTextPrimary,
 									),
 								),
 								const SizedBox(height: AppSpacing.md),
@@ -152,7 +152,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 								Text(
 									'Content',
 									style: AppTypography.labelLarge.copyWith(
-										color: AppColors.textPrimary,
+										color: context.appTextPrimary,
 									),
 								),
 								const SizedBox(height: AppSpacing.md),
@@ -182,8 +182,8 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 										onPressed: _isSaving ? null : _save,
 										style: ElevatedButton.styleFrom(
 											elevation: _isSaving ? 0 : AppElevation.sm,
-											disabledBackgroundColor: AppColors.disabledBackground,
-											disabledForegroundColor: AppColors.textTertiary,
+											disabledBackgroundColor: context.appDisabledBackground,
+											disabledForegroundColor: context.appTextTertiary,
 										),
 										child: AnimatedSwitcher(
 											duration: AppMotion.shortDuration,

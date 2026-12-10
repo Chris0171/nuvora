@@ -148,9 +148,9 @@ class RemindersScreen extends ConsumerWidget {
 												width: double.infinity,
 												padding: const EdgeInsets.all(AppSpacing.lg),
 												decoration: BoxDecoration(
-													color: AppColors.surface,
+													color: context.appSurface,
 													borderRadius: BorderRadius.circular(AppRadius.xl),
-													border: Border.all(color: AppColors.border),
+													border: Border.all(color: context.appBorder),
 													boxShadow: [
 														BoxShadow(
 															color: Colors.black.withValues(alpha: 0.03),
@@ -175,7 +175,7 @@ class RemindersScreen extends ConsumerWidget {
 																	Text(
 																		'Schedule and manage your time-sensitive alerts.',
 																		style: AppTypography.bodySmall.copyWith(
-																			color: AppColors.textSecondary,
+																			color: context.appTextSecondary,
 																		),
 																	),
 																],
@@ -189,13 +189,13 @@ class RemindersScreen extends ConsumerWidget {
 																	vertical: AppSpacing.sm,
 																),
 																decoration: BoxDecoration(
-																	color: AppColors.surfaceSecondary,
+																	color: context.appSurfaceSecondary,
 																	borderRadius: BorderRadius.circular(AppRadius.full),
 																),
 																child: Text(
 																	'$reminderCount total',
 																	style: AppTypography.labelSmall.copyWith(
-																		color: AppColors.textSecondary,
+																		color: context.appTextSecondary,
 																	),
 																),
 															),
@@ -372,7 +372,7 @@ class _ErrorState extends StatelessWidget {
 						Text(
 							error.toString(),
 							style: AppTypography.bodySmall.copyWith(
-								color: AppColors.textSecondary,
+								color: context.appTextSecondary,
 							),
 							textAlign: TextAlign.center,
 						),
@@ -414,13 +414,13 @@ class _SectionHeader extends StatelessWidget {
 							vertical: AppSpacing.xs,
 						),
 						decoration: BoxDecoration(
-							color: AppColors.surfaceSecondary,
+							color: context.appSurfaceSecondary,
 							borderRadius: BorderRadius.circular(AppRadius.full),
 						),
 						child: Text(
 							'$count',
 							style: AppTypography.labelSmall.copyWith(
-								color: AppColors.textSecondary,
+								color: context.appTextSecondary,
 							),
 						),
 					),

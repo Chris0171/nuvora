@@ -96,7 +96,7 @@ class InsightsScreen extends ConsumerWidget {
               Text(
                 'A modern snapshot of your execution rhythm and knowledge flow.',
                 style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
+                  color: context.appTextSecondary,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -107,13 +107,13 @@ class InsightsScreen extends ConsumerWidget {
                   vertical: AppSpacing.sm,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: context.appSurface,
                   borderRadius: BorderRadius.circular(AppRadius.full),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: context.appBorder),
                 ),
                 child: Text(
                   '$totalSignals tracked signals',
-                  style: AppTypography.labelSmall.copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.labelSmall.copyWith(color: context.appTextSecondary),
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
@@ -168,7 +168,7 @@ class InsightsScreen extends ConsumerWidget {
                                   Text(
                                     consistency,
                                     style: AppTypography.bodySmall.copyWith(
-                                      color: AppColors.textSecondary,
+                                      color: context.appTextSecondary,
                                     ),
                                   ),
                                 ],
@@ -228,7 +228,7 @@ class InsightsScreen extends ConsumerWidget {
                             Text(
                               'Weekly productivity $weeklyProductivity/100',
                               style: AppTypography.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
+                                color: context.appTextSecondary,
                               ),
                             ),
                           ],
@@ -303,9 +303,9 @@ class InsightsScreen extends ConsumerWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceSecondary,
+                    color: context.appSurfaceSecondary,
                     borderRadius: BorderRadius.circular(AppRadius.xl),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: context.appBorder),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,7 +322,7 @@ class InsightsScreen extends ConsumerWidget {
                         hasAnyData
                             ? 'Keep your pace by completing one key task before midday.'
                             : 'Start with one task and one note to populate your dashboard.',
-                        style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+                        style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
                       ),
                     ],
                   ),
@@ -351,9 +351,9 @@ class _InsightsCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.appSurface,
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.appBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -386,7 +386,7 @@ class _MetricRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: AppTypography.bodyMedium.copyWith(color: AppColors.textSecondary),
+          style: AppTypography.bodyMedium.copyWith(color: context.appTextSecondary),
         ),
         const Spacer(),
         Text(value, style: AppTypography.labelLarge),
@@ -406,12 +406,12 @@ class _CardPlaceholder extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSecondary,
+        color: context.appSurfaceSecondary,
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
       child: Text(
         message,
-        style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+        style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
       ),
     );
   }
@@ -433,7 +433,7 @@ class _ScoreRing extends StatelessWidget {
           CircularProgressIndicator(
             value: score / 100,
             strokeWidth: 7,
-            backgroundColor: AppColors.surfaceSecondary,
+            backgroundColor: context.appSurfaceSecondary,
             valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
           ),
           Text('${score.round()}', style: AppTypography.labelLarge),
@@ -454,9 +454,9 @@ class _MiniMetricCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSecondary,
+        color: context.appSurfaceSecondary,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.appBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

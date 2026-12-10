@@ -1,0 +1,89 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nuvora/core/navigation/main_shell.dart';
+import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
+import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
+import 'package:nuvora/features/settings/application/controllers/settings_controller.dart';
+import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
+import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
+import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/main.dart';
+import 'package:nuvora/services/permission_service.dart';
+
+class _MemorySettingsRepository implements SettingsRepository {
+  UserSettings settings = const UserSettings();
+
+  @override
+  Future<UserSettings> getSettings() async => settings;
+
+  @override
+  Future<void> saveSettings(UserSettings value) async {
+    settings = value;
+  }
+}
+
+void main() {
+  testWidgets('applies the persisted preference as MaterialApp theme mode', (
+    tester,
+  ) async {
+    final settingsRepository = _MemorySettingsRepository();
+    final container = ProviderContainer(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(settingsRepository),
+        notificationPermissionProvider.overrideWith(
+          (ref) => Completer<NotificationPermissionStatus>().future,
+        ),
+        tasksProvider.overrideWith((ref) async => []),
+        notesProvider.overrideWith((ref) async => []),
+        remindersProvider.overrideWith((ref) async => []),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(userSettingsProvider.future);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const MyApp()),
+    );
+    await tester.pump();
+    if (find.text('Welcome to Nuvora').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Skip'));
+      for (var index = 0; index < 10; index++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+    }
+
+    MaterialApp app() =>
+        tester.widget<MaterialApp>(find.byType(MaterialApp).first);
+    Brightness appBrightness() =>
+        Theme.of(tester.element(find.byType(AppShell))).brightness;
+
+    expect(app().themeMode, ThemeMode.system);
+
+    await container
+        .read(settingsControllerProvider.notifier)
+        .updateSettings(themePreference: ThemePreference.dark);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(app().themeMode, ThemeMode.dark);
+    expect(appBrightness(), Brightness.dark);
+
+    await container
+        .read(settingsControllerProvider.notifier)
+        .updateSettings(themePreference: ThemePreference.light);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(app().themeMode, ThemeMode.light);
+    expect(appBrightness(), Brightness.light);
+
+    await container
+        .read(settingsControllerProvider.notifier)
+        .updateSettings(themePreference: ThemePreference.system);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(app().themeMode, ThemeMode.system);
+  });
+}

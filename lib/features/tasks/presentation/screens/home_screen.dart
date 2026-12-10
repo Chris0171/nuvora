@@ -56,8 +56,8 @@ class HomeScreen extends ConsumerWidget {
 									width: double.infinity,
 									padding: const EdgeInsets.all(AppSpacing.lg),
 									decoration: BoxDecoration(
-										color: AppColors.surface,
-										border: Border.all(color: AppColors.border),
+										color: context.appSurface,
+										border: Border.all(color: context.appBorder),
 										borderRadius: BorderRadius.circular(AppRadius.xl),
 										boxShadow: [
 											BoxShadow(
@@ -85,7 +85,7 @@ class HomeScreen extends ConsumerWidget {
 											Text(
 												subtitle,
 												style: AppTypography.bodySmall.copyWith(
-													color: AppColors.textSecondary,
+													color: context.appTextSecondary,
 												),
 											),
 											const SizedBox(height: AppSpacing.md),
@@ -94,7 +94,7 @@ class HomeScreen extends ConsumerWidget {
 												child: LinearProgressIndicator(
 													value: completion,
 													minHeight: 6,
-													backgroundColor: AppColors.surfaceSecondary,
+													backgroundColor: context.appSurfaceSecondary,
 													valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
 												),
 											),
@@ -113,12 +113,12 @@ class HomeScreen extends ConsumerWidget {
 				),
 			),
 			floatingActionButton: FloatingActionButton.extended(
-				backgroundColor: AppColors.surface,
-				foregroundColor: AppColors.textPrimary,
+				backgroundColor: context.appSurface,
+				foregroundColor: context.appTextPrimary,
 				elevation: AppElevation.md,
 				shape: RoundedRectangleBorder(
 					borderRadius: BorderRadius.circular(AppRadius.xl),
-					side: const BorderSide(color: AppColors.border),
+					side: BorderSide(color: context.appBorder),
 				),
 				onPressed: () async {
 					await Navigator.of(context).push(

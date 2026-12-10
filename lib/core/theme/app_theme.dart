@@ -178,11 +178,13 @@ class AppTheme {
         indicatorColor: colorScheme.primary.withValues(alpha: 0.12),
       ),
       textTheme: TextTheme(
-        headlineLarge: AppTypography.h1,
-        headlineMedium: AppTypography.h2,
-        bodyLarge: AppTypography.body,
-        bodyMedium: AppTypography.body,
-        bodySmall: AppTypography.caption,
+        headlineLarge: AppTypography.h1.copyWith(color: onSurfaceColor),
+        headlineMedium: AppTypography.h2.copyWith(color: onSurfaceColor),
+        bodyLarge: AppTypography.body.copyWith(color: onSurfaceColor),
+        bodyMedium: AppTypography.body.copyWith(color: onSurfaceColor),
+        bodySmall: AppTypography.caption.copyWith(
+          color: onSurfaceColor.withValues(alpha: 0.72),
+        ),
       ),
     );
   }

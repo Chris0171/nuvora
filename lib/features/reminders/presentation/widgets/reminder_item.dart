@@ -111,7 +111,7 @@ class _ReminderItemState extends State<ReminderItem> {
 					shape: RoundedRectangleBorder(
 						borderRadius: BorderRadius.circular(AppRadius.lg),
 						side: BorderSide(
-							color: isActive ? AppColors.border : AppColors.border.withValues(alpha: 0.6),
+							color: isActive ? context.appBorder : context.appBorder.withValues(alpha: 0.6),
 							width: 1,
 						),
 					),
@@ -119,7 +119,7 @@ class _ReminderItemState extends State<ReminderItem> {
 						duration: motionDuration,
 						curve: motionCurve,
 						decoration: BoxDecoration(
-							color: isActive ? AppColors.surface : AppColors.surfaceSecondary,
+							color: isActive ? context.appSurface : context.appSurfaceSecondary,
 							borderRadius: BorderRadius.circular(AppRadius.lg),
 						),
 						child: InkWell(
@@ -145,7 +145,7 @@ class _ReminderItemState extends State<ReminderItem> {
 																	widget.reminder.title,
 																	style: AppTypography.headlineMedium.copyWith(
 																		height: 1.3,
-																		color: isActive ? AppColors.textPrimary : AppColors.textTertiary,
+																		color: isActive ? context.appTextPrimary : context.appTextTertiary,
 																		decoration: isActive ? null : TextDecoration.lineThrough,
 																	),
 																	maxLines: 2,
@@ -160,7 +160,7 @@ class _ReminderItemState extends State<ReminderItem> {
 														Text(
 															widget.reminder.description!,
 															style: AppTypography.bodySmall.copyWith(
-																color: isActive ? AppColors.textSecondary : AppColors.textTertiary,
+																color: isActive ? context.appTextSecondary : context.appTextTertiary,
 																height: 1.4,
 															),
 															maxLines: 3,
@@ -180,13 +180,13 @@ class _ReminderItemState extends State<ReminderItem> {
 																),
 																decoration: BoxDecoration(
 																	color: isActive
-																		? AppColors.primaryLight
-																		: AppColors.surfaceSecondary,
+																		? context.appPrimaryContainer
+																		: context.appSurfaceSecondary,
 																	borderRadius: BorderRadius.circular(AppRadius.full),
 																	border: Border.all(
 																		color: isActive
 																			? AppColors.primary.withValues(alpha: 0.2)
-																			: AppColors.border,
+																			: context.appBorder,
 																	),
 																),
 																child: Row(
@@ -195,13 +195,13 @@ class _ReminderItemState extends State<ReminderItem> {
 																		Icon(
 																			Icons.access_time,
 																			size: 13,
-																			color: isActive ? AppColors.primaryDark : AppColors.textSecondary,
+																			color: isActive ? context.appPrimary : context.appTextSecondary,
 																		),
 																		const SizedBox(width: AppSpacing.xs),
 																		Text(
 																			scheduledLabel,
 																			style: AppTypography.labelSmall.copyWith(
-																				color: isActive ? AppColors.primaryDark : AppColors.textSecondary,
+																				color: isActive ? context.appPrimary : context.appTextSecondary,
 																				fontWeight: FontWeight.w600,
 																			),
 																		),
@@ -214,13 +214,13 @@ class _ReminderItemState extends State<ReminderItem> {
 																	vertical: AppSpacing.xs,
 																),
 																decoration: BoxDecoration(
-																	color: AppColors.surfaceSecondary,
+																	color: context.appSurfaceSecondary,
 																	borderRadius: BorderRadius.circular(AppRadius.full),
 																),
 																child: Text(
 																	_typeLabel(widget.reminder.type),
 																	style: AppTypography.labelSmall.copyWith(
-																		color: AppColors.textSecondary,
+																		color: context.appTextSecondary,
 																		fontWeight: FontWeight.w700,
 																		letterSpacing: 0.5,
 																	),
@@ -276,7 +276,7 @@ class _ReminderItemState extends State<ReminderItem> {
 													child: Switch(
 														value: isActive,
 														activeThumbColor: AppColors.primary,
-														activeTrackColor: AppColors.primaryLight,
+														activeTrackColor: context.appPrimaryContainer,
 														onChanged: widget.onToggleActive,
 													),
 												),

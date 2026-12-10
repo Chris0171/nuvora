@@ -26,7 +26,7 @@ class AppFeedback {
 				),
 				shape: RoundedRectangleBorder(
 					borderRadius: BorderRadius.circular(AppRadius.xl),
-					side: const BorderSide(color: AppColors.border),
+					side: BorderSide(color: context.appBorder),
 				),
 			),
 		);
@@ -57,8 +57,8 @@ class AppLoadingState extends StatelessWidget {
 								width: 72,
 								height: 72,
 								decoration: BoxDecoration(
-									color: AppColors.surface,
-									border: Border.all(color: AppColors.border),
+									color: context.appSurface,
+									border: Border.all(color: context.appBorder),
 									borderRadius: BorderRadius.circular(AppRadius.xl),
 								),
 								child: const Center(
@@ -69,7 +69,7 @@ class AppLoadingState extends StatelessWidget {
 							Text(
 								label,
 								style: AppTypography.bodyMedium.copyWith(
-									color: AppColors.textSecondary,
+									color: context.appTextSecondary,
 								),
 							),
 							const SizedBox(height: 60),
@@ -114,8 +114,8 @@ class AppEmptyState extends StatelessWidget {
 								width: 96,
 								height: 96,
 								decoration: BoxDecoration(
-									color: AppColors.surface,
-									border: Border.all(color: AppColors.border),
+									color: context.appSurface,
+									border: Border.all(color: context.appBorder),
 									borderRadius: BorderRadius.circular(AppRadius.xl),
 									boxShadow: [
 										BoxShadow(
@@ -138,7 +138,7 @@ class AppEmptyState extends StatelessWidget {
 								Text(
 									detail!,
 									style: AppTypography.bodyMedium.copyWith(
-										color: AppColors.textSecondary,
+										color: context.appTextSecondary,
 									),
 									textAlign: TextAlign.center,
 								),
@@ -147,7 +147,7 @@ class AppEmptyState extends StatelessWidget {
 							Text(
 								description,
 								style: AppTypography.bodySmall.copyWith(
-									color: AppColors.textSecondary,
+									color: context.appTextSecondary,
 								),
 								textAlign: TextAlign.center,
 							),

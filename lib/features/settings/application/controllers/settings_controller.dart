@@ -36,7 +36,7 @@ class SettingsController extends AsyncNotifier<UserSettings> {
   }
 
   Future<void> updateSettings({
-    bool? darkMode,
+    ThemePreference? themePreference,
     bool? notificationsEnabled,
     String? language,
   }) async {
@@ -44,7 +44,7 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     final current = state.valueOrNull ?? await repository.getSettings();
     await saveSettings(
       current.copyWith(
-        darkMode: darkMode,
+        themePreference: themePreference,
         notificationsEnabled: notificationsEnabled,
         language: language,
       ),

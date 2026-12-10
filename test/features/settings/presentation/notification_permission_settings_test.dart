@@ -76,7 +76,7 @@ void main() {
   testWidgets('shows persisted user preferences', (tester) async {
     final settingsRepository = _MemorySettingsRepository(
       const UserSettings(
-        darkMode: true,
+        themePreference: ThemePreference.dark,
         notificationsEnabled: false,
         language: 'es',
       ),
@@ -89,9 +89,38 @@ void main() {
     await tester.ensureVisible(find.text('Saved preferences'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Dark'), findsOneWidget);
+    final themeSelector = tester.widget<SegmentedButton<ThemePreference>>(
+      find.byKey(const ValueKey('settings-theme-preference')),
+    );
+    expect(themeSelector.selected, {ThemePreference.dark});
     expect(find.text('Off'), findsOneWidget);
     expect(find.text('es'), findsOneWidget);
+  });
+
+  testWidgets('changing theme persists and updates the selected option', (tester) async {
+    final settingsRepository = _MemorySettingsRepository(const UserSettings());
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      settingsRepository: settingsRepository,
+    );
+    final selectorFinder = find.byKey(
+      const ValueKey('settings-theme-preference'),
+    );
+    await tester.ensureVisible(selectorFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: selectorFinder, matching: find.text('Dark')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(settingsRepository.settings.themePreference, ThemePreference.dark);
+    expect(
+      tester
+          .widget<SegmentedButton<ThemePreference>>(selectorFinder)
+          .selected,
+      {ThemePreference.dark},
+    );
   });
 
   testWidgets('offers retry when saved preferences fail to load', (tester) async {

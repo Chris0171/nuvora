@@ -42,6 +42,23 @@ class AppColors {
   static const Color shadowColor = Color(0xFF000000);
 }
 
+extension AppThemeColors on BuildContext {
+  Color get appPrimary => Theme.of(this).colorScheme.primary;
+  Color get appPrimaryContainer => Theme.of(this).colorScheme.primaryContainer;
+  Color get appBackground => Theme.of(this).scaffoldBackgroundColor;
+  Color get appSurface => Theme.of(this).colorScheme.surface;
+  Color get appSurfaceSecondary =>
+      Theme.of(this).colorScheme.surfaceContainerHighest;
+  Color get appBorder => Theme.of(this).colorScheme.outlineVariant;
+  Color get appTextPrimary => Theme.of(this).colorScheme.onSurface;
+  Color get appTextSecondary => Theme.of(this).colorScheme.onSurfaceVariant;
+  Color get appTextTertiary => Theme.of(this).colorScheme.onSurfaceVariant;
+  Color get appDisabled =>
+      Theme.of(this).colorScheme.onSurface.withValues(alpha: 0.38);
+  Color get appDisabledBackground =>
+      Theme.of(this).colorScheme.surfaceContainerHighest;
+}
+
 class AppSpacing {
   // Base spacing unit (4dp)
   static const double xs = 4.0;
@@ -77,7 +94,6 @@ class AppTypography {
     fontWeight: FontWeight.bold,
     letterSpacing: -0.5,
     height: 1.2,
-    color: AppColors.textPrimary,
   );
 
   static const TextStyle displayMedium = TextStyle(
@@ -85,7 +101,6 @@ class AppTypography {
     fontWeight: FontWeight.bold,
     letterSpacing: -0.3,
     height: 1.25,
-    color: AppColors.textPrimary,
   );
 
   static const TextStyle displaySmall = TextStyle(
@@ -93,7 +108,6 @@ class AppTypography {
     fontWeight: FontWeight.bold,
     letterSpacing: 0,
     height: 1.33,
-    color: AppColors.textPrimary,
   );
 
   // Headline styles
@@ -102,7 +116,6 @@ class AppTypography {
     fontWeight: FontWeight.w700,
     letterSpacing: 0,
     height: 1.4,
-    color: AppColors.textPrimary,
   );
 
   static const TextStyle headlineMedium = TextStyle(
@@ -110,7 +123,6 @@ class AppTypography {
     fontWeight: FontWeight.w600,
     letterSpacing: 0.15,
     height: 1.5,
-    color: AppColors.textPrimary,
   );
 
   static const TextStyle headlineSmall = TextStyle(
@@ -118,7 +130,6 @@ class AppTypography {
     fontWeight: FontWeight.w600,
     letterSpacing: 0.15,
     height: 1.5,
-    color: AppColors.textPrimary,
   );
 
   // Body styles
@@ -127,7 +138,6 @@ class AppTypography {
     fontWeight: FontWeight.w500,
     letterSpacing: 0.15,
     height: 1.5,
-    color: AppColors.textPrimary,
   );
 
   static const TextStyle bodyMedium = TextStyle(
@@ -135,7 +145,6 @@ class AppTypography {
     fontWeight: FontWeight.w500,
     letterSpacing: 0.25,
     height: 1.43,
-    color: AppColors.textPrimary,
   );
 
   static const TextStyle bodySmall = TextStyle(
@@ -143,7 +152,6 @@ class AppTypography {
     fontWeight: FontWeight.w500,
     letterSpacing: 0.4,
     height: 1.33,
-    color: AppColors.textSecondary,
   );
 
   // Label styles
@@ -152,7 +160,6 @@ class AppTypography {
     fontWeight: FontWeight.w600,
     letterSpacing: 0.1,
     height: 1.43,
-    color: AppColors.textPrimary,
   );
 
   static const TextStyle labelMedium = TextStyle(
@@ -160,7 +167,6 @@ class AppTypography {
     fontWeight: FontWeight.w600,
     letterSpacing: 0.5,
     height: 1.33,
-    color: AppColors.textSecondary,
   );
 
   static const TextStyle labelSmall = TextStyle(
@@ -168,6 +174,5 @@ class AppTypography {
     fontWeight: FontWeight.w600,
     letterSpacing: 0.5,
     height: 1.27,
-    color: AppColors.textTertiary,
   );
 }

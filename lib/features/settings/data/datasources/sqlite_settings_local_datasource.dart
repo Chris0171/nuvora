@@ -13,7 +13,7 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   String get databaseName => 'nuvora_settings.db';
 
   @override
-  int get databaseVersion => 1;
+  int get databaseVersion => 2;
 
   @override
   String get tableName => 'user_settings';
@@ -23,9 +23,10 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
     await db.execute('''
       CREATE TABLE $tableName (
         id INTEGER PRIMARY KEY CHECK (id = 1),
-        dark_mode INTEGER NOT NULL DEFAULT 0,
         notifications_enabled INTEGER NOT NULL DEFAULT 1,
-        language TEXT NOT NULL DEFAULT 'en'
+        language TEXT NOT NULL DEFAULT 'en',
+        theme_mode TEXT NOT NULL DEFAULT 'system'
+          CHECK (theme_mode IN ('system', 'light', 'dark'))
       )
     ''');
   }
@@ -35,7 +36,19 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
     Database db,
     int oldVersion,
     int newVersion,
-  ) async {}
+  ) async {
+    if (oldVersion < 2) {
+      await db.execute('''
+        ALTER TABLE $tableName
+        ADD COLUMN theme_mode TEXT NOT NULL DEFAULT 'system'
+          CHECK (theme_mode IN ('system', 'light', 'dark'))
+      ''');
+      await db.execute('''
+        UPDATE $tableName
+        SET theme_mode = CASE WHEN dark_mode = 1 THEN 'dark' ELSE 'system' END
+      ''');
+    }
+  }
 
   @override
   Future<UserSettings> getSettings() async {
@@ -49,19 +62,28 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
 
     final row = rows.single;
     return UserSettings(
-      darkMode: (row['dark_mode'] as int? ?? 0) == 1,
+      themePreference: _themePreferenceFromValue(row['theme_mode'] as String?),
       notificationsEnabled: (row['notifications_enabled'] as int? ?? 1) == 1,
       language: row['language'] as String? ?? 'en',
     );
+  }
+
+  ThemePreference _themePreferenceFromValue(String? value) {
+    if (value == null) return ThemePreference.system;
+    for (final preference in ThemePreference.values) {
+      if (preference.name == value) return preference;
+    }
+    logger.warning('Invalid stored theme preference; using system', value);
+    return ThemePreference.system;
   }
 
   @override
   Future<void> saveSettings(UserSettings settings) async {
     await (await db).insert(tableName, {
       'id': _settingsId,
-      'dark_mode': settings.darkMode ? 1 : 0,
       'notifications_enabled': settings.notificationsEnabled ? 1 : 0,
       'language': settings.language,
+      'theme_mode': settings.themePreference.name,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

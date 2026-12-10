@@ -8,6 +8,7 @@ import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
+import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/services/permission_service.dart';
@@ -57,7 +58,7 @@ class SettingsScreen extends ConsumerWidget {
 						const SizedBox(height: AppSpacing.sm),
 						Text(
 							'Calm, polished controls for how Nuvora feels every day.',
-							style: AppTypography.bodyMedium.copyWith(color: AppColors.textSecondary),
+							style: AppTypography.bodyMedium.copyWith(color: context.appTextSecondary),
 						),
 						const SizedBox(height: AppSpacing.md),
 						Container(
@@ -66,13 +67,13 @@ class SettingsScreen extends ConsumerWidget {
 								vertical: AppSpacing.sm,
 							),
 							decoration: BoxDecoration(
-								color: AppColors.surface,
+								color: context.appSurface,
 								borderRadius: BorderRadius.circular(AppRadius.full),
-								border: Border.all(color: AppColors.border),
+								border: Border.all(color: context.appBorder),
 							),
 							child: Text(
 								'Workspace profile',
-								style: AppTypography.labelSmall.copyWith(color: AppColors.textSecondary),
+								style: AppTypography.labelSmall.copyWith(color: context.appTextSecondary),
 							),
 						),
 						const SizedBox(height: AppSpacing.lg),
@@ -115,25 +116,20 @@ class _SettingsContent extends StatelessWidget {
 					title: 'Appearance',
 					subtitle: 'A visual layer for theme, color and reading comfort.',
 					items: [
-						const _SettingsItemData(
-							'Theme',
-							Icons.dark_mode_outlined,
-							trailingText: 'System',
-							enabled: false,
-						),
-						const _SettingsItemData(
+						_SettingsItemData(
 							'Accent Color',
 							Icons.palette_outlined,
 							trailingText: 'Soon',
 							enabled: false,
 						),
-						const _SettingsItemData(
+						_SettingsItemData(
 							'Type Size',
 							Icons.text_fields_outlined,
 							trailingText: 'Default',
 							enabled: false,
 						),
 					],
+					child: const _ThemePreferencePicker(),
 				),
 				const SizedBox(height: AppSpacing.lg),
 				const _SavedPreferencesSection(),
@@ -229,12 +225,12 @@ class _SavedPreferencesSection extends ConsumerWidget {
 		return settings.when(
 			data: (value) => _SettingsGroup(
 				title: 'Saved preferences',
-				subtitle: 'Stored on this device. Controls are not configurable yet.',
+				subtitle: 'Stored on this device. Theme can be changed above.',
 				items: [
 					_SettingsItemData(
 						'Theme preference',
 						Icons.dark_mode_outlined,
-						trailingText: value.darkMode ? 'Dark' : 'Light',
+						trailingText: _themePreferenceLabel(value.themePreference),
 						enabled: false,
 					),
 					_SettingsItemData(
@@ -280,6 +276,77 @@ class _SavedPreferencesSection extends ConsumerWidget {
 					),
 				],
 			),
+		);
+	}
+}
+
+String _themePreferenceLabel(ThemePreference preference) => switch (preference) {
+	ThemePreference.system => 'System',
+	ThemePreference.light => 'Light',
+	ThemePreference.dark => 'Dark',
+};
+
+class _ThemePreferencePicker extends ConsumerWidget {
+	const _ThemePreferencePicker();
+
+	@override
+	Widget build(BuildContext context, WidgetRef ref) {
+		final settings = ref.watch(userSettingsProvider);
+		final current = settings.valueOrNull;
+		return Column(
+			crossAxisAlignment: CrossAxisAlignment.start,
+			children: [
+				Text('Theme', style: AppTypography.bodyMedium),
+				const SizedBox(height: AppSpacing.sm),
+				if (current == null)
+					settings.when(
+						data: (_) => const SizedBox.shrink(),
+						loading: () => const LinearProgressIndicator(),
+						error: (error, stackTrace) => const Text(
+							'Theme preference is unavailable. Retry loading preferences below.',
+						),
+					)
+				else
+					SizedBox(
+						width: double.infinity,
+						child: SegmentedButton<ThemePreference>(
+							key: const ValueKey('settings-theme-preference'),
+							segments: const [
+								ButtonSegment(
+									value: ThemePreference.system,
+									label: Text('System'),
+								),
+								ButtonSegment(
+									value: ThemePreference.light,
+									label: Text('Light'),
+								),
+								ButtonSegment(
+									value: ThemePreference.dark,
+									label: Text('Dark'),
+								),
+							],
+							selected: {current.themePreference},
+							onSelectionChanged: settings.isLoading
+								? null
+								: (selection) async {
+									try {
+										await ref
+											.read(settingsControllerProvider.notifier)
+											.updateSettings(
+												themePreference: selection.single,
+											);
+									} catch (error) {
+										if (context.mounted) {
+											AppFeedback.showSnackBar(
+												context,
+												'Could not save theme preference.',
+											);
+										}
+									}
+								},
+						),
+					),
+			],
 		);
 	}
 }
@@ -408,9 +475,9 @@ class _NotificationPermissionSectionState
 		return Container(
 			padding: const EdgeInsets.all(AppSpacing.lg),
 			decoration: BoxDecoration(
-				color: AppColors.surface,
+				color: context.appSurface,
 				borderRadius: BorderRadius.circular(AppRadius.xl),
-				border: Border.all(color: AppColors.border),
+				border: Border.all(color: context.appBorder),
 				boxShadow: [
 					BoxShadow(
 						color: Colors.black.withValues(alpha: 0.03),
@@ -426,7 +493,7 @@ class _NotificationPermissionSectionState
 					const SizedBox(height: AppSpacing.xs),
 					Text(
 						'Manage your device notification permission.',
-						style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+						style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
 					),
 					const SizedBox(height: AppSpacing.md),
 					permission.when(
@@ -493,9 +560,9 @@ class _ProfileCard extends StatelessWidget {
 		return Container(
 			padding: const EdgeInsets.all(AppSpacing.lg),
 			decoration: BoxDecoration(
-				color: AppColors.surface,
+				color: context.appSurface,
 				borderRadius: BorderRadius.circular(AppRadius.xl),
-				border: Border.all(color: AppColors.border),
+				border: Border.all(color: context.appBorder),
 				boxShadow: [
 					BoxShadow(
 						color: Colors.black.withValues(alpha: 0.03),
@@ -504,20 +571,20 @@ class _ProfileCard extends StatelessWidget {
 					),
 				],
 			),
-			child: const Row(
+			child: Row(
 				children: [
 					CircleAvatar(
 						radius: 28,
-						backgroundColor: AppColors.surfaceSecondary,
-						child: Icon(Icons.person, color: AppColors.primary),
+						backgroundColor: context.appSurfaceSecondary,
+						child: const Icon(Icons.person, color: AppColors.primary),
 					),
-					SizedBox(width: AppSpacing.md),
+					const SizedBox(width: AppSpacing.md),
 					Expanded(
 						child: Column(
 							crossAxisAlignment: CrossAxisAlignment.start,
 							children: [
 								Text('Nuvora User', style: AppTypography.headlineMedium),
-								SizedBox(height: AppSpacing.xs),
+								const SizedBox(height: AppSpacing.xs),
 								Text(
 									'Focused on clarity, planning, and steady progress.',
 									style: AppTypography.bodySmall,
@@ -536,20 +603,22 @@ class _SettingsGroup extends StatelessWidget {
 		required this.title,
 		required this.items,
 		this.subtitle,
+		this.child,
 	});
 
 	final String title;
 	final List<_SettingsItemData> items;
 	final String? subtitle;
+	final Widget? child;
 
 	@override
 	Widget build(BuildContext context) {
 		return Container(
 			padding: const EdgeInsets.all(AppSpacing.lg),
 			decoration: BoxDecoration(
-				color: AppColors.surface,
+				color: context.appSurface,
 				borderRadius: BorderRadius.circular(AppRadius.xl),
-				border: Border.all(color: AppColors.border),
+				border: Border.all(color: context.appBorder),
 				boxShadow: [
 					BoxShadow(
 						color: Colors.black.withValues(alpha: 0.03),
@@ -567,12 +636,16 @@ class _SettingsGroup extends StatelessWidget {
 						Text(
 							subtitle!,
 							style: AppTypography.bodySmall.copyWith(
-								color: AppColors.textSecondary,
+								color: context.appTextSecondary,
 							),
 						),
 					],
 					const SizedBox(height: AppSpacing.md),
 					...items.map((item) => _SettingsRow(item: item)),
+					if (child != null) ...[
+						const SizedBox(height: AppSpacing.md),
+						child!,
+					],
 				],
 			),
 		);
@@ -595,14 +668,14 @@ class _SettingsRow extends StatelessWidget {
 						height: 34,
 						decoration: BoxDecoration(
 							color: item.enabled
-								? AppColors.primaryLight.withValues(alpha: 0.35)
-								: AppColors.surfaceSecondary,
+								? context.appPrimaryContainer.withValues(alpha: 0.35)
+								: context.appSurfaceSecondary,
 							borderRadius: BorderRadius.circular(AppRadius.md),
 						),
 						child: Icon(
 							item.icon,
 							size: 18,
-							color: item.enabled ? AppColors.primary : AppColors.textSecondary,
+							color: item.enabled ? AppColors.primary : context.appTextSecondary,
 						),
 					),
 					const SizedBox(width: AppSpacing.md),
@@ -610,7 +683,7 @@ class _SettingsRow extends StatelessWidget {
 						child: Text(
 							item.label,
 							style: AppTypography.bodyMedium.copyWith(
-								color: item.enabled ? AppColors.textPrimary : AppColors.textSecondary,
+								color: item.enabled ? context.appTextPrimary : context.appTextSecondary,
 							),
 						),
 					),
@@ -621,13 +694,13 @@ class _SettingsRow extends StatelessWidget {
 								vertical: AppSpacing.xs,
 							),
 							decoration: BoxDecoration(
-								color: AppColors.surfaceSecondary,
+								color: context.appSurfaceSecondary,
 								borderRadius: BorderRadius.circular(AppRadius.full),
 							),
 							child: Text(
 								item.trailingText!,
 								style: AppTypography.labelSmall.copyWith(
-									color: AppColors.textSecondary,
+									color: context.appTextSecondary,
 								),
 							),
 						),
@@ -636,7 +709,7 @@ class _SettingsRow extends StatelessWidget {
 					const Spacer(),
 					Icon(
 						Icons.chevron_right,
-						color: item.enabled ? AppColors.textTertiary : AppColors.disabled,
+						color: item.enabled ? context.appTextTertiary : context.appDisabled,
 					),
 				],
 			),

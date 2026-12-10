@@ -82,7 +82,7 @@ class HomeScreen extends ConsumerWidget {
                   Text(
                     _greetingLabel(),
                     style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.appTextSecondary,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
@@ -96,7 +96,7 @@ class HomeScreen extends ConsumerWidget {
                   Text(
                     'Your daily command center',
                     style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.appTextSecondary,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
@@ -104,9 +104,9 @@ class HomeScreen extends ConsumerWidget {
                     width: double.infinity,
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: context.appSurface,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: context.appBorder),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -123,7 +123,7 @@ class HomeScreen extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
+                            color: context.appTextSecondary,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -132,7 +132,7 @@ class HomeScreen extends ConsumerWidget {
                           child: LinearProgressIndicator(
                             minHeight: 8,
                             value: focusScore,
-                            backgroundColor: AppColors.surfaceSecondary,
+                            backgroundColor: context.appSurfaceSecondary,
                             valueColor: const AlwaysStoppedAnimation<Color>(
                               AppColors.primary,
                             ),
@@ -247,9 +247,9 @@ class HomeScreen extends ConsumerWidget {
                     width: double.infinity,
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: context.appSurface,
                       borderRadius: BorderRadius.circular(AppRadius.xl),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: context.appBorder),
                     ),
                     child: hasRecentActivity
                         ? Column(
@@ -306,7 +306,7 @@ class _ActivityRow extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: AppColors.surfaceSecondary,
+              color: context.appSurfaceSecondary,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Icon(icon, size: 18, color: AppColors.primary),
@@ -325,7 +325,7 @@ class _ActivityRow extends StatelessWidget {
                 Text(
                   subtitle,
                   style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.textSecondary,
+                    color: context.appTextSecondary,
                   ),
                 ),
               ],
@@ -348,16 +348,16 @@ class _SummaryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.appSurface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.appBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
           ),
           const Spacer(),
           Text(value, style: AppTypography.headlineLarge),
@@ -380,12 +380,12 @@ class _RecentActivityEmptyState extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: AppColors.surfaceSecondary,
+              color: context.appSurfaceSecondary,
               borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.schedule_outlined,
-              color: AppColors.textSecondary,
+              color: context.appTextSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -394,7 +394,7 @@ class _RecentActivityEmptyState extends StatelessWidget {
           Text(
             'Your updates will appear here once you create tasks or notes.',
             textAlign: TextAlign.center,
-            style: AppTypography.bodySmall.copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
           ),
         ],
       ),

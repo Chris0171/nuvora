@@ -27,7 +27,7 @@ void main() {
     final dataSource = _FakeSettingsDataSource();
     final repository = SettingsRepositoryImpl(dataSource: dataSource);
     const settings = UserSettings(
-      darkMode: true,
+      themePreference: ThemePreference.dark,
       notificationsEnabled: false,
       language: 'de',
     );

@@ -1,21 +1,23 @@
+enum ThemePreference { system, light, dark }
+
 class UserSettings {
   const UserSettings({
-    this.darkMode = false,
+    this.themePreference = ThemePreference.system,
     this.notificationsEnabled = true,
     this.language = 'en',
   });
 
-  final bool darkMode;
+  final ThemePreference themePreference;
   final bool notificationsEnabled;
   final String language;
 
   UserSettings copyWith({
-    bool? darkMode,
+    ThemePreference? themePreference,
     bool? notificationsEnabled,
     String? language,
   }) {
     return UserSettings(
-      darkMode: darkMode ?? this.darkMode,
+      themePreference: themePreference ?? this.themePreference,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       language: language ?? this.language,
     );

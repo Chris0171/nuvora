@@ -58,14 +58,19 @@ void main() {
     final settingsFuture = container.read(userSettingsProvider.future);
     expect(container.read(userSettingsProvider).isLoading, isTrue);
 
-    repository.loadCompleter!.complete(const UserSettings(darkMode: true));
-    expect(await settingsFuture, const UserSettings(darkMode: true));
+    repository.loadCompleter!.complete(
+      const UserSettings(themePreference: ThemePreference.dark),
+    );
+    expect(
+      await settingsFuture,
+      const UserSettings(themePreference: ThemePreference.dark),
+    );
   });
 
   test('updates one preference without losing the others', () async {
     final repository = _MemorySettingsRepository(
       const UserSettings(
-        darkMode: false,
+        themePreference: ThemePreference.system,
         notificationsEnabled: false,
         language: 'es',
       ),
@@ -78,10 +83,10 @@ void main() {
 
     await container
         .read(settingsControllerProvider.notifier)
-        .updateSettings(darkMode: true);
+        .updateSettings(themePreference: ThemePreference.dark);
 
     expect(container.read(userSettingsProvider).value, repository.settings);
-    expect(repository.settings.darkMode, isTrue);
+    expect(repository.settings.themePreference, ThemePreference.dark);
     expect(repository.settings.notificationsEnabled, isFalse);
     expect(repository.settings.language, 'es');
   });
@@ -98,7 +103,9 @@ void main() {
     await expectLater(
       container
           .read(settingsControllerProvider.notifier)
-          .saveSettings(const UserSettings(darkMode: true)),
+          .saveSettings(
+            const UserSettings(themePreference: ThemePreference.dark),
+          ),
       throwsA(isA<SettingsStorageException>()),
     );
 

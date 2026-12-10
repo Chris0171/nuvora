@@ -148,9 +148,9 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 											width: double.infinity,
 											padding: const EdgeInsets.all(AppSpacing.lg),
 											decoration: BoxDecoration(
-												color: AppColors.surface,
+												color: context.appSurface,
 												borderRadius: BorderRadius.circular(AppRadius.xl),
-												border: Border.all(color: AppColors.border),
+												border: Border.all(color: context.appBorder),
 												boxShadow: [
 													BoxShadow(
 														color: Colors.black.withValues(alpha: 0.03),
@@ -177,7 +177,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 																		? 'Revisit and restore your archived ideas.'
 																		: 'Capture, connect, and revisit your ideas.',
 																	style: AppTypography.bodySmall.copyWith(
-																		color: AppColors.textSecondary,
+																		color: context.appTextSecondary,
 																	),
 																),
 															],
@@ -191,13 +191,13 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 																vertical: AppSpacing.sm,
 															),
 															decoration: BoxDecoration(
-																color: AppColors.surfaceSecondary,
+																color: context.appSurfaceSecondary,
 																borderRadius: BorderRadius.circular(AppRadius.full),
 															),
 															child: Text(
 																_showArchived ? '$noteCount archived' : '$noteCount notes',
 																style: AppTypography.labelSmall.copyWith(
-																	color: AppColors.textSecondary,
+																	color: context.appTextSecondary,
 																),
 															),
 														),
@@ -207,9 +207,9 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 										const SizedBox(height: AppSpacing.md),
 										Container(
 											decoration: BoxDecoration(
-												color: AppColors.surface,
+												color: context.appSurface,
 												borderRadius: BorderRadius.circular(AppRadius.xl),
-												border: Border.all(color: AppColors.border),
+												border: Border.all(color: context.appBorder),
 											),
 											child: TextField(
 												controller: _searchController,
@@ -221,14 +221,14 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 														padding: const EdgeInsets.only(left: AppSpacing.sm),
 														child: Icon(
 															Icons.search,
-															color: AppColors.textSecondary.withValues(alpha: 0.9),
+															color: context.appTextSecondary.withValues(alpha: 0.9),
 														),
 													),
 													suffixIcon: searchQuery.isNotEmpty
 														? IconButton(
 															icon: const Icon(Icons.clear, size: 20),
 															tooltip: 'Clear search',
-															color: AppColors.textSecondary,
+															color: context.appTextSecondary,
 															onPressed: () {
 																_searchController.clear();
 																ref.read(noteSearchQueryProvider.notifier).state = '';
@@ -240,7 +240,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 														minHeight: 44,
 													),
 													filled: true,
-													fillColor: AppColors.surfaceSecondary,
+													fillColor: context.appSurfaceSecondary,
 													contentPadding: const EdgeInsets.symmetric(
 														horizontal: AppSpacing.md,
 														vertical: AppSpacing.md,
@@ -255,7 +255,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 													),
 													focusedBorder: OutlineInputBorder(
 														borderRadius: BorderRadius.circular(AppRadius.xl),
-														borderSide: const BorderSide(color: AppColors.border),
+														borderSide: BorderSide(color: context.appBorder),
 													),
 												),
 											),
@@ -307,12 +307,12 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 					ref.invalidate(activeNotesProvider);
 					ref.invalidate(archivedNotesProvider);
 				},
-				backgroundColor: AppColors.surface,
-				foregroundColor: AppColors.textPrimary,
+				backgroundColor: context.appSurface,
+				foregroundColor: context.appTextPrimary,
 				elevation: AppElevation.md,
 				shape: RoundedRectangleBorder(
 					borderRadius: BorderRadius.circular(AppRadius.xl),
-					side: const BorderSide(color: AppColors.border),
+					side: BorderSide(color: context.appBorder),
 				),
 				icon: const Icon(Icons.add, color: AppColors.primary),
 				label: const Text('New Note'),
@@ -377,7 +377,7 @@ class _ErrorState extends StatelessWidget {
 						Text(
 							error.toString(),
 							style: AppTypography.bodySmall.copyWith(
-								color: AppColors.textSecondary,
+								color: context.appTextSecondary,
 							),
 							textAlign: TextAlign.center,
 						),
@@ -569,9 +569,9 @@ class _NotesBody extends ConsumerWidget {
 						width: double.infinity,
 						padding: const EdgeInsets.all(AppSpacing.lg),
 						decoration: BoxDecoration(
-							color: AppColors.surface,
+							color: context.appSurface,
 							borderRadius: BorderRadius.circular(AppRadius.xl),
-							border: Border.all(color: AppColors.border),
+							border: Border.all(color: context.appBorder),
 							boxShadow: [
 								BoxShadow(
 									color: Colors.black.withValues(alpha: 0.03),
@@ -660,14 +660,14 @@ class _NotesBody extends ConsumerWidget {
 						width: double.infinity,
 						padding: const EdgeInsets.all(AppSpacing.md),
 						decoration: BoxDecoration(
-							color: AppColors.surfaceSecondary,
+							color: context.appSurfaceSecondary,
 							borderRadius: BorderRadius.circular(AppRadius.lg),
-							border: Border.all(color: AppColors.border),
+							border: Border.all(color: context.appBorder),
 						),
 						child: Text(
 							'Review $suggestedReviewCount recent notes to keep ideas fresh.',
 							style: AppTypography.bodySmall.copyWith(
-								color: AppColors.textSecondary,
+								color: context.appTextSecondary,
 							),
 						),
 					),
@@ -767,7 +767,7 @@ class _SummaryRow extends StatelessWidget {
 			children: [
 				Text(
 					label,
-					style: AppTypography.bodyMedium.copyWith(color: AppColors.textSecondary),
+					style: AppTypography.bodyMedium.copyWith(color: context.appTextSecondary),
 				),
 				const Spacer(),
 				Text(value, style: AppTypography.labelLarge),
@@ -799,13 +799,13 @@ class _SectionHeader extends StatelessWidget {
 							vertical: AppSpacing.xs,
 						),
 						decoration: BoxDecoration(
-							color: AppColors.surfaceSecondary,
+							color: context.appSurfaceSecondary,
 							borderRadius: BorderRadius.circular(AppRadius.full),
 						),
 						child: Text(
 							'$count',
 							style: AppTypography.labelSmall.copyWith(
-								color: AppColors.textSecondary,
+								color: context.appTextSecondary,
 							),
 						),
 					),
@@ -858,9 +858,9 @@ class _PinnedNoteCard extends StatelessWidget {
 				child: Container(
 					padding: const EdgeInsets.all(AppSpacing.md),
 					decoration: BoxDecoration(
-						color: AppColors.surface,
+						color: context.appSurface,
 						borderRadius: BorderRadius.circular(AppRadius.lg),
-						border: Border.all(color: AppColors.border),
+						border: Border.all(color: context.appBorder),
 						boxShadow: [
 							BoxShadow(
 								color: Colors.black.withValues(alpha: 0.03),
@@ -909,7 +909,7 @@ class _PinnedNoteCard extends StatelessWidget {
 									maxLines: 4,
 									overflow: TextOverflow.ellipsis,
 									style: AppTypography.bodySmall.copyWith(
-										color: AppColors.textSecondary,
+										color: context.appTextSecondary,
 									),
 								),
 							),
@@ -920,13 +920,13 @@ class _PinnedNoteCard extends StatelessWidget {
 									vertical: AppSpacing.xs,
 								),
 								decoration: BoxDecoration(
-									color: AppColors.surfaceSecondary,
+									color: context.appSurfaceSecondary,
 									borderRadius: BorderRadius.circular(AppRadius.full),
 								),
 								child: Text(
 									_formatDate(note.updatedAt),
 									style: AppTypography.labelSmall.copyWith(
-										color: AppColors.textSecondary,
+										color: context.appTextSecondary,
 									),
 								),
 							),
