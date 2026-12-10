@@ -61,9 +61,6 @@ Fase 10 — Consolidación visual
 
 10B — Dark Mode Real
 
-Eliminar colores hardcoded problemáticos.
-Light/Dark consistente.
-
 10C — Accessibility
 
 Contraste.

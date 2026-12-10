@@ -88,7 +88,7 @@ class AppTheme {
           vertical: AppSpacing.lg,
         ),
         hintStyle: AppTypography.themeBody.copyWith(
-          color: onSurfaceColor.withValues(alpha: 0.58),
+          color: colorScheme.onSurfaceVariant,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -189,7 +189,16 @@ class AppTheme {
         bodyLarge: AppTypography.themeBody.copyWith(color: onSurfaceColor),
         bodyMedium: AppTypography.themeBody.copyWith(color: onSurfaceColor),
         bodySmall: AppTypography.themeCaption.copyWith(
-          color: onSurfaceColor.withValues(alpha: 0.72),
+          color: colorScheme.onSurfaceVariant,
+        ),
+        labelLarge: AppTypography.labelLarge.copyWith(
+          color: colorScheme.onSurface,
+        ),
+        labelMedium: AppTypography.labelMedium.copyWith(
+          color: colorScheme.onSurfaceVariant,
+        ),
+        labelSmall: AppTypography.labelSmall.copyWith(
+          color: colorScheme.onSurfaceVariant,
         ),
       ),
     );

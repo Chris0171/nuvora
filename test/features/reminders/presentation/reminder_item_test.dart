@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
@@ -77,7 +79,9 @@ void main() {
       expect(switchWidget.value, isTrue);
     });
 
-    testWidgets('switch is OFF when reminder isActive is false', (tester) async {
+    testWidgets('switch is OFF when reminder isActive is false', (
+      tester,
+    ) async {
       final reminder = _makeReminder(isActive: false);
       await tester.pumpWidget(_buildSubject(reminder));
 
@@ -85,46 +89,45 @@ void main() {
       expect(switchWidget.value, isFalse);
     });
 
-    testWidgets('calls onToggleActive(false) when toggling active switch to OFF', (tester) async {
-      bool? toggledValue;
-      final reminder = _makeReminder(isActive: true);
-      await tester.pumpWidget(
-        _buildSubject(
-          reminder,
-          onToggleActive: (val) => toggledValue = val,
-        ),
-      );
+    testWidgets(
+      'calls onToggleActive(false) when toggling active switch to OFF',
+      (tester) async {
+        bool? toggledValue;
+        final reminder = _makeReminder(isActive: true);
+        await tester.pumpWidget(
+          _buildSubject(reminder, onToggleActive: (val) => toggledValue = val),
+        );
 
-      await tester.tap(find.byType(Switch));
-      await tester.pump();
+        await tester.tap(find.byType(Switch));
+        await tester.pump();
 
-      expect(toggledValue, isFalse);
-    });
+        expect(toggledValue, isFalse);
+      },
+    );
 
-    testWidgets('calls onToggleActive(true) when toggling inactive switch to ON', (tester) async {
-      bool? toggledValue;
-      final reminder = _makeReminder(isActive: false);
-      await tester.pumpWidget(
-        _buildSubject(
-          reminder,
-          onToggleActive: (val) => toggledValue = val,
-        ),
-      );
+    testWidgets(
+      'calls onToggleActive(true) when toggling inactive switch to ON',
+      (tester) async {
+        bool? toggledValue;
+        final reminder = _makeReminder(isActive: false);
+        await tester.pumpWidget(
+          _buildSubject(reminder, onToggleActive: (val) => toggledValue = val),
+        );
 
-      await tester.tap(find.byType(Switch));
-      await tester.pump();
+        await tester.tap(find.byType(Switch));
+        await tester.pump();
 
-      expect(toggledValue, isTrue);
-    });
+        expect(toggledValue, isTrue);
+      },
+    );
 
-    testWidgets('calls onDelete when tapping delete icon button', (tester) async {
+    testWidgets('calls onDelete when tapping delete icon button', (
+      tester,
+    ) async {
       bool deleteCalled = false;
       final reminder = _makeReminder();
       await tester.pumpWidget(
-        _buildSubject(
-          reminder,
-          onDelete: () => deleteCalled = true,
-        ),
+        _buildSubject(reminder, onDelete: () => deleteCalled = true),
       );
 
       await tester.tap(find.byIcon(Icons.close));
@@ -137,10 +140,7 @@ void main() {
       bool tapCalled = false;
       final reminder = _makeReminder();
       await tester.pumpWidget(
-        _buildSubject(
-          reminder,
-          onTap: () => tapCalled = true,
-        ),
+        _buildSubject(reminder, onTap: () => tapCalled = true),
       );
 
       await tester.tap(find.byType(Card));
@@ -150,16 +150,23 @@ void main() {
     });
 
     testWidgets('provides accessible semantics and tooltips', (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
       final reminder = _makeReminder(title: 'Water Plants', isActive: true);
       await tester.pumpWidget(_buildSubject(reminder));
 
       expect(find.byTooltip('Delete reminder Water Plants'), findsOneWidget);
-      expect(find.bySemanticsLabel('Deactivate reminder Water Plants'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Deactivate reminder Water Plants'),
+        findsOneWidget,
+      );
+      semanticsHandle.dispose();
     });
   });
 
   group('ReminderItem relatedItemId badge', () {
-    testWidgets('displays "Related" badge when relatedItemId is present', (tester) async {
+    testWidgets('displays "Related" badge when relatedItemId is present', (
+      tester,
+    ) async {
       final reminder = _makeReminder(
         title: 'Task Reminder',
         relatedItemId: 'task-123',
@@ -169,7 +176,9 @@ void main() {
       expect(find.text('Related'), findsOneWidget);
     });
 
-    testWidgets('does not display "Related" badge when relatedItemId is null', (tester) async {
+    testWidgets('does not display "Related" badge when relatedItemId is null', (
+      tester,
+    ) async {
       final reminder = _makeReminder(
         title: 'Standalone Reminder',
         relatedItemId: null,
@@ -179,28 +188,53 @@ void main() {
       expect(find.text('Related'), findsNothing);
     });
 
-    testWidgets('calls onTapRelatedItem callback when "Related" badge is tapped', (tester) async {
-      var callbackCalled = false;
-      final reminder = _makeReminder(
-        title: 'Linked Reminder',
-        relatedItemId: 'note-456',
-      );
+    testWidgets(
+      'calls onTapRelatedItem callback when "Related" badge is tapped',
+      (tester) async {
+        var callbackCalled = false;
+        final reminder = _makeReminder(
+          title: 'Linked Reminder',
+          relatedItemId: 'note-456',
+        );
+        await tester.pumpWidget(
+          _buildSubject(
+            reminder,
+            onTapRelatedItem: () {
+              callbackCalled = true;
+            },
+          ),
+        );
+
+        await tester.tap(find.text('Related'));
+        await tester.pump();
+
+        expect(callbackCalled, isTrue);
+      },
+    );
+
+    testWidgets('related action has a descriptive 48-pixel semantic target', (
+      tester,
+    ) async {
+      final semanticsHandle = tester.ensureSemantics();
       await tester.pumpWidget(
         _buildSubject(
-          reminder,
-          onTapRelatedItem: () {
-            callbackCalled = true;
-          },
+          _makeReminder(relatedItemId: 'task-789'),
+          onTapRelatedItem: () {},
         ),
       );
 
-      await tester.tap(find.text('Related'));
-      await tester.pump();
-
-      expect(callbackCalled, isTrue);
+      final relatedAction = find.bySemanticsLabel('Open related item');
+      final data = tester.getSemantics(relatedAction).getSemanticsData();
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.hasAction(ui.SemanticsAction.tap), isTrue);
+      expect(tester.getSize(relatedAction).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(relatedAction).height, greaterThanOrEqualTo(48));
+      semanticsHandle.dispose();
     });
 
-    testWidgets('displays both type and related badges when applicable', (tester) async {
+    testWidgets('displays both type and related badges when applicable', (
+      tester,
+    ) async {
       final reminder = _makeReminder(
         title: 'Multi-badge Reminder',
         type: ReminderType.note,

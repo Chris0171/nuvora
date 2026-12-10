@@ -270,51 +270,58 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Title Field
-                Text(
-                  'Title',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: context.appTextPrimary,
+                ExcludeSemantics(
+                  child: Text(
+                    'Title',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: context.appTextPrimary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _titleController,
-                  decoration: InputDecoration(
-                    hintText: 'Enter reminder title',
-                    prefixIcon: Icon(
-                      Icons.title,
-                      color: context.appPrimary,
+                Semantics(
+                  label: 'Title',
+                  child: TextFormField(
+                    controller: _titleController,
+                    decoration: InputDecoration(
+                      hintText: 'Enter reminder title',
+                      prefixIcon: Icon(Icons.title, color: context.appPrimary),
                     ),
+                    style: AppTypography.bodyMedium,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Title is required';
+                      }
+                      return null;
+                    },
                   ),
-                  style: AppTypography.bodyMedium,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Title is required';
-                    }
-                    return null;
-                  },
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 // Description Field
-                Text(
-                  'Description',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: context.appTextPrimary,
+                ExcludeSemantics(
+                  child: Text(
+                    'Description',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: context.appTextPrimary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _descriptionController,
-                  decoration: InputDecoration(
-                    hintText: 'Enter reminder details (optional)',
-                    prefixIcon: Icon(
-                      Icons.description,
-                      color: context.appPrimary,
+                Semantics(
+                  label: 'Description',
+                  child: TextFormField(
+                    controller: _descriptionController,
+                    decoration: InputDecoration(
+                      hintText: 'Enter reminder details (optional)',
+                      prefixIcon: Icon(
+                        Icons.description,
+                        color: context.appPrimary,
+                      ),
                     ),
+                    style: AppTypography.bodyMedium,
+                    minLines: 3,
+                    maxLines: 5,
                   ),
-                  style: AppTypography.bodyMedium,
-                  minLines: 3,
-                  maxLines: 5,
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 // Date Picker
@@ -380,20 +387,22 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('Active', style: AppTypography.bodyMedium),
-                    ),
-                    Switch(
-                      value: _isActive,
-                      activeThumbColor: context.appPrimary,
-                      activeTrackColor: context.appPrimaryContainer,
-                      onChanged: (value) {
-                        setState(() => _isActive = value);
-                      },
-                    ),
-                  ],
+                MergeSemantics(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('Active', style: AppTypography.bodyMedium),
+                      ),
+                      Switch(
+                        value: _isActive,
+                        activeThumbColor: context.appPrimary,
+                        activeTrackColor: context.appPrimaryContainer,
+                        onChanged: (value) {
+                          setState(() => _isActive = value);
+                        },
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 // Save Button

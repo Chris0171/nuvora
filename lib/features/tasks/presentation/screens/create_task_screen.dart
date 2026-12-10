@@ -308,51 +308,58 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Title Field
-                Text(
-                  'Title',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: context.appTextPrimary,
+                ExcludeSemantics(
+                  child: Text(
+                    'Title',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: context.appTextPrimary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _titleController,
-                  decoration: InputDecoration(
-                    hintText: 'Enter task title',
-                    prefixIcon: Icon(
-                      Icons.title,
-                      color: context.appPrimary,
+                Semantics(
+                  label: 'Title',
+                  child: TextFormField(
+                    controller: _titleController,
+                    decoration: InputDecoration(
+                      hintText: 'Enter task title',
+                      prefixIcon: Icon(Icons.title, color: context.appPrimary),
                     ),
+                    style: AppTypography.bodyMedium,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Title is required';
+                      }
+                      return null;
+                    },
                   ),
-                  style: AppTypography.bodyMedium,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Title is required';
-                    }
-                    return null;
-                  },
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 // Description Field
-                Text(
-                  'Description',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: context.appTextPrimary,
+                ExcludeSemantics(
+                  child: Text(
+                    'Description',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: context.appTextPrimary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _descriptionController,
-                  decoration: InputDecoration(
-                    hintText: 'Add task details',
-                    prefixIcon: Icon(
-                      Icons.description,
-                      color: context.appPrimary,
+                Semantics(
+                  label: 'Description',
+                  child: TextFormField(
+                    controller: _descriptionController,
+                    decoration: InputDecoration(
+                      hintText: 'Add task details',
+                      prefixIcon: Icon(
+                        Icons.description,
+                        color: context.appPrimary,
+                      ),
                     ),
+                    style: AppTypography.bodyMedium,
+                    minLines: 3,
+                    maxLines: 5,
                   ),
-                  style: AppTypography.bodyMedium,
-                  minLines: 3,
-                  maxLines: 5,
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 Text(

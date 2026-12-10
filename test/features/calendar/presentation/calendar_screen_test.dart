@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -440,6 +442,56 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+    'calendar date targets remain at least 48 pixels wide and expose date semantics',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final semanticsHandle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _app(
+          initialDate: DateTime(2026, 6, 16),
+          clock: () => DateTime(2026, 6, 16),
+          tasks: [
+            _task(
+              id: 'scaled-task',
+              title: 'Scaled task',
+              dueDate: DateTime(2026, 6, 16),
+            ),
+          ],
+          reminders: [
+            _reminder(
+              id: 'scaled-reminder',
+              title: 'Scaled reminder',
+              scheduledAt: DateTime(2026, 6, 16, 9),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dateCell = find.byKey(const ValueKey('calendar-date-2026-6-16'));
+      expect(tester.getSize(dateCell).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(dateCell).height, greaterThanOrEqualTo(48));
+
+      final dateData = tester.getSemantics(dateCell).getSemanticsData();
+      expect(dateData.label, contains('June 16, 2026'));
+      expect(dateData.flagsCollection.isButton, isTrue);
+      expect(dateData.flagsCollection.isSelected, ui.Tristate.isTrue);
+      expect(dateData.hasAction(ui.SemanticsAction.tap), isTrue);
+
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semanticsHandle.dispose();
+    },
+  );
 
   testWidgets(
     'shows dated tasks and excludes undated, archived, deleted tasks',

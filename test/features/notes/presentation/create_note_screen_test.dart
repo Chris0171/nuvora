@@ -94,6 +94,23 @@ void main() {
     expect(find.text('Content is required'), findsOneWidget);
   });
 
+  testWidgets('note fields expose explicit semantic labels', (tester) async {
+    final semanticsHandle = tester.ensureSemantics();
+    final c = NoteController(repository: _FakeRepo());
+    await tester.pumpWidget(_app(c));
+    await _open(tester);
+
+    final titleData = tester
+        .getSemantics(find.byType(TextFormField).first)
+        .getSemanticsData();
+    final contentData = tester
+        .getSemantics(find.byType(TextFormField).last)
+        .getSemanticsData();
+    expect(titleData.label, contains('Title'));
+    expect(contentData.label, contains('Content'));
+    semanticsHandle.dispose();
+  });
+
   testWidgets('creates note on valid form submit', (tester) async {
     final repo = _FakeRepo();
     final c = NoteController(repository: repo);
@@ -208,14 +225,18 @@ void main() {
     await tester.tap(find.text('Create Note'));
     await tester.pump();
 
-    final button = tester.widget<ElevatedButton>(find.byType(ElevatedButton).last);
+    final button = tester.widget<ElevatedButton>(
+      find.byType(ElevatedButton).last,
+    );
     expect(button.onPressed, isNull);
 
     completer.complete();
     await tester.pumpAndSettle();
   });
 
-  testWidgets('allows toggling isPinned during note creation and saves it', (tester) async {
+  testWidgets('allows toggling isPinned during note creation and saves it', (
+    tester,
+  ) async {
     final repo = _FakeRepo();
     final c = NoteController(repository: repo);
 
@@ -229,7 +250,10 @@ void main() {
 
     expect(find.byTooltip('Unpin note'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField).first, 'Pinned from start');
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Pinned from start',
+    );
     await tester.enterText(find.byType(TextFormField).last, 'Content here');
     await tester.tap(find.text('Create Note'));
     await tester.pumpAndSettle();
@@ -238,34 +262,37 @@ void main() {
     expect(repo.lastCreated!.isPinned, isTrue);
   });
 
-  testWidgets('allows archiving and unarchiving in edit mode and preserves isPinned', (tester) async {
-    final repo = _FakeRepo();
-    final c = NoteController(repository: repo);
-    final initial = Note(
-      id: 'arch-edit',
-      title: 'Active note',
-      content: 'Some details',
-      createdAt: DateTime(2026, 6, 15),
-      isPinned: true,
-      archived: false,
-    );
+  testWidgets(
+    'allows archiving and unarchiving in edit mode and preserves isPinned',
+    (tester) async {
+      final repo = _FakeRepo();
+      final c = NoteController(repository: repo);
+      final initial = Note(
+        id: 'arch-edit',
+        title: 'Active note',
+        content: 'Some details',
+        createdAt: DateTime(2026, 6, 15),
+        isPinned: true,
+        archived: false,
+      );
 
-    await tester.pumpWidget(_app(c, initial: initial));
-    await _open(tester);
+      await tester.pumpWidget(_app(c, initial: initial));
+      await _open(tester);
 
-    expect(find.byTooltip('Archive note'), findsOneWidget);
+      expect(find.byTooltip('Archive note'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Archive note'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Archive note'));
+      await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Unarchive note'), findsOneWidget);
+      expect(find.byTooltip('Unarchive note'), findsOneWidget);
 
-    await tester.tap(find.text('Update Note'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Update Note'));
+      await tester.pumpAndSettle();
 
-    expect(repo.lastUpdated, isNotNull);
-    expect(repo.lastUpdated!.id, 'arch-edit');
-    expect(repo.lastUpdated!.archived, isTrue);
-    expect(repo.lastUpdated!.isPinned, isTrue);
-  });
+      expect(repo.lastUpdated, isNotNull);
+      expect(repo.lastUpdated!.id, 'arch-edit');
+      expect(repo.lastUpdated!.archived, isTrue);
+      expect(repo.lastUpdated!.isPinned, isTrue);
+    },
+  );
 }

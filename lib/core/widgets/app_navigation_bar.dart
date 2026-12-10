@@ -31,7 +31,10 @@ class AppNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final horizontalPadding = AppResponsive.pagePadding(context);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final horizontalPadding = viewportWidth < 360
+        ? AppSpacing.sm
+        : AppResponsive.pagePadding(context);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -55,21 +58,35 @@ class AppNavigationBar extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
+            horizontal: AppSpacing.sm,
             vertical: AppSpacing.sm,
           ),
-          child: Row(
-            children: List.generate(destinations.length, (index) {
-              final destination = destinations[index];
-              return Expanded(
-                child: AnimatedNavItem(
-                  icon: destination.icon,
-                  label: destination.label,
-                  selected: index == selectedIndex,
-                  onTap: () => onDestinationSelected(index),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final minWidth = destinations.length * 48.0;
+              final contentWidth = constraints.maxWidth < minWidth
+                  ? minWidth
+                  : constraints.maxWidth;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: contentWidth,
+                  child: Row(
+                    children: List.generate(destinations.length, (index) {
+                      final destination = destinations[index];
+                      return Expanded(
+                        child: AnimatedNavItem(
+                          icon: destination.icon,
+                          label: destination.label,
+                          selected: index == selectedIndex,
+                          onTap: () => onDestinationSelected(index),
+                        ),
+                      );
+                    }),
+                  ),
                 ),
               );
-            }),
+            },
           ),
         ),
       ),

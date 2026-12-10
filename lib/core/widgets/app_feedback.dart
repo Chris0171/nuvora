@@ -62,7 +62,13 @@ class AppLoadingState extends StatelessWidget {
 									borderRadius: BorderRadius.circular(AppRadius.xl),
 								),
 								child: Center(
-									child: CircularProgressIndicator(color: context.appPrimary),
+									child: Semantics(
+										label: label,
+										liveRegion: true,
+										child: CircularProgressIndicator(
+											color: context.appPrimary,
+										),
+									),
 								),
 							),
 							const SizedBox(height: AppSpacing.lg),

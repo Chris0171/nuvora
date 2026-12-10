@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:nuvora/core/theme/app_colors.dart';
 import 'package:nuvora/core/theme/app_radius.dart';
 import 'package:nuvora/core/theme/app_spacing.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
@@ -30,7 +29,9 @@ class AnimatedNavItem extends StatelessWidget {
       button: true,
       enabled: true,
       selected: selected,
-      label: '$label tab',
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -78,14 +79,12 @@ class AnimatedNavItem extends StatelessWidget {
                     duration: motionDuration,
                     curve: motionCurve,
                     style: theme.textTheme.labelSmall!.copyWith(
-                      color: selected ? scheme.primary : AppColors.darkOnSurface.withValues(alpha: 0.74),
+                      color: selected
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     ),
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: Text(label, textAlign: TextAlign.center),
                   ),
                 ],
               ),
