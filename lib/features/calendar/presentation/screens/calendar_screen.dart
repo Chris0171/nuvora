@@ -1,25 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nuvora/core/constants/priority.dart';
+import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
+import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
 
 enum CalendarView { day, week, month }
 
-class CalendarScreen extends StatefulWidget {
-  const CalendarScreen({
-    super.key,
-    this.initialDate,
-    this.clock,
-  });
+class CalendarScreen extends ConsumerStatefulWidget {
+  const CalendarScreen({super.key, this.initialDate, this.clock});
 
   final DateTime? initialDate;
   final DateTime Function()? clock;
 
   @override
-  State<CalendarScreen> createState() => _CalendarScreenState();
+  ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-class _CalendarScreenState extends State<CalendarScreen> {
+class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late DateTime _selectedDate;
   CalendarView _view = CalendarView.month;
 
@@ -28,12 +30,33 @@ class _CalendarScreenState extends State<CalendarScreen> {
   static DateTime _dateOnly(DateTime value) =>
       DateTime(value.year, value.month, value.day);
 
+  static DateTime _addCalendarDays(DateTime value, int days) =>
+      DateTime(value.year, value.month, value.day + days);
+
   @override
   void initState() {
     super.initState();
     _selectedDate = _dateOnly(
       widget.initialDate ?? (widget.clock ?? DateTime.now)(),
     );
+  }
+
+  List<Task> _datedActiveTasks(List<Task> tasks) => tasks
+      .where(
+        (task) =>
+            task.dueDate != null && !task.archived && task.deletedAt == null,
+      )
+      .toList(growable: false);
+
+  List<Task> _tasksForDate(List<Task> tasks, DateTime date) => tasks
+      .where((task) => DateUtils.isSameDay(task.dueDate, date))
+      .toList(growable: false);
+
+  Future<void> _openTask(Task task) async {
+    await Navigator.of(context).push<void>(
+      AppPageRoute<void>(builder: (_) => TaskDetailScreen(task: task)),
+    );
+    if (mounted) ref.invalidate(activeTasksProvider);
   }
 
   void _selectDate(DateTime date) => setState(() {
@@ -44,9 +67,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() {
       switch (_view) {
         case CalendarView.day:
-          _selectedDate = _selectedDate.add(Duration(days: amount));
+          _selectedDate = _addCalendarDays(_selectedDate, amount);
         case CalendarView.week:
-          _selectedDate = _selectedDate.add(Duration(days: amount * 7));
+          _selectedDate = _addCalendarDays(_selectedDate, amount * 7);
         case CalendarView.month:
           final month = DateTime(
             _selectedDate.year,
@@ -68,7 +91,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         return localizations.formatFullDate(_selectedDate);
       case CalendarView.week:
         final start = _weekStart(_selectedDate);
-        final end = start.add(const Duration(days: 6));
+        final end = _addCalendarDays(start, 6);
         return '${localizations.formatMediumDate(start)} – ${localizations.formatMediumDate(end)}';
       case CalendarView.month:
         return localizations.formatMonthYear(_selectedDate);
@@ -76,7 +99,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   DateTime _weekStart(DateTime date) =>
-      _dateOnly(date).subtract(Duration(days: date.weekday - DateTime.monday));
+      _addCalendarDays(_dateOnly(date), -(date.weekday - DateTime.monday));
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +107,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final scheme = theme.colorScheme;
     final localizations = MaterialLocalizations.of(context);
     final horizontalPadding = AppResponsive.pagePadding(context);
+    final tasksAsync = ref.watch(activeTasksProvider);
+    final tasks = tasksAsync.maybeWhen(
+      data: _datedActiveTasks,
+      orElse: () => const <Task>[],
+    );
 
     return Scaffold(
       body: SafeArea(
@@ -155,14 +183,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         CalendarView.month => _buildMonth(
                           context,
                           localizations,
+                          tasks,
+                          tasksAsync,
                         ),
-                        CalendarView.week => _buildWeek(context, localizations),
-                        CalendarView.day => _buildDay(context, localizations),
+                        CalendarView.week => _buildWeek(
+                          context,
+                          localizations,
+                          tasksAsync,
+                        ),
+                        CalendarView.day => _buildDay(
+                          context,
+                          localizations,
+                          tasksAsync,
+                        ),
                       },
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildSelectedDayCard(context, localizations),
                 ],
               ),
             ),
@@ -236,11 +272,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                switch (_view) {
-                  CalendarView.day => 'A closer look at your selected day',
-                  CalendarView.week => 'Choose a day from this week',
-                  CalendarView.month => 'Choose a day to plan ahead',
-                },
+                localizations.formatFullDate(_selectedDate),
+                key: const ValueKey('calendar-selected-date-label'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -280,84 +313,125 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _buildMonth(
     BuildContext context,
     MaterialLocalizations localizations,
+    List<Task> tasks,
+    AsyncValue<List<Task>> tasksAsync,
   ) {
     final weekdays = const ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     final firstOfMonth = DateTime(_selectedDate.year, _selectedDate.month, 1);
     final firstOffset = firstOfMonth.weekday - DateTime.monday;
-    final firstVisible = firstOfMonth.subtract(Duration(days: firstOffset));
+    final firstVisible = _addCalendarDays(firstOfMonth, -firstOffset);
 
-    return Card(
-      key: const ValueKey('calendar-month-view'),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          children: [
-            Row(
+    return Column(
+      children: [
+        Card(
+          key: const ValueKey('calendar-month-view'),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
               children: [
-                for (var index = 0; index < weekdays.length; index++)
-                  Expanded(
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Text(
-                          weekdays[index],
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
+                Row(
+                  children: [
+                    for (var index = 0; index < weekdays.length; index++)
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.sm,
+                            ),
+                            child: Text(
+                              weekdays[index],
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                  ],
+                ),
+                GridView.builder(
+                  key: const ValueKey('calendar-month-grid'),
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: 42,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 7,
+                    mainAxisExtent: 54,
                   ),
+                  itemBuilder: (context, index) {
+                    final date = _addCalendarDays(firstVisible, index);
+                    return _buildDateCell(
+                      context,
+                      date,
+                      isInCurrentMonth: date.month == _selectedDate.month,
+                      localizations: localizations,
+                      taskCount: _tasksForDate(tasks, date).length,
+                    );
+                  },
+                ),
               ],
             ),
-            GridView.builder(
-              key: const ValueKey('calendar-month-grid'),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: 42,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                childAspectRatio: 1.08,
-              ),
-              itemBuilder: (context, index) {
-                final date = firstVisible.add(Duration(days: index));
-                return _buildDateCell(
-                  context,
-                  date,
-                  isInCurrentMonth: date.month == _selectedDate.month,
-                  localizations: localizations,
-                );
-              },
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: AppSpacing.lg),
+        _buildTasksPanel(
+          context,
+          tasksAsync,
+          startDate: _selectedDate,
+          dayCount: 1,
+          title: 'Tasks for ${localizations.formatMediumDate(_selectedDate)}',
+          emptyMessage: 'No tasks due on this day',
+        ),
+      ],
     );
   }
 
-  Widget _buildWeek(BuildContext context, MaterialLocalizations localizations) {
+  Widget _buildWeek(
+    BuildContext context,
+    MaterialLocalizations localizations,
+    AsyncValue<List<Task>> tasksAsync,
+  ) {
     final start = _weekStart(_selectedDate);
     return Card(
       key: const ValueKey('calendar-week-view'),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.sm),
-        child: Row(
+        child: Column(
           children: [
-            for (var day = 0; day < 7; day++)
-              Expanded(
-                child: _buildDateCell(
-                  context,
-                  start.add(Duration(days: day)),
-                  isInCurrentMonth: true,
-                  localizations: localizations,
-                  compact: true,
-                ),
-              ),
+            Row(
+              children: [
+                for (var day = 0; day < 7; day++)
+                  Expanded(
+                    child: _buildDateCell(
+                      context,
+                      _addCalendarDays(start, day),
+                      isInCurrentMonth: true,
+                      localizations: localizations,
+                      taskCount: tasksAsync.maybeWhen(
+                        data: (tasks) => _tasksForDate(
+                          _datedActiveTasks(tasks),
+                          _addCalendarDays(start, day),
+                        ).length,
+                        orElse: () => 0,
+                      ),
+                      compact: true,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _buildTasksPanel(
+              context,
+              tasksAsync,
+              startDate: start,
+              dayCount: 7,
+              title: 'Tasks this week',
+              emptyMessage: 'No tasks due this week',
+              groupByDay: true,
+            ),
           ],
         ),
       ),
@@ -369,6 +443,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     DateTime date, {
     required bool isInCurrentMonth,
     required MaterialLocalizations localizations,
+    int taskCount = 0,
     bool compact = false,
   }) {
     final theme = Theme.of(context);
@@ -385,6 +460,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       button: true,
       selected: selected,
       label: localizations.formatFullDate(date),
+      value: taskCount == 0 ? null : '$taskCount tasks',
       child: Padding(
         padding: EdgeInsets.all(compact ? 1 : 2),
         child: Material(
@@ -402,7 +478,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: () => _selectDate(date),
             child: SizedBox(
-              height: compact ? 66 : 42,
+              height: compact ? 68 : 50,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -425,6 +501,30 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           : FontWeight.w500,
                     ),
                   ),
+                  if (taskCount > 0)
+                    Container(
+                      key: ValueKey(
+                        'calendar-task-count-${date.year}-${date.month}-${date.day}',
+                      ),
+                      margin: const EdgeInsets.only(top: 1),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? foreground.withValues(alpha: 0.18)
+                            : scheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.full),
+                      ),
+                      child: Text(
+                        '$taskCount',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: selected
+                              ? foreground
+                              : scheme.onPrimaryContainer,
+                          fontSize: 9,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -434,7 +534,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Widget _buildDay(BuildContext context, MaterialLocalizations localizations) {
+  Widget _buildDay(
+    BuildContext context,
+    MaterialLocalizations localizations,
+    AsyncValue<List<Task>> tasksAsync,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Card(
@@ -443,7 +547,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           children: [
-            Icon(Icons.wb_sunny_outlined, size: 32, color: scheme.primary),
+            Icon(Icons.event_outlined, size: 32, color: scheme.primary),
             const SizedBox(height: AppSpacing.sm),
             Text(
               localizations.formatFullDate(_selectedDate),
@@ -462,77 +566,237 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            for (final hour in [9, 12, 15])
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 52,
-                      child: Text(
-                        '${hour.toString().padLeft(2, '0')}:00',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Divider(
-                        color: scheme.outlineVariant.withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            _buildTasksPanel(
+              context,
+              tasksAsync,
+              startDate: _selectedDate,
+              dayCount: 1,
+              title: 'Tasks due',
+              emptyMessage: 'No tasks due on this day',
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSelectedDayCard(
+  Widget _buildTasksPanel(
     BuildContext context,
-    MaterialLocalizations localizations,
-  ) {
+    AsyncValue<List<Task>> tasksAsync, {
+    required DateTime startDate,
+    required int dayCount,
+    required String title,
+    required String emptyMessage,
+    bool groupByDay = false,
+  }) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      key: const ValueKey('calendar-selected-day'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.55),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.event_available_outlined, color: scheme.primary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
+    return tasksAsync.when(
+      data: (allTasks) {
+        final dates = List<DateTime>.generate(
+          dayCount,
+          (day) => _addCalendarDays(startDate, day),
+          growable: false,
+        );
+        final tasks = _datedActiveTasks(allTasks)
+            .where(
+              (task) =>
+                  dates.any((date) => DateUtils.isSameDay(task.dueDate, date)),
+            )
+            .toList(growable: false);
+        if (tasks.isEmpty) {
+          return _taskStateCard(
+            context,
+            key: const ValueKey('calendar-tasks-empty'),
+            icon: Icons.event_busy_outlined,
+            message: emptyMessage,
+          );
+        }
+
+        return Card(
+          key: const ValueKey('calendar-task-panel'),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  localizations.formatFullDate(_selectedDate),
-                  key: const ValueKey('calendar-selected-date-label'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                    vertical: AppSpacing.sm,
+                  ),
+                  child: Text(
+                    '$title (${tasks.length})',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Your plans will appear here in a future update.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
+                if (groupByDay)
+                  for (var day = 0; day < dayCount; day++)
+                    _buildTaskDayGroup(
+                      context,
+                      _addCalendarDays(startDate, day),
+                      tasks
+                          .where(
+                            (task) => DateUtils.isSameDay(
+                              task.dueDate,
+                              _addCalendarDays(startDate, day),
+                            ),
+                          )
+                          .toList(growable: false),
+                    )
+                else
+                  for (final task in tasks) _buildTaskTile(context, task),
               ],
             ),
           ),
-        ],
+        );
+      },
+      loading: () => _taskStateCard(
+        context,
+        key: const ValueKey('calendar-tasks-loading'),
+        icon: Icons.hourglass_top_rounded,
+        message: 'Loading tasks...',
+        loading: true,
+      ),
+      error: (error, _) => _taskStateCard(
+        context,
+        key: const ValueKey('calendar-tasks-error'),
+        icon: Icons.error_outline,
+        message: 'Could not load tasks: $error',
+        action: TextButton(
+          onPressed: () => ref.invalidate(activeTasksProvider),
+          child: const Text('Try again'),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTaskDayGroup(
+    BuildContext context,
+    DateTime date,
+    List<Task> tasks,
+  ) {
+    if (tasks.isEmpty) return const SizedBox.shrink();
+    final localizations = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xs,
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.xs,
+          ),
+          child: Text(
+            localizations.formatMediumDate(date),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ),
+        for (final task in tasks) _buildTaskTile(context, task),
+      ],
+    );
+  }
+
+  Widget _buildTaskTile(BuildContext context, Task task) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final priorityColor = switch (task.priority) {
+      Priority.low => scheme.primary,
+      Priority.medium => scheme.tertiary,
+      Priority.high || Priority.urgent => scheme.error,
+    };
+
+    return Card(
+      key: ValueKey('calendar-task-card-${task.id}'),
+      color: scheme.surfaceContainerLow,
+      margin: const EdgeInsets.only(top: AppSpacing.sm),
+      child: InkWell(
+        key: ValueKey('calendar-task-${task.id}'),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: () => _openTask(task),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Icon(
+                task.isCompleted
+                    ? Icons.check_circle
+                    : Icons.radio_button_unchecked,
+                color: task.isCompleted ? scheme.tertiary : scheme.primary,
+                semanticLabel: task.isCompleted ? 'Completed' : 'Pending',
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  task.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    decoration: task.isCompleted
+                        ? TextDecoration.lineThrough
+                        : null,
+                    color: task.isCompleted
+                        ? scheme.onSurfaceVariant
+                        : scheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: priorityColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                ),
+                child: Text(
+                  task.priority.name.toUpperCase(),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: priorityColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _taskStateCard(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required String message,
+    Widget? action,
+    bool loading = false,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      key: key,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          children: [
+            if (loading) const LinearProgressIndicator(),
+            Icon(
+              icon,
+              color: loading ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(message, textAlign: TextAlign.center),
+            ?action,
+          ],
+        ),
       ),
     );
   }

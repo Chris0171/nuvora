@@ -31,10 +31,6 @@ Fase 8 — Planning
 
 8A — Calendar UI
 
-Calendario moderno.
-Navegación por día/semana/mes.
-Diseño consistente con Nuvora.
-
 8B — Tasks en Calendar
 
 Mostrar tareas con due date.
