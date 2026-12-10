@@ -213,6 +213,8 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
 
       expect(repo.lastDeletedId, 'del-1');
       expect(find.text('Trash Task'), findsNothing);
@@ -239,8 +241,9 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.close));
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
 
       expect(find.text('Could not delete reminder'), findsOneWidget);
     });

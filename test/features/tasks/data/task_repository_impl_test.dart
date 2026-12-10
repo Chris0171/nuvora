@@ -18,6 +18,9 @@ class _FakeTaskDataSource implements TaskDataSource {
   Future<List<Task>> getTasks() async => List.unmodifiable(stored);
 
   @override
+  Future<List<Task>> getTasksForExport() async => List.unmodifiable(stored);
+
+  @override
   Future<List<Task>> getActiveTasks() async {
     return stored.where((task) => !task.archived).toList(growable: false);
   }

@@ -76,7 +76,8 @@ class _FakeRepo implements TaskRepository {
 }
 
 class _FakeCategoryRepo implements CategoryRepository {
-  _FakeCategoryRepo({List<Category>? initial}) : categories = initial ?? <Category>[];
+  _FakeCategoryRepo({List<Category>? initial})
+    : categories = initial ?? <Category>[];
 
   final List<Category> categories;
 
@@ -91,87 +92,80 @@ class _FakeCategoryRepo implements CategoryRepository {
 // Helpers
 // ---------------------------------------------------------------------------
 Task _makeTask({String id = 'tid-1', String title = 'Task Alpha'}) => Task(
-      id: id,
-      title: title,
-      createdAt: DateTime(2026, 6, 14),
-      isCompleted: false,
-      priority: Priority.medium,
-      repeatType: RepeatType.none,
-    );
+  id: id,
+  title: title,
+  createdAt: DateTime(2026, 6, 14),
+  isCompleted: false,
+  priority: Priority.medium,
+  repeatType: RepeatType.none,
+);
 
 Widget _buildSubject({
   required List<Task> tasks,
   required TaskController controller,
   _FakeCategoryRepo? categoryRepo,
-}) =>
-    ProviderScope(
-      overrides: [
-        tasksProvider.overrideWith((_) => Future.value(tasks)),
-        activeTasksProvider.overrideWith(
-          (_) => Future.value(
-            tasks.where((task) => !task.archived).toList(growable: false),
-          ),
-        ),
-        archivedTasksProvider.overrideWith(
-          (_) => Future.value(
-            tasks.where((task) => task.archived).toList(growable: false),
-          ),
-        ),
-        taskControllerProvider.overrideWithValue(controller),
-        categoryControllerProvider.overrideWithValue(
-          CategoryController(repository: categoryRepo ?? _FakeCategoryRepo()),
-        ),
-        categoriesProvider.overrideWith(
-          (ref) async =>
-              (categoryRepo ?? _FakeCategoryRepo()).getCategories(),
-        ),
-      ],
-      child: const MaterialApp(
-        home: Scaffold(body: TaskListScreen()),
+}) => ProviderScope(
+  overrides: [
+    tasksProvider.overrideWith((_) => Future.value(tasks)),
+    activeTasksProvider.overrideWith(
+      (_) => Future.value(
+        tasks.where((task) => !task.archived).toList(growable: false),
       ),
-    );
+    ),
+    archivedTasksProvider.overrideWith(
+      (_) => Future.value(
+        tasks.where((task) => task.archived).toList(growable: false),
+      ),
+    ),
+    taskControllerProvider.overrideWithValue(controller),
+    categoryControllerProvider.overrideWithValue(
+      CategoryController(repository: categoryRepo ?? _FakeCategoryRepo()),
+    ),
+    categoriesProvider.overrideWith(
+      (ref) async => (categoryRepo ?? _FakeCategoryRepo()).getCategories(),
+    ),
+  ],
+  child: const MaterialApp(home: Scaffold(body: TaskListScreen())),
+);
 
 Widget _buildError(Object err) => ProviderScope(
-      overrides: [
-        tasksProvider.overrideWith((_) => Future.error(err)),
-        activeTasksProvider.overrideWith((_) => Future.error(err)),
-        archivedTasksProvider.overrideWith((_) => Future.error(err)),
-        taskControllerProvider.overrideWithValue(
-          TaskController(repository: _FakeRepo()),
-        ),
-        categoryControllerProvider.overrideWithValue(
-          CategoryController(repository: _FakeCategoryRepo()),
-        ),
-        categoriesProvider.overrideWith((ref) async => const <Category>[]),
-      ],
-      child: const MaterialApp(
-        home: Scaffold(body: TaskListScreen()),
-      ),
-    );
+  overrides: [
+    tasksProvider.overrideWith((_) => Future.error(err)),
+    activeTasksProvider.overrideWith((_) => Future.error(err)),
+    archivedTasksProvider.overrideWith((_) => Future.error(err)),
+    taskControllerProvider.overrideWithValue(
+      TaskController(repository: _FakeRepo()),
+    ),
+    categoryControllerProvider.overrideWithValue(
+      CategoryController(repository: _FakeCategoryRepo()),
+    ),
+    categoriesProvider.overrideWith((ref) async => const <Category>[]),
+  ],
+  child: const MaterialApp(home: Scaffold(body: TaskListScreen())),
+);
 
 Widget _buildLoading() => ProviderScope(
-      overrides: [
-        tasksProvider.overrideWith((_) => Completer<List<Task>>().future),
-        activeTasksProvider.overrideWith((_) => Completer<List<Task>>().future),
-        archivedTasksProvider.overrideWith((_) => Completer<List<Task>>().future),
-        taskControllerProvider.overrideWithValue(
-          TaskController(repository: _FakeRepo()),
-        ),
-        categoryControllerProvider.overrideWithValue(
-          CategoryController(repository: _FakeCategoryRepo()),
-        ),
-        categoriesProvider.overrideWith((ref) async => const <Category>[]),
-      ],
-      child: const MaterialApp(
-        home: Scaffold(body: TaskListScreen()),
-      ),
-    );
+  overrides: [
+    tasksProvider.overrideWith((_) => Completer<List<Task>>().future),
+    activeTasksProvider.overrideWith((_) => Completer<List<Task>>().future),
+    archivedTasksProvider.overrideWith((_) => Completer<List<Task>>().future),
+    taskControllerProvider.overrideWithValue(
+      TaskController(repository: _FakeRepo()),
+    ),
+    categoryControllerProvider.overrideWithValue(
+      CategoryController(repository: _FakeCategoryRepo()),
+    ),
+    categoriesProvider.overrideWith((ref) async => const <Category>[]),
+  ],
+  child: const MaterialApp(home: Scaffold(body: TaskListScreen())),
+);
 
 // ---------------------------------------------------------------------------
 void main() {
   group('TaskListScreen', () {
-    testWidgets('shows CircularProgressIndicator while loading',
-        (tester) async {
+    testWidgets('shows CircularProgressIndicator while loading', (
+      tester,
+    ) async {
       await tester.pumpWidget(_buildLoading());
       await tester.pump(); // single frame – future still pending
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -185,14 +179,20 @@ void main() {
       expect(find.text('No tasks yet'), findsOneWidget);
     });
 
-    testWidgets('can switch to archived tab and see archived tasks only',
-      (tester) async {
+    testWidgets('can switch to archived tab and see archived tasks only', (
+      tester,
+    ) async {
       final tasks = [
         _makeTask(id: 'active-1', title: 'Active task'),
-        _makeTask(id: 'archived-1', title: 'Archived task').copyWith(archived: true),
+        _makeTask(
+          id: 'archived-1',
+          title: 'Archived task',
+        ).copyWith(archived: true),
       ];
       final controller = TaskController(repository: _FakeRepo(tasks: tasks));
-      await tester.pumpWidget(_buildSubject(tasks: tasks, controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: tasks, controller: controller),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Active task'), findsOneWidget);
@@ -205,10 +205,14 @@ void main() {
       expect(find.text('Active task'), findsNothing);
     });
 
-    testWidgets('archived empty state is shown in archived tab', (tester) async {
+    testWidgets('archived empty state is shown in archived tab', (
+      tester,
+    ) async {
       final tasks = [_makeTask(id: 'active-1', title: 'Active task')];
       final controller = TaskController(repository: _FakeRepo(tasks: tasks));
-      await tester.pumpWidget(_buildSubject(tasks: tasks, controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: tasks, controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('tasks-filter-archived')));
@@ -219,9 +223,15 @@ void main() {
     });
 
     testWidgets('renders one TaskItem per task', (tester) async {
-      final tasks = [_makeTask(id: '1'), _makeTask(id: '2'), _makeTask(id: '3')];
+      final tasks = [
+        _makeTask(id: '1'),
+        _makeTask(id: '2'),
+        _makeTask(id: '3'),
+      ];
       final controller = TaskController(repository: _FakeRepo(tasks: tasks));
-      await tester.pumpWidget(_buildSubject(tasks: tasks, controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: tasks, controller: controller),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(TaskItem), findsNWidgets(3));
     });
@@ -232,7 +242,9 @@ void main() {
         _makeTask(id: 'b', title: 'Beta Task'),
       ];
       final controller = TaskController(repository: _FakeRepo(tasks: tasks));
-      await tester.pumpWidget(_buildSubject(tasks: tasks, controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: tasks, controller: controller),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Alpha Task'), findsOneWidget);
       expect(find.text('Beta Task'), findsOneWidget);
@@ -241,7 +253,9 @@ void main() {
     testWidgets('TaskItems use ValueKey with task id', (tester) async {
       final tasks = [_makeTask(id: 'unique-key-42')];
       final controller = TaskController(repository: _FakeRepo(tasks: tasks));
-      await tester.pumpWidget(_buildSubject(tasks: tasks, controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: tasks, controller: controller),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('unique-key-42')), findsOneWidget);
     });
@@ -252,27 +266,52 @@ void main() {
       expect(find.text('Error loading tasks'), findsOneWidget);
     });
 
-    testWidgets('calls deleteTask on controller when delete icon tapped',
-        (tester) async {
+    testWidgets('calls deleteTask on controller when delete icon tapped', (
+      tester,
+    ) async {
       final task = _makeTask(id: 'del-target');
       final repo = _FakeRepo(tasks: [task]);
       final controller = TaskController(repository: repo);
-      await tester
-          .pumpWidget(_buildSubject(tasks: [task], controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.close));
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
 
       expect(repo.lastDeletedId, 'del-target');
+    });
+
+    testWidgets('canceling task deletion leaves the task untouched', (
+      tester,
+    ) async {
+      final task = _makeTask(id: 'cancel-delete');
+      final repo = _FakeRepo(tasks: [task]);
+      final controller = TaskController(repository: repo);
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastDeletedId, isNull);
+      expect(find.text('Task Alpha'), findsOneWidget);
     });
 
     testWidgets('archives active task from list action', (tester) async {
       final task = _makeTask(id: 'arch-target');
       final repo = _FakeRepo(tasks: [task]);
       final controller = TaskController(repository: repo);
-      await tester.pumpWidget(_buildSubject(tasks: [task], controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.archive_outlined));
@@ -287,7 +326,9 @@ void main() {
       final task = _makeTask(id: 'unarch-target').copyWith(archived: true);
       final repo = _FakeRepo(tasks: [task]);
       final controller = TaskController(repository: repo);
-      await tester.pumpWidget(_buildSubject(tasks: [task], controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('tasks-filter-archived')));
@@ -304,7 +345,9 @@ void main() {
       final task = _makeTask(id: 'archive-fail');
       final repo = _FakeRepo(tasks: [task], updateShouldThrow: true);
       final controller = TaskController(repository: repo);
-      await tester.pumpWidget(_buildSubject(tasks: [task], controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.archive_outlined));
@@ -314,61 +357,70 @@ void main() {
       expect(find.text('Could not archive task'), findsOneWidget);
     });
 
-    testWidgets('calls updateTaskCompletion on controller when checkbox toggled',
-        (tester) async {
-      final task = _makeTask(id: 'comp-target');
-      final repo = _FakeRepo(tasks: [task]);
-      final controller = TaskController(repository: repo);
-      await tester
-          .pumpWidget(_buildSubject(tasks: [task], controller: controller));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'calls updateTaskCompletion on controller when checkbox toggled',
+      (tester) async {
+        final task = _makeTask(id: 'comp-target');
+        final repo = _FakeRepo(tasks: [task]);
+        final controller = TaskController(repository: repo);
+        await tester.pumpWidget(
+          _buildSubject(tasks: [task], controller: controller),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(Checkbox));
-      await tester.pump();
-      await tester.pump();
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
+        await tester.pump();
 
-      expect(repo.lastCompletion?.taskId, 'comp-target');
-      expect(repo.lastCompletion?.isCompleted, isTrue);
-    });
+        expect(repo.lastCompletion?.taskId, 'comp-target');
+        expect(repo.lastCompletion?.isCompleted, isTrue);
+      },
+    );
 
     testWidgets('shows SnackBar when deleteTask throws', (tester) async {
       final task = _makeTask(id: 'err-del');
       final repo = _FakeRepo(tasks: [task], deleteShouldThrow: true);
       final controller = TaskController(repository: repo);
-      await tester
-          .pumpWidget(_buildSubject(tasks: [task], controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byIcon(Icons.close));
-      await tester.pump();
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
 
       expect(find.text('Could not delete task'), findsOneWidget);
     });
 
-    testWidgets('shows SnackBar when updateTaskCompletion throws',
-        (tester) async {
+    testWidgets('shows SnackBar when updateTaskCompletion throws', (
+      tester,
+    ) async {
       final task = _makeTask(id: 'err-comp');
       final repo = _FakeRepo(tasks: [task], completionShouldThrow: true);
       final controller = TaskController(repository: repo);
-      await tester
-          .pumpWidget(_buildSubject(tasks: [task], controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(Checkbox));
       await tester.pump();
       await tester.pump();
 
-      expect(
-          find.text('Could not update task'), findsOneWidget);
+      expect(find.text('Could not update task'), findsOneWidget);
     });
 
-    testWidgets('opens TaskDetailScreen when tapping a task item',
-        (tester) async {
+    testWidgets('opens TaskDetailScreen when tapping a task item', (
+      tester,
+    ) async {
       final task = _makeTask(id: 'open-detail', title: 'Open detail task');
       final repo = _FakeRepo(tasks: [task]);
       final controller = TaskController(repository: repo);
-      await tester.pumpWidget(_buildSubject(tasks: [task], controller: controller));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Open detail task'));
@@ -379,10 +431,13 @@ void main() {
       expect(find.text('Open detail task'), findsOneWidget);
     });
 
-    testWidgets('shows category name in TaskItem when category exists',
-        (tester) async {
-      final task = _makeTask(id: 'cat-task', title: 'Categorized task')
-          .copyWith(categoryId: 'work');
+    testWidgets('shows category name in TaskItem when category exists', (
+      tester,
+    ) async {
+      final task = _makeTask(
+        id: 'cat-task',
+        title: 'Categorized task',
+      ).copyWith(categoryId: 'work');
       final repo = _FakeRepo(tasks: [task]);
       final categoryRepo = _FakeCategoryRepo(
         initial: const [Category(id: 'work', name: 'Work')],

@@ -134,6 +134,16 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
   }
 
   @override
+  Future<List<Task>> getTasksForExport() async {
+    final database = await db;
+    final rows = await database.query(
+      tableName,
+      orderBy: 'created_at ASC',
+    );
+    return rows.map(_taskFromMap).toList(growable: false);
+  }
+
+  @override
   Future<List<Task>> getActiveTasks() async {
     final database = await db;
     final rows = await database.query(

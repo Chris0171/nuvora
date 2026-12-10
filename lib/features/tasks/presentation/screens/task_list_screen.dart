@@ -8,6 +8,7 @@ import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
+import 'package:nuvora/core/widgets/destructive_confirmation.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
@@ -345,6 +346,13 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 					}
 				},
 				onDelete: () async {
+					final confirmed = await showDestructiveConfirmation(
+						context,
+						title: 'Delete task?',
+						message:
+							'This task will be removed from your task list. This action cannot be undone in the app.',
+					);
+					if (!confirmed || !context.mounted) return;
 					try {
 						HapticFeedback.mediumImpact();
 						await ref.read(taskControllerProvider).deleteTask(task.id);

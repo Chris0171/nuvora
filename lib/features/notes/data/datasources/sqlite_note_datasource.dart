@@ -98,6 +98,16 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
   }
 
   @override
+  Future<List<Note>> getNotesForExport() async {
+    final database = await db;
+    final rows = await database.query(
+      tableName,
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map(_noteFromMap).toList(growable: false);
+  }
+
+  @override
   Future<List<Note>> getActiveNotes() async {
     final database = await db;
     final rows = await database.query(

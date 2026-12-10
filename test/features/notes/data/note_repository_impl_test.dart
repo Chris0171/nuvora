@@ -30,6 +30,9 @@ class _FakeNoteDataSource implements NoteDataSource {
   Future<List<Note>> getNotes() async => List.unmodifiable(notes);
 
   @override
+  Future<List<Note>> getNotesForExport() async => List.unmodifiable(notes);
+
+  @override
   Future<List<Note>> getActiveNotes() async =>
       notes.where((n) => !n.archived).toList();
 

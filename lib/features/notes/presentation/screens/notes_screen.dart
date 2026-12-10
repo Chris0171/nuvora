@@ -8,6 +8,7 @@ import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_icon_action_button.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
+import 'package:nuvora/core/widgets/destructive_confirmation.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
@@ -677,6 +678,13 @@ class _NotesBody extends ConsumerWidget {
 	}
 
 	Future<void> _deleteNote(BuildContext context, WidgetRef ref, String id) async {
+		final confirmed = await showDestructiveConfirmation(
+			context,
+			title: 'Delete note?',
+			message:
+				'This note will be removed from your notes. This action cannot be undone in the app.',
+		);
+		if (!confirmed || !context.mounted) return;
 		try {
 			HapticFeedback.mediumImpact();
 			await ref.read(noteControllerProvider).deleteNote(id);

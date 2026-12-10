@@ -50,6 +50,10 @@ class _FakeReminderDataSource implements ReminderDataSource {
   }
 
   @override
+  Future<List<Reminder>> getRemindersForExport() async =>
+      List.unmodifiable(stored);
+
+  @override
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,

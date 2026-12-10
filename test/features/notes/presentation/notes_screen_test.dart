@@ -122,10 +122,27 @@ void main() {
     await tester.pumpAndSettle();
 
     await _tapAction(tester, find.byIcon(Icons.close));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
 
     expect(repo.lastDeleted, 'del');
+  });
+
+  testWidgets('canceling note deletion leaves the note untouched', (tester) async {
+    final repo = _FakeRepo([_note(id: 'cancel-delete')]);
+    final controller = NoteController(repository: repo);
+
+    await tester.pumpWidget(_app(controller: controller, notes: repo.notes));
+    await tester.pumpAndSettle();
+
+    await _tapAction(tester, find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(repo.lastDeleted, isNull);
+    expect(find.text('Alpha'), findsOneWidget);
   });
 
   testWidgets('delete error shows snackbar', (tester) async {
@@ -136,8 +153,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await _tapAction(tester, find.byIcon(Icons.close));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
 
     expect(find.text('Could not delete note'), findsOneWidget);
   });

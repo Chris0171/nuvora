@@ -1,6 +1,7 @@
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 
 abstract class ReminderDataSource {
+	Future<List<Reminder>> getRemindersForExport();
 	Future<List<Reminder>> getReminders({
 		DateTime? from,
 		DateTime? to,

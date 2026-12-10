@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_controller.dart';
+import 'package:nuvora/features/settings/application/data_export_provider.dart';
+import 'package:nuvora/features/settings/application/data_export_service.dart';
+import 'package:nuvora/features/settings/application/data_export_share_service.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
 import 'package:nuvora/features/settings/presentation/screens/settings_screen.dart';
@@ -51,11 +54,45 @@ class _FakePermissionService extends PermissionService {
   }
 }
 
+class _FakeDataExportService implements UserDataExportService {
+  int calls = 0;
+  Object? error;
+
+  @override
+  Future<UserDataExport> createExport() async {
+    calls++;
+    if (error != null) throw error!;
+    return UserDataExport(
+      fileName: 'nuvora-export-test.json',
+      content: '{"format":"nuvora-data-export"}',
+      exportedAt: DateTime.utc(2025),
+    );
+  }
+}
+
+class _FakeDataExportShareService implements DataExportShareService {
+  DataExportShareOutcome outcome = DataExportShareOutcome.opened;
+  UserDataExport? lastExport;
+  int calls = 0;
+
+  @override
+  Future<DataExportShareOutcome> share(
+    UserDataExport export, {
+    Rect? sharePositionOrigin,
+  }) async {
+    calls++;
+    lastExport = export;
+    return outcome;
+  }
+}
+
 void main() {
   Future<void> showSettings(
     WidgetTester tester,
     _FakePermissionService service, {
     _MemorySettingsRepository? settingsRepository,
+    _FakeDataExportService? exportService,
+    _FakeDataExportShareService? shareService,
   }) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
@@ -65,6 +102,12 @@ void main() {
         settingsRepositoryProvider.overrideWithValue(
           settingsRepository ?? _MemorySettingsRepository(const UserSettings()),
         ),
+          dataExportServiceProvider.overrideWithValue(
+            exportService ?? _FakeDataExportService(),
+          ),
+          dataExportShareServiceProvider.overrideWithValue(
+            shareService ?? _FakeDataExportShareService(),
+          ),
       ],
       child: const MaterialApp(home: SettingsScreen()),
     ));
@@ -275,5 +318,74 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.text('Granted'), findsOneWidget);
+  });
+
+  testWidgets('exports data and opens the platform share sheet', (tester) async {
+    final exportService = _FakeDataExportService();
+    final shareService = _FakeDataExportShareService();
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      exportService: exportService,
+      shareService: shareService,
+    );
+    final button = find.byKey(const ValueKey('settings-export-data'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(exportService.calls, 1);
+    expect(shareService.calls, 1);
+    expect(shareService.lastExport?.fileName, 'nuvora-export-test.json');
+    expect(
+      find.text('Export is ready. Choose where to save or share it.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('reports export failures without opening the share sheet', (tester) async {
+    final exportService = _FakeDataExportService()
+      ..error = StateError('database unavailable');
+    final shareService = _FakeDataExportShareService();
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      exportService: exportService,
+      shareService: shareService,
+    );
+    final button = find.byKey(const ValueKey('settings-export-data'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(shareService.calls, 0);
+    expect(
+      find.text('Could not export your data. Please try again.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('reports a dismissed share sheet as a canceled export', (tester) async {
+    final exportService = _FakeDataExportService();
+    final shareService = _FakeDataExportShareService()
+      ..outcome = DataExportShareOutcome.dismissed;
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      exportService: exportService,
+      shareService: shareService,
+    );
+    final button = find.byKey(const ValueKey('settings-export-data'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Export canceled. Your data was not changed.'),
+      findsOneWidget,
+    );
   });
 }
