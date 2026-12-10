@@ -37,7 +37,8 @@ class HomeScreen extends ConsumerWidget {
       tablet: 2,
       desktop: 3,
     );
-    final compactActions = MediaQuery.sizeOf(context).width < 430;
+    final compactActions =
+        MediaQuery.sizeOf(context).width < AppResponsive.compactActionsBreakpoint;
 
     final tasksAsync = ref.watch(tasksProvider);
     final notesAsync = ref.watch(notesProvider);

@@ -1,16 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:nuvora/core/theme/app_design_system.dart'
-    show AppThemeColors;
+import 'package:nuvora/core/theme/app_design_system.dart' show AppThemeColors;
 import 'package:nuvora/core/theme/app_radius.dart';
 import 'package:nuvora/core/theme/app_spacing.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/animated_nav_item.dart';
 
 class AppNavigationDestination {
-  const AppNavigationDestination({
-    required this.icon,
-    required this.label,
-  });
+  const AppNavigationDestination({required this.icon, required this.label});
 
   final IconData icon;
   final String label;
@@ -32,7 +28,8 @@ class AppNavigationBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final viewportWidth = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = viewportWidth < 360
+    final horizontalPadding =
+        viewportWidth < AppResponsive.smallScreenBreakpoint
         ? AppSpacing.sm
         : AppResponsive.pagePadding(context);
 
@@ -89,6 +86,56 @@ class AppNavigationBar extends StatelessWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class AppNavigationRail extends StatelessWidget {
+  const AppNavigationRail({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.destinations,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final List<AppNavigationDestination> destinations;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(right: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: NavigationRail(
+        key: const ValueKey('app-navigation-rail'),
+        backgroundColor: scheme.surface,
+        scrollable: true,
+        minWidth: 88,
+        groupAlignment: -1,
+        labelType: NavigationRailLabelType.all,
+        selectedIndex: selectedIndex,
+        onDestinationSelected: onDestinationSelected,
+        selectedIconTheme: IconThemeData(color: scheme.primary),
+        unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+        selectedLabelTextStyle: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: scheme.primary),
+        unselectedLabelTextStyle: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+        indicatorColor: scheme.primaryContainer,
+        destinations: [
+          for (final destination in destinations)
+            NavigationRailDestination(
+              icon: Icon(destination.icon),
+              label: Text(destination.label),
+            ),
+        ],
       ),
     );
   }

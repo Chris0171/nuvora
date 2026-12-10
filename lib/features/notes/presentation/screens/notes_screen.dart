@@ -45,6 +45,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 		final horizontalPadding = AppResponsive.pagePadding(context);
 		final maxWidth = AppResponsive.maxContentWidth(context);
 		final titleScale = AppResponsive.titleScale(context);
+		final headerHeight = AppResponsive.isMobile(context) ? 220.0 : 168.0;
 		final motionDuration = AppMotion.resolvedDuration(context, AppMotion.duration);
 		final motionCurve = AppMotion.resolvedCurve(context, AppMotion.curve);
 
@@ -135,7 +136,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 						backgroundColor: Colors.transparent,
 						title: const SizedBox.shrink(),
 						bottom: PreferredSize(
-							preferredSize: const Size.fromHeight(168),
+							preferredSize: Size.fromHeight(headerHeight),
 							child: Padding(
 								padding: EdgeInsets.fromLTRB(
 									horizontalPadding,

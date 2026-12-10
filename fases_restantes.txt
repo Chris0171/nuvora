@@ -63,11 +63,6 @@ Fase 10 — Consolidación visual
 
 10C — Accessibility
 
-Contraste.
-Tamaños.
-Touch targets.
-Semantics.
-
 10D — Responsive
 
 Móvil.

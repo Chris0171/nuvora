@@ -6,6 +6,7 @@ import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
+import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
@@ -299,7 +300,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
         title: const Text('New Task'),
         titleTextStyle: AppTypography.headlineLarge,
       ),
-      body: SingleChildScrollView(
+      body: AppResponsiveFormScrollView(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Form(

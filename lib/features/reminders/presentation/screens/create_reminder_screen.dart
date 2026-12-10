@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
+import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 
@@ -261,7 +262,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
             ),
         ],
       ),
-      body: SingleChildScrollView(
+      body: AppResponsiveFormScrollView(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Form(

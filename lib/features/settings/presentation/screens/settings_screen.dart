@@ -827,7 +827,8 @@ class _SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 300;
+        final compact =
+            constraints.maxWidth < AppResponsive.compactSettingsWidth;
         final trailing = item.trailingText == null
             ? null
             : Container(

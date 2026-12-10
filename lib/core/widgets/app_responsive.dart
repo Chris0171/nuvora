@@ -1,8 +1,20 @@
 import 'package:flutter/material.dart';
 
 class AppResponsive {
-	static const double tabletBreakpoint = 720;
-	static const double desktopBreakpoint = 1100;
+	static const double tabletBreakpoint = 600;
+	static const double desktopBreakpoint = 1024;
+	static const double compactActionsBreakpoint = 430;
+	static const double smallScreenBreakpoint = 360;
+	static const double navigationRailBreakpoint = 840;
+	static const double compactSettingsWidth = 300;
+	static const double calendarMonthGridMinWidth = 336;
+	static const double formMaxWidth = 720;
+	static const double onboardingMaxWidth = 760;
+
+	static bool isMobile(BuildContext context) {
+		final width = MediaQuery.sizeOf(context).width;
+		return width < tabletBreakpoint;
+	}
 
 	static bool isTablet(BuildContext context) {
 		final width = MediaQuery.sizeOf(context).width;
@@ -13,6 +25,9 @@ class AppResponsive {
 		final width = MediaQuery.sizeOf(context).width;
 		return width >= desktopBreakpoint;
 	}
+
+	static bool shouldUseNavigationRail(double availableWidth) =>
+		availableWidth >= navigationRailBreakpoint;
 
 	static double pagePadding(BuildContext context) {
 		if (isDesktop(context)) return 32;
@@ -41,5 +56,27 @@ class AppResponsive {
 		if (isDesktop(context)) return 1.12;
 		if (isTablet(context)) return 1.06;
 		return 1.0;
+	}
+}
+
+class AppResponsiveFormScrollView extends StatelessWidget {
+	const AppResponsiveFormScrollView({super.key, required this.child});
+
+	final Widget child;
+
+	@override
+	Widget build(BuildContext context) {
+		return Align(
+			alignment: Alignment.topCenter,
+			child: ConstrainedBox(
+				constraints: const BoxConstraints(
+					maxWidth: AppResponsive.formMaxWidth,
+				),
+				child: SizedBox(
+					width: double.infinity,
+					child: SingleChildScrollView(child: child),
+				),
+			),
+		);
 	}
 }

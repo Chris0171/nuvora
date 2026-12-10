@@ -8,6 +8,7 @@ import 'package:nuvora/features/settings/presentation/screens/settings_screen.da
 import 'package:nuvora/features/tasks/presentation/screens/tasks_screen.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_navigation_bar.dart';
+import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/shell_container.dart';
 
 class AppShell extends StatefulWidget {
@@ -22,6 +23,18 @@ class MainShell extends AppShell {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _destinations = [
+    AppNavigationDestination(icon: Icons.home_outlined, label: 'Home'),
+    AppNavigationDestination(icon: Icons.check_circle_outline, label: 'Tasks'),
+    AppNavigationDestination(icon: Icons.note_outlined, label: 'Notes'),
+    AppNavigationDestination(icon: Icons.insights_outlined, label: 'Stats'),
+    AppNavigationDestination(
+      icon: Icons.calendar_month_outlined,
+      label: 'Plan',
+    ),
+    AppNavigationDestination(icon: Icons.settings_outlined, label: 'Settings'),
+  ];
+
   int _selectedIndex = 1;
 
   late final List<Widget> _screens;
@@ -42,73 +55,70 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     return ShellContainer(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        extendBody: true,
-        body: Column(
-          children: [
-            Expanded(
-              child: _AnimatedViewport(
-                selectedIndex: _selectedIndex,
-                child: IndexedStack(
-                  index: _selectedIndex,
-                  children: List.generate(_screens.length, (index) {
-                    return HeroMode(
-                      enabled: index == _selectedIndex,
-                      child: TickerMode(
-                        enabled: index == _selectedIndex,
-                        child: _screens[index],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final useRail = AppResponsive.shouldUseNavigationRail(
+            constraints.maxWidth,
+          );
+          void selectDestination(int index) {
+            if (index == _selectedIndex) return;
+            setState(() => _selectedIndex = index);
+          }
+
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            extendBody: true,
+            body: Row(
+              children: [
+                if (useRail)
+                  AppNavigationRail(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: selectDestination,
+                    destinations: _destinations,
+                  ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: _AnimatedViewport(
+                          selectedIndex: _selectedIndex,
+                          child: IndexedStack(
+                            index: _selectedIndex,
+                            children: List.generate(_screens.length, (index) {
+                              return HeroMode(
+                                enabled: index == _selectedIndex,
+                                child: TickerMode(
+                                  enabled: index == _selectedIndex,
+                                  child: _screens[index],
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
                       ),
-                    );
-                  }),
-                ),
-              ),
-            ),
-            AppNavigationBar(
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: (index) {
-					if (index == _selectedIndex) return;
-					setState(() => _selectedIndex = index);
-              },
-              destinations: const [
-                AppNavigationDestination(
-                  icon: Icons.home_outlined,
-                  label: 'Home',
-                ),
-                AppNavigationDestination(
-                  icon: Icons.check_circle_outline,
-                  label: 'Tasks',
-                ),
-                AppNavigationDestination(
-                  icon: Icons.note_outlined,
-                  label: 'Notes',
-                ),
-                AppNavigationDestination(
-                  icon: Icons.insights_outlined,
-                  label: 'Stats',
-                ),
-                AppNavigationDestination(
-                  icon: Icons.calendar_month_outlined,
-                  label: 'Plan',
-                ),
-                AppNavigationDestination(
-                  icon: Icons.settings_outlined,
-                  label: 'Settings',
+                      if (!useRail)
+                        SafeArea(
+                          top: false,
+                          child: AppNavigationBar(
+                            selectedIndex: _selectedIndex,
+                            onDestinationSelected: selectDestination,
+                            destinations: _destinations,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 }
 
 class _AnimatedViewport extends StatelessWidget {
-  const _AnimatedViewport({
-    required this.selectedIndex,
-    required this.child,
-  });
+  const _AnimatedViewport({required this.selectedIndex, required this.child});
 
   final int selectedIndex;
   final Widget child;

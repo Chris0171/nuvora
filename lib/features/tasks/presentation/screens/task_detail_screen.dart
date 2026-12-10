@@ -5,6 +5,7 @@ import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
+import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
@@ -794,9 +795,11 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: bodyContent,
+      body: AppResponsiveFormScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: bodyContent,
+        ),
       ),
     );
   }

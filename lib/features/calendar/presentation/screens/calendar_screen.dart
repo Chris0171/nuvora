@@ -340,7 +340,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            if (MediaQuery.sizeOf(context).width < 430)
+            if (MediaQuery.sizeOf(context).width <
+                AppResponsive.compactActionsBreakpoint)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -430,9 +431,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final contentWidth = constraints.maxWidth < 336
-                    ? 336.0
-                    : constraints.maxWidth;
+                final contentWidth =
+                    constraints.maxWidth < AppResponsive.calendarMonthGridMinWidth
+                        ? AppResponsive.calendarMonthGridMinWidth
+                        : constraints.maxWidth;
                 final textScale = MediaQuery.textScalerOf(
                   context,
                 ).scale(1).clamp(1.0, double.infinity).toDouble();
@@ -550,9 +552,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             padding: const EdgeInsets.all(AppSpacing.xs),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final contentWidth = constraints.maxWidth < 336
-                    ? 336.0
-                    : constraints.maxWidth;
+                final contentWidth =
+                    constraints.maxWidth < AppResponsive.calendarMonthGridMinWidth
+                        ? AppResponsive.calendarMonthGridMinWidth
+                        : constraints.maxWidth;
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: SizedBox(

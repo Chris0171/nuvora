@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
+import 'package:nuvora/core/widgets/app_responsive.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -83,59 +84,77 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              children: [
-                Row(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppResponsive.onboardingMaxWidth,
+                ),
+                child: Column(
                   children: [
-                    const Spacer(),
-                    TextButton(
-                      onPressed: widget.onSkip,
-                      child: const Text('Skip'),
+                    Row(
+                      children: [
+                        const Spacer(),
+                        TextButton(
+                          onPressed: widget.onSkip,
+                          child: const Text('Skip'),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                Expanded(
-                  child: PageView.builder(
-                    controller: _controller,
-                    itemCount: _pages.length,
-                    onPageChanged: (value) => setState(() => _index = value),
-                    itemBuilder: (context, i) => _OnboardingPage(data: _pages[i]),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  children: [
                     Expanded(
-                      child: Row(
-                        children: List.generate(_pages.length, (i) {
-                          final selected = i == _index;
-                          return AnimatedContainer(
-                            duration: const Duration(milliseconds: 260),
-                            margin: const EdgeInsets.only(right: AppSpacing.sm),
-                            width: selected ? 28 : 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? context.appPrimary
-                                  : context.appTextTertiary.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(AppRadius.full),
+                      child: PageView.builder(
+                        controller: _controller,
+                        itemCount: _pages.length,
+                        onPageChanged: (value) =>
+                            setState(() => _index = value),
+                        itemBuilder: (context, i) =>
+                            _OnboardingPage(data: _pages[i]),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: List.generate(_pages.length, (i) {
+                              final selected = i == _index;
+                              return AnimatedContainer(
+                                duration: const Duration(milliseconds: 260),
+                                margin: const EdgeInsets.only(
+                                  right: AppSpacing.sm,
+                                ),
+                                width: selected ? 28 : 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? context.appPrimary
+                                      : context.appTextTertiary.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.full,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                        SizedBox(
+                          height: 52,
+                          child: ElevatedButton.icon(
+                            onPressed: _next,
+                            icon: Icon(
+                              _isLast ? Icons.check : Icons.arrow_forward,
                             ),
-                          );
-                        }),
-                      ),
+                            label: Text(_isLast ? 'Start' : 'Continue'),
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(
-                      height: 52,
-                      child: ElevatedButton.icon(
-                        onPressed: _next,
-                        icon: Icon(_isLast ? Icons.check : Icons.arrow_forward),
-                        label: Text(_isLast ? 'Start' : 'Continue'),
-                      ),
-                    ),
+                    const SizedBox(height: AppSpacing.md),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.md),
-              ],
+              ),
             ),
           ),
         ),
@@ -154,64 +173,67 @@ class _OnboardingPage extends StatelessWidget {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 260),
       switchInCurve: Curves.easeOutCubic,
-      child: Column(
+      child: SingleChildScrollView(
         key: ValueKey(data.title),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: AppSpacing.md),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.xl),
-              gradient: LinearGradient(
-                colors: data.gradient,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: data.gradient.last.withValues(alpha: 0.22),
-                  blurRadius: 22,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(data.icon, size: 38, color: Colors.white),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  data.title,
-                  style: AppTypography.displaySmall.copyWith(color: Colors.white),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  data.subtitle,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (data.showFeatureCards) ...[
-            const SizedBox(height: AppSpacing.xl),
-            const _FeatureCard(
-              icon: Icons.check_circle_outline,
-              title: 'Tasks',
-              subtitle: 'Prioritize your day with clarity and rhythm.',
-            ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             const SizedBox(height: AppSpacing.md),
-            const _FeatureCard(
-              icon: Icons.note_alt_outlined,
-              title: 'Notes',
-              subtitle: 'Capture ideas before they disappear.',
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+                gradient: LinearGradient(
+                  colors: data.gradient,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: data.gradient.last.withValues(alpha: 0.22),
+                    blurRadius: 22,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(data.icon, size: 38, color: Colors.white),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    data.title,
+                    style: AppTypography.displaySmall.copyWith(
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    data.subtitle,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: Colors.white.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ],
+              ),
             ),
+            if (data.showFeatureCards) ...[
+              const SizedBox(height: AppSpacing.xl),
+              const _FeatureCard(
+                icon: Icons.check_circle_outline,
+                title: 'Tasks',
+                subtitle: 'Prioritize your day with clarity and rhythm.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const _FeatureCard(
+                icon: Icons.note_alt_outlined,
+                title: 'Notes',
+                subtitle: 'Capture ideas before they disappear.',
+              ),
+            ],
           ],
-          const Spacer(),
-        ],
+        ),
       ),
     );
   }

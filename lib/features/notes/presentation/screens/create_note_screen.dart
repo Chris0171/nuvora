@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
+import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 
@@ -119,7 +120,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
+      body: AppResponsiveFormScrollView(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Form(

@@ -18,6 +18,11 @@ class HomeScreen extends ConsumerWidget {
 		final horizontalPadding = AppResponsive.pagePadding(context);
 		final maxWidth = AppResponsive.maxContentWidth(context);
 		final titleScale = AppResponsive.titleScale(context);
+		final headerHeight =
+			MediaQuery.sizeOf(context).width <
+				AppResponsive.smallScreenBreakpoint
+				? 162.0
+				: 138.0;
 
 		final List<Task> tasks = ref.watch(tasksProvider).maybeWhen(
 			data: (items) => items,
@@ -44,7 +49,7 @@ class HomeScreen extends ConsumerWidget {
 						backgroundColor: Colors.transparent,
 						title: const Text('Tasks'),
 						bottom: PreferredSize(
-							preferredSize: const Size.fromHeight(138),
+							preferredSize: Size.fromHeight(headerHeight),
 							child: Padding(
 								padding: EdgeInsets.fromLTRB(
 									horizontalPadding,

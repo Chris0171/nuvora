@@ -384,11 +384,15 @@ class _MetricRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Text(
-          label,
-          style: AppTypography.bodyMedium.copyWith(color: context.appTextSecondary),
+        Expanded(
+          child: Text(
+            label,
+            style: AppTypography.bodyMedium.copyWith(
+              color: context.appTextSecondary,
+            ),
+          ),
         ),
-        const Spacer(),
+        const SizedBox(width: AppSpacing.sm),
         Text(value, style: AppTypography.labelLarge),
       ],
     );
