@@ -7,6 +7,7 @@ import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
+import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/services/permission_service.dart';
@@ -135,6 +136,8 @@ class _SettingsContent extends StatelessWidget {
 					],
 				),
 				const SizedBox(height: AppSpacing.lg),
+				const _SavedPreferencesSection(),
+				const SizedBox(height: AppSpacing.lg),
 				const _NotificationPermissionSection(),
 				const SizedBox(height: AppSpacing.lg),
 				_SettingsGroup(
@@ -215,6 +218,70 @@ class _SettingsContent extends StatelessWidget {
 			],
 		);
  	}
+}
+
+class _SavedPreferencesSection extends ConsumerWidget {
+	const _SavedPreferencesSection();
+
+	@override
+	Widget build(BuildContext context, WidgetRef ref) {
+		final settings = ref.watch(userSettingsProvider);
+		return settings.when(
+			data: (value) => _SettingsGroup(
+				title: 'Saved preferences',
+				subtitle: 'Stored on this device. Controls are not configurable yet.',
+				items: [
+					_SettingsItemData(
+						'Theme preference',
+						Icons.dark_mode_outlined,
+						trailingText: value.darkMode ? 'Dark' : 'Light',
+						enabled: false,
+					),
+					_SettingsItemData(
+						'App notifications',
+						Icons.notifications_outlined,
+						trailingText: value.notificationsEnabled ? 'On' : 'Off',
+						enabled: false,
+					),
+					_SettingsItemData(
+						'Language',
+						Icons.language_outlined,
+						trailingText: value.language,
+						enabled: false,
+					),
+				],
+			),
+			loading: () => _SettingsGroup(
+				title: 'Saved preferences',
+				subtitle: 'Loading preferences from this device.',
+				items: const [
+					_SettingsItemData(
+						'Preferences',
+						Icons.settings_outlined,
+						trailingText: 'Loading',
+						enabled: false,
+					),
+				],
+			),
+			error: (error, stackTrace) => Column(
+				children: [
+					const _SettingsGroup(
+						title: 'Saved preferences',
+						subtitle: 'Could not load preferences from this device.',
+						items: [],
+					),
+					Align(
+						alignment: Alignment.centerLeft,
+						child: TextButton.icon(
+							onPressed: () => ref.invalidate(userSettingsProvider),
+							icon: const Icon(Icons.refresh),
+							label: const Text('Retry'),
+						),
+					),
+				],
+			),
+		);
+	}
 }
 
 class _NotificationPermissionSection extends ConsumerStatefulWidget {
@@ -319,7 +386,9 @@ class _NotificationPermissionSectionState
 				AppFeedback.showSnackBar(context, 'Could not open device settings.');
 			}
 		} catch (_) {
-			if (mounted) AppFeedback.showSnackBar(context, 'Could not open device settings.');
+			if (mounted) {
+				AppFeedback.showSnackBar(context, 'Could not open device settings.');
+			}
 		}
 	}
 

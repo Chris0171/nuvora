@@ -2,9 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
+import 'package:nuvora/features/settings/application/controllers/settings_controller.dart';
+import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
 import 'package:nuvora/features/settings/presentation/screens/settings_screen.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/services/permission_service.dart';
+
+class _MemorySettingsRepository implements SettingsRepository {
+  _MemorySettingsRepository(this.settings);
+
+  UserSettings settings;
+  Object? loadError;
+
+  @override
+  Future<UserSettings> getSettings() async {
+    if (loadError != null) throw loadError!;
+    return settings;
+  }
+
+  @override
+  Future<void> saveSettings(UserSettings value) async {
+    settings = value;
+  }
+}
 
 class _FakePermissionService extends PermissionService {
   _FakePermissionService(this.current);
@@ -31,12 +52,19 @@ class _FakePermissionService extends PermissionService {
 }
 
 void main() {
-  Future<void> showSettings(WidgetTester tester, _FakePermissionService service) async {
+  Future<void> showSettings(
+    WidgetTester tester,
+    _FakePermissionService service, {
+    _MemorySettingsRepository? settingsRepository,
+  }) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         permissionServiceProvider.overrideWithValue(service),
         tasksProvider.overrideWith((ref) async => []),
         notesProvider.overrideWith((ref) async => []),
+        settingsRepositoryProvider.overrideWithValue(
+          settingsRepository ?? _MemorySettingsRepository(const UserSettings()),
+        ),
       ],
       child: const MaterialApp(home: SettingsScreen()),
     ));
@@ -44,6 +72,48 @@ void main() {
     await tester.ensureVisible(find.text('Notifications'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('shows persisted user preferences', (tester) async {
+    final settingsRepository = _MemorySettingsRepository(
+      const UserSettings(
+        darkMode: true,
+        notificationsEnabled: false,
+        language: 'es',
+      ),
+    );
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      settingsRepository: settingsRepository,
+    );
+    await tester.ensureVisible(find.text('Saved preferences'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dark'), findsOneWidget);
+    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('es'), findsOneWidget);
+  });
+
+  testWidgets('offers retry when saved preferences fail to load', (tester) async {
+    final settingsRepository = _MemorySettingsRepository(const UserSettings())
+      ..loadError = StateError('offline');
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      settingsRepository: settingsRepository,
+    );
+    await tester.ensureVisible(find.text('Saved preferences'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Could not load preferences from this device.'),
+      findsOneWidget,
+    );
+
+    settingsRepository.loadError = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Light'), findsOneWidget);
+  });
 
   testWidgets('shows enabled without a request action', (tester) async {
     await showSettings(tester, _FakePermissionService(NotificationPermissionStatus.granted));

@@ -44,11 +44,6 @@ Fase 9 — Settings MVP
 
 9A — Settings Architecture
 
-Auditar UserSettings.
-Completar repository/datasource/controller.
-Solo lo necesario.
-Persistencia local.
-
 9B — Theme
 
 System.
