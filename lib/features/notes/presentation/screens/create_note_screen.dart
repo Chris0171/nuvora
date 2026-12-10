@@ -111,7 +111,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 						),
 					IconButton(
 						icon: Icon(_isPinned ? Icons.push_pin : Icons.push_pin_outlined),
-						color: _isPinned ? AppColors.warning : context.appTextSecondary,
+						color: _isPinned ? context.appWarning : context.appTextSecondary,
 						tooltip: _isPinned ? 'Unpin note' : 'Pin note',
 						onPressed: () => setState(() => _isPinned = !_isPinned),
 					),
@@ -190,13 +190,15 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 											switchInCurve: AppMotion.curve,
 											switchOutCurve: AppMotion.curve,
 											child: _isSaving
-													? const SizedBox(
-														key: ValueKey('note-saving'),
+													? SizedBox(
+														key: const ValueKey('note-saving'),
 														height: 24,
 														width: 24,
 														child: CircularProgressIndicator(
 															strokeWidth: 2.5,
-															valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+															valueColor: AlwaysStoppedAnimation<Color>(
+																Theme.of(context).colorScheme.primary,
+															),
 														),
 													)
 													: Text(

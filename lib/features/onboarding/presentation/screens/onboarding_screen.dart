@@ -25,14 +25,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle:
           'Build calm momentum every day with a workspace designed for focus, clarity, and progress.',
       icon: Icons.auto_awesome_rounded,
-      gradient: [Color(0xFF0EA5E9), Color(0xFF2563EB)],
+      gradient: AppColors.onboardingWelcomeGradient,
     ),
     _OnboardingPageData(
       title: 'Organize your life',
       subtitle:
           'Manage tasks and capture notes in one place so your priorities stay clear and actionable.',
       icon: Icons.dashboard_customize_rounded,
-      gradient: [Color(0xFF14B8A6), Color(0xFF0D9488)],
+      gradient: AppColors.onboardingOrganizeGradient,
       showFeatureCards: true,
     ),
     _OnboardingPageData(
@@ -40,7 +40,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle:
           'See your focus trends, completion rhythm, and progress signals in a clean premium dashboard.',
       icon: Icons.insights_rounded,
-      gradient: [Color(0xFFF97316), Color(0xFFEA580C)],
+      gradient: AppColors.onboardingInsightsGradient,
     ),
   ];
 
@@ -65,11 +65,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final backgroundColors = isDark
+        ? [AppColors.darkBackground, AppColors.darkSurface]
+        : [AppColors.lightBackground, AppColors.lightBackgroundSecondary];
+
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        key: const ValueKey('onboarding-background'),
+        decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFFF8FAFC), Color(0xFFEFF6FF)],
+            colors: backgroundColors,
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),

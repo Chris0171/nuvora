@@ -482,14 +482,14 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                       switchInCurve: AppMotion.curve,
                       switchOutCurve: AppMotion.curve,
                       child: _isSaving
-                          ? const SizedBox(
-                              key: ValueKey('task-saving'),
+                          ? SizedBox(
+                              key: const ValueKey('task-saving'),
                               height: 24,
                               width: 24,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
+                                  Theme.of(context).colorScheme.primary,
                                 ),
                               ),
                             )

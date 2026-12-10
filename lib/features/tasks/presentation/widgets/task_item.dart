@@ -35,13 +35,13 @@ class _TaskItemState extends State<TaskItem> {
 	Color _getPriorityColor() {
 		switch (widget.task.priority) {
 			case Priority.low:
-				return const Color(0xFF60A5FA);
+				return AppColors.priorityLow;
 			case Priority.medium:
-				return const Color(0xFFF59E0B);
+				return AppColors.priorityMedium;
 			case Priority.high:
-				return const Color(0xFFFB7185);
+				return AppColors.priorityHigh;
 			case Priority.urgent:
-				return const Color(0xFFF43F5E);
+				return AppColors.priorityUrgent;
 		}
 	}
 
@@ -112,16 +112,16 @@ class _TaskItemState extends State<TaskItem> {
 			curve: motionCurve,
 			child: Dismissible(
 				key: ValueKey('task-${widget.task.id}'),
-				background: const _SwipeBackground(
+				background: _SwipeBackground(
 					icon: Icons.check,
 					label: 'Complete',
-					color: AppColors.success,
+					color: context.appSuccess,
 					alignment: Alignment.centerLeft,
 				),
-				secondaryBackground: const _SwipeBackground(
+				secondaryBackground: _SwipeBackground(
 					icon: Icons.delete_outline,
 					label: 'Delete',
-					color: AppColors.danger,
+					color: context.appError,
 					alignment: Alignment.centerRight,
 				),
 				confirmDismiss: (direction) async {
@@ -151,7 +151,7 @@ class _TaskItemState extends State<TaskItem> {
 							borderRadius: BorderRadius.circular(AppRadius.lg),
 							side: BorderSide(
 								color: isDue
-									? AppColors.danger.withValues(alpha: 0.2)
+									? context.appError.withValues(alpha: 0.2)
 									: context.appBorder,
 								width: 1,
 							),
@@ -261,7 +261,7 @@ class _TaskItemState extends State<TaskItem> {
 																	child: Text(
 																		_getPriorityLabel(),
 																		style: AppTypography.labelSmall.copyWith(
-																			color: _getPriorityColor(),
+																			color: context.appTextPrimary,
 																			fontWeight: FontWeight.w700,
 																		),
 																	),
@@ -314,7 +314,7 @@ class _TaskItemState extends State<TaskItem> {
 																				Icons.calendar_today,
 																				size: 14,
 																				color: isDue
-																					? AppColors.danger
+																					? context.appError
 																					: context.appTextSecondary,
 																			),
 																			const SizedBox(width: AppSpacing.xs),
@@ -322,7 +322,7 @@ class _TaskItemState extends State<TaskItem> {
 																				dueDate,
 																				style: AppTypography.labelSmall.copyWith(
 																					color: isDue
-																						? AppColors.danger
+																						? context.appError
 																						: context.appTextSecondary,
 																				),
 																			),
@@ -382,6 +382,7 @@ class _AnimatedCheckmark extends StatelessWidget {
 		final motionDuration = AppMotion.resolvedDuration(context, AppMotion.duration);
 		final shortMotionDuration = AppMotion.resolvedDuration(context, AppMotion.shortDuration);
 		final motionCurve = AppMotion.resolvedCurve(context, AppMotion.curve);
+		final checkColor = Theme.of(context).colorScheme.onPrimary;
 
 		return AnimatedContainer(
 			duration: motionDuration,
@@ -400,7 +401,7 @@ class _AnimatedCheckmark extends StatelessWidget {
 				duration: shortMotionDuration,
 				scale: value ? 1 : 0,
 				curve: motionCurve,
-				child: const Icon(Icons.check, size: 14, color: Colors.white),
+				child: Icon(Icons.check, size: 14, color: checkColor),
 			),
 		);
 	}

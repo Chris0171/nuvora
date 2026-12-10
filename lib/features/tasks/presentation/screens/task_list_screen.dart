@@ -213,10 +213,10 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 					child: Column(
 						mainAxisAlignment: MainAxisAlignment.center,
 						children: [
-							const Icon(
+							Icon(
 								Icons.error_outline,
 								size: 48,
-								color: AppColors.danger,
+								color: context.appError,
 							),
 							const SizedBox(height: AppSpacing.lg),
 							Text(

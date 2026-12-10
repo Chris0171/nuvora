@@ -702,7 +702,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 											_dueDateLabel(_task.dueDate),
 											key: const ValueKey('task-detail-due-date-label'),
 											style: AppTypography.bodyMedium.copyWith(
-												color: overdue ? AppColors.danger : context.appTextPrimary,
+												color: overdue ? context.appError : context.appTextPrimary,
 											),
 										),
 										if (overdue) ...[
@@ -713,12 +713,12 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 													vertical: AppSpacing.xs,
 												),
 												decoration: BoxDecoration(
-													color: AppColors.danger.withValues(alpha: 0.12),
+													color: context.appError.withValues(alpha: 0.12),
 													borderRadius: BorderRadius.circular(AppRadius.full),
 												),
 												child: Text(
 													'Overdue',
-													style: AppTypography.labelSmall.copyWith(color: AppColors.danger),
+													style: AppTypography.labelSmall.copyWith(color: context.appError),
 												),
 											),
 										],

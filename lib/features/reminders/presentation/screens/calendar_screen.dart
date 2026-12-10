@@ -360,14 +360,14 @@ class _ErrorState extends StatelessWidget {
 							width: 80,
 							height: 80,
 							decoration: BoxDecoration(
-								color: AppColors.danger.withValues(alpha: 0.1),
+								color: context.appError.withValues(alpha: 0.1),
 								borderRadius: BorderRadius.circular(AppRadius.xl),
-								border: Border.all(color: AppColors.danger.withValues(alpha: 0.2)),
+								border: Border.all(color: context.appError.withValues(alpha: 0.2)),
 							),
-							child: const Icon(
+							child: Icon(
 								Icons.error_outline,
 								size: 40,
-								color: AppColors.danger,
+								color: context.appError,
 							),
 						),
 						const SizedBox(height: AppSpacing.lg),

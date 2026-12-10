@@ -247,13 +247,13 @@ class _ReminderItemState extends State<ReminderItem> {
 																				Icon(
 																					Icons.link,
 																					size: 12,
-																					color: AppColors.warning,
+																					color: context.appWarning,
 																				),
 																				const SizedBox(width: AppSpacing.xs),
 																				Text(
 																					'Related',
 																					style: AppTypography.labelSmall.copyWith(
-																						color: AppColors.warning,
+																						color: context.appWarning,
 																						fontWeight: FontWeight.w600,
 																					),
 																				),

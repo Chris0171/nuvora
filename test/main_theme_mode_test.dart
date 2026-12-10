@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
+import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_controller.dart';
@@ -26,6 +27,12 @@ class _MemorySettingsRepository implements SettingsRepository {
   Future<void> saveSettings(UserSettings value) async {
     settings = value;
   }
+}
+
+double _contrastRatio(Color first, Color second) {
+  final luminances = [first.computeLuminance(), second.computeLuminance()]
+    ..sort((a, b) => b.compareTo(a));
+  return (luminances.first + 0.05) / (luminances.last + 0.05);
 }
 
 void main() {
@@ -60,6 +67,101 @@ void main() {
     );
     expect(light.appBarTheme.titleTextStyle?.fontSize, 24);
     expect(light.textTheme.headlineLarge?.fontSize, 30);
+  });
+
+  test('accent foregrounds remain readable in both theme brightnesses', () {
+    for (final accent in AccentColorPreference.values) {
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        final scheme = ColorScheme.fromSeed(
+          seedColor: Color(accent.seedColorValue),
+          brightness: brightness,
+        );
+        expect(
+          _contrastRatio(scheme.onPrimary, scheme.primary),
+          greaterThanOrEqualTo(4.5),
+          reason: '${accent.name} in ${brightness.name} mode',
+        );
+      }
+    }
+
+    for (final gradient in [
+      AppColors.onboardingWelcomeGradient,
+      AppColors.onboardingOrganizeGradient,
+      AppColors.onboardingInsightsGradient,
+    ]) {
+      for (final color in gradient) {
+        expect(_contrastRatio(Colors.white, color), greaterThanOrEqualTo(4.5));
+      }
+    }
+  });
+
+  testWidgets('semantic foreground colors contrast with themed surfaces', (
+    tester,
+  ) async {
+    Future<List<Color>> colorsFor(ThemeMode themeMode) async {
+      late List<Color> colors;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: themeMode,
+          home: Builder(
+            builder: (context) {
+              colors = [
+                context.appError,
+                context.appSuccess,
+                context.appWarning,
+                Theme.of(context).colorScheme.surface,
+              ];
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return colors;
+    }
+
+    for (final themeMode in [ThemeMode.light, ThemeMode.dark]) {
+      final colors = await colorsFor(themeMode);
+      for (final foreground in colors.take(3)) {
+        expect(
+          _contrastRatio(foreground, colors.last),
+          greaterThanOrEqualTo(4.5),
+          reason: 'semantic foreground in ${themeMode.name} mode',
+        );
+      }
+    }
+  });
+
+  testWidgets('onboarding background follows Light and Dark themes', (
+    tester,
+  ) async {
+    Future<List<Color>> backgroundFor(ThemeMode themeMode) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: themeMode,
+          home: OnboardingScreen(onComplete: () {}, onSkip: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final background = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('onboarding-background')),
+      );
+      final decoration = background.decoration as BoxDecoration;
+      return (decoration.gradient! as LinearGradient).colors;
+    }
+
+    expect(await backgroundFor(ThemeMode.light), [
+      AppColors.lightBackground,
+      AppColors.lightBackgroundSecondary,
+    ]);
+    expect(await backgroundFor(ThemeMode.dark), [
+      AppColors.darkBackground,
+      AppColors.darkSurface,
+    ]);
   });
 
   testWidgets('applies the persisted preference as MaterialApp theme mode', (

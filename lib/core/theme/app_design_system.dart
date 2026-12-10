@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:nuvora/core/theme/app_colors.dart';
 
 export 'app_colors.dart';
 export 'app_radius.dart';
@@ -31,4 +32,11 @@ extension AppThemeColors on BuildContext {
       Theme.of(this).colorScheme.onSurface.withValues(alpha: 0.38);
   Color get appDisabledBackground =>
       Theme.of(this).colorScheme.surfaceContainerHighest;
+  Color get appError => Theme.of(this).colorScheme.error;
+  Color get appSuccess => Theme.of(this).brightness == Brightness.dark
+      ? AppColors.success
+      : AppColors.successLight;
+  Color get appWarning => Theme.of(this).brightness == Brightness.dark
+      ? AppColors.warningDark
+      : AppColors.warningLight;
 }

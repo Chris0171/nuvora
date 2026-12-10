@@ -114,7 +114,7 @@ class _NoteItemState extends State<NoteItem> {
 													label: widget.note.isPinned
 														? 'Unpin note ${widget.note.title}'
 														: 'Pin note ${widget.note.title}',
-													color: widget.note.isPinned ? AppColors.warning : context.appTextSecondary,
+													color: widget.note.isPinned ? context.appWarning : context.appTextSecondary,
 													onPressed: widget.onTogglePin,
 												),
 												AppIconActionButton(
