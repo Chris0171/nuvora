@@ -89,6 +89,12 @@ void main() {
       expect(copy.archived, isTrue);
     });
 
+    test('can clear a previously set description', () {
+      final reminder = buildReminder(description: 'Old description');
+      expect(reminder.copyWith(clearDescription: true).description, isNull);
+      expect(reminder.description, 'Old description');
+    });
+
     test('supports soft delete', () {
       final deletedAt = now.add(const Duration(days: 1));
       final reminder = buildReminder();

@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/services/notification_service.dart';
+import 'package:nuvora/services/permission_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,16 +24,68 @@ void main() async {
   runApp(const ProviderScope(child: MyApp()));
 }
 
-class MyApp extends StatefulWidget {
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  State<MyApp> createState() => _MyAppState();
+  ConsumerState<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   static const bool _isTestEnvironment = bool.fromEnvironment('FLUTTER_TEST');
   bool _didCompleteOnboarding = _isTestEnvironment;
+  late final ProviderSubscription<AsyncValue<NotificationPermissionStatus>> _permissionSubscription;
+  NotificationPermissionStatus? _lastPermission;
+  bool _refreshPending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _permissionSubscription = ref.listenManual(
+      notificationPermissionProvider,
+      (previous, next) {
+        if (!next.isLoading && next.asData != null) {
+          final status = next.asData!.value;
+          if (_lastPermission != status || _refreshPending) {
+            _lastPermission = status;
+            _refreshPending = false;
+            unawaited(_synchronizeReminders());
+          }
+        } else if (next.hasError) {
+          const AppLogger('main').error(
+            'Could not check notification permission',
+            next.error!,
+            next.stackTrace,
+          );
+        }
+      },
+      fireImmediately: true,
+    );
+  }
+
+  Future<void> _synchronizeReminders() async {
+    try {
+      await ref.read(reminderNotificationSchedulerProvider).synchronize(forceReschedule: true);
+    } catch (error, stack) {
+      const AppLogger('main').error('Could not synchronize reminder notifications', error, stack);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshPending = true;
+      ref.invalidate(notificationPermissionProvider);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _permissionSubscription.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

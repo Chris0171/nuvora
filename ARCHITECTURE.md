@@ -15,6 +15,21 @@ presentation/    → UI screens, widgets, state management bindings
 
 ---
 
+## Reminder notifications
+
+SQLite reminders are the source of truth. Reminder changes trigger an
+asynchronous, serialized reconciliation; startup and permission changes also
+reconcile pending notifications. Stable notification IDs are stored in the
+reminders database, and failures are logged without failing reminder CRUD.
+
+Notifications use the saved instant in UTC. Android uses exact scheduling when
+available and otherwise uses inexact scheduling, which may be delayed. iOS
+allows at most 64 pending notifications per app; the earliest reminders are
+scheduled within the available capacity, and the rest are reconsidered when the
+app next starts or resumes. Other platforms do not schedule reminders.
+
+---
+
 ## Core Infrastructure
 
 ### Database Layer (`lib/core/database/`)

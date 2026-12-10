@@ -31,6 +31,7 @@ class Reminder {
 		String? id,
 		String? title,
 		String? description,
+		bool clearDescription = false,
 		DateTime? scheduledAt,
 		String? relatedItemId,
 		ReminderType? type,
@@ -43,7 +44,7 @@ class Reminder {
 		return Reminder(
 			id: id ?? this.id,
 			title: title ?? this.title,
-			description: description ?? this.description,
+			description: clearDescription ? null : description ?? this.description,
 			scheduledAt: scheduledAt ?? this.scheduledAt,
 			relatedItemId: relatedItemId ?? this.relatedItemId,
 			type: type ?? this.type,

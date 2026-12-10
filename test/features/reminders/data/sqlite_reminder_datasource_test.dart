@@ -265,6 +265,8 @@ void main() {
       final columnNames = columns.map((row) => row['name']).toSet();
       expect(columnNames, contains('archived'));
       expect(columnNames, contains('deleted_at'));
+      final notificationId = await migrated.notificationIdFor('legacy-rem', {});
+      expect((await migrated.getNotificationIds())['legacy-rem'], notificationId);
     });
   });
 

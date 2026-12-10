@@ -144,6 +144,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
 					description: _descriptionController.text.trim().isEmpty
 						? null
 						: _descriptionController.text.trim(),
+					clearDescription: _descriptionController.text.trim().isEmpty,
 					scheduledAt: scheduledAt,
 					type: _selectedType,
 					isActive: _isActive,

@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 /// Service for managing local notifications on Android and iOS.
 ///
@@ -177,8 +180,8 @@ class NotificationService {
   /// [scheduledDateTime] when the notification should be shown (in local time)
   /// [payload] optional data to pass when notification is tapped
   ///
-  /// Note: This basic implementation does not support timezone conversion.
-  /// Timezone-aware scheduling will be added in phase 7C with timezone package.
+  /// The persisted instant is scheduled in UTC so daylight-saving changes do
+  /// not change the selected instant. Android may deliver inexact alarms late.
   ///
   /// Throws [NotificationOperationException] if operation fails.
   Future<void> scheduleNotification({
@@ -197,16 +200,66 @@ class NotificationService {
         'scheduledTime': scheduledDateTime.toIso8601String(),
       });
 
-      // TODO: Implement scheduling in phase 7C with timezone support
-      // For now, just log that scheduling is not yet supported
-      _log.warning('Notification scheduling not yet implemented', {
-        'id': id,
-        'scheduledTime': scheduledDateTime.toIso8601String(),
-      });
-
-      throw NotificationOperationException(
-        'Notification scheduling will be implemented in phase 7C with timezone support',
+      if (kIsWeb ||
+          (defaultTargetPlatform != TargetPlatform.android &&
+              defaultTargetPlatform != TargetPlatform.iOS)) {
+        throw const NotificationOperationException('Scheduling is unavailable on this platform');
+      }
+      if (!scheduledDateTime.isAfter(DateTime.now())) {
+        throw const NotificationOperationException('Cannot schedule a notification in the past');
+      }
+      var scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final android = _flutterLocalNotificationsPlugin
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+        if (android == null) {
+          throw const NotificationOperationException('Android notification plugin unavailable');
+        }
+        final exactAllowed = await android.canScheduleExactNotifications();
+        if (exactAllowed == null) {
+          throw const NotificationOperationException('Could not check exact alarm access');
+        }
+        if (exactAllowed) {
+          scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+        } else {
+          _log.warning('Exact alarms unavailable; notification may be delayed', id);
+        }
+      } else if (_flutterLocalNotificationsPlugin
+              .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>() ==
+          null) {
+        throw const NotificationOperationException('iOS notification plugin unavailable');
+      }
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'nuvora_reminders_channel',
+          'Reminders',
+          channelDescription: 'Notifications for Nuvora reminders and tasks',
+          importance: Importance.high,
+          priority: Priority.high,
+          enableVibration: true,
+          enableLights: true,
+        ),
+        iOS: DarwinNotificationDetails(presentAlert: true, presentBadge: true, presentSound: true),
       );
+      final date = tz.TZDateTime.from(scheduledDateTime, tz.UTC);
+      Future<void> schedule(AndroidScheduleMode mode) =>
+          _flutterLocalNotificationsPlugin.zonedSchedule(
+            id, title, body, date, details,
+            androidScheduleMode: mode,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            payload: payload,
+          );
+      try {
+        await schedule(scheduleMode);
+      } on PlatformException catch (error) {
+        if (scheduleMode != AndroidScheduleMode.exactAllowWhileIdle ||
+            error.code != 'exact_alarms_not_permitted') {
+          rethrow;
+        }
+        _log.warning('Exact alarm access was revoked; using inexact scheduling', error);
+        await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+      }
     } catch (e, stackTrace) {
       if (e is NotificationOperationException) {
         rethrow;

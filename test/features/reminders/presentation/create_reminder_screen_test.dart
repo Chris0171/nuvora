@@ -306,6 +306,27 @@ void main() {
 			expect(repo.lastUpdatedReminder!.description, 'New Description');
 		});
 
+		testWidgets('clears a reminder description when editing', (tester) async {
+			final existingReminder = Reminder(
+				id: 'clear-description',
+				title: 'Test',
+				description: 'Old description',
+				scheduledAt: DateTime.now().add(const Duration(days: 1)),
+				type: ReminderType.task,
+				isActive: true,
+				createdAt: DateTime.now(),
+			);
+			final repo = _FakeReminderRepository([existingReminder]);
+			await tester.pumpWidget(
+				_buildSubject(fakeRepository: repo, initialReminder: existingReminder),
+			);
+			await tester.enterText(find.byType(TextFormField).at(1), '');
+			await tester.ensureVisible(find.byType(ElevatedButton));
+			await tester.tap(find.byType(ElevatedButton));
+			await tester.pumpAndSettle();
+			expect(repo.lastUpdatedReminder!.description, isNull);
+		});
+
 		testWidgets('preserves reminder id when updating', (tester) async {
 			final now = DateTime.now();
 			final existingReminder = Reminder(

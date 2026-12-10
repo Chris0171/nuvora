@@ -18,10 +18,6 @@ Fase 7 — Sistema de notificaciones
 
 7B — Permissions
 
-Solicitar permisos correctamente.
-Estados permitidos/denegados.
-UX para permisos.
-
 7C — Scheduling
 
 Programar notificaciones.

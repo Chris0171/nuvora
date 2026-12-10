@@ -1,0 +1,42 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nuvora/services/notification_service.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  test('schedules a one-time iOS notification at the selected UTC instant', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    Map<Object?, Object?>? scheduled;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'initialize') {
+        final args = call.arguments as Map;
+        expect(args['requestAlertPermission'], isFalse);
+        expect(args['requestBadgePermission'], isFalse);
+        expect(args['requestSoundPermission'], isFalse);
+        return true;
+      }
+      if (call.method == 'zonedSchedule') {
+        scheduled = Map<Object?, Object?>.from(call.arguments as Map);
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    final service = NotificationService();
+    await service.initialize();
+    final when = DateTime.now().add(const Duration(days: 1));
+    await service.scheduleNotification(
+      id: 5, title: 'Title', body: 'Body', scheduledDateTime: when, payload: 'reminder',
+    );
+    expect(scheduled!['timeZoneName'], 'UTC');
+    expect(DateTime.parse(scheduled!['scheduledDateTimeISO8601']! as String).toUtc(), when.toUtc());
+    expect(scheduled!['matchDateTimeComponents'], isNull);
+  });
+}

@@ -16,7 +16,7 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
   String get databaseName => 'nuvora_reminders.db';
 
   @override
-  int get databaseVersion => 2;
+  int get databaseVersion => 3;
 
   @override
   String get tableName => 'reminders';
@@ -50,6 +50,7 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
       'CREATE INDEX idx_reminders_related_item '
       'ON $tableName(related_item_id, scheduled_at ASC)',
     );
+    await _createNotificationIdsTable(db);
   }
 
   @override
@@ -74,6 +75,61 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
         'ON $tableName(related_item_id, scheduled_at ASC)',
       );
     }
+    if (oldVersion < 3) {
+      await _createNotificationIdsTable(db);
+    }
+  }
+
+  Future<void> _createNotificationIdsTable(Database db) => db.execute('''
+    CREATE TABLE reminder_notification_ids (
+      reminder_id TEXT PRIMARY KEY,
+      notification_id INTEGER NOT NULL UNIQUE
+    )
+  ''');
+
+  Future<Map<String, int>> getNotificationIds() async {
+    final database = await db;
+    final rows = await database.query('reminder_notification_ids');
+    return {
+      for (final row in rows)
+        row['reminder_id']! as String: row['notification_id']! as int,
+    };
+  }
+
+  Future<int> notificationIdFor(String reminderId, Set<int> occupiedIds) async {
+    final database = await db;
+    return database.transaction((txn) async {
+      final existing = await txn.query(
+        'reminder_notification_ids',
+        columns: ['notification_id'],
+        where: 'reminder_id = ?',
+        whereArgs: [reminderId],
+      );
+      if (existing.isNotEmpty) {
+        final id = existing.single['notification_id']! as int;
+        if (!occupiedIds.contains(id)) return id;
+        await txn.delete(
+          'reminder_notification_ids',
+          where: 'reminder_id = ?',
+          whereArgs: [reminderId],
+        );
+      }
+      final maximum = await txn.rawQuery(
+        'SELECT MAX(notification_id) AS maximum FROM reminder_notification_ids',
+      );
+      var id = ((maximum.single['maximum'] as int?) ?? 999999999) + 1;
+      while (occupiedIds.contains(id)) {
+        id++;
+      }
+      if (id > 2147483647) {
+        throw StateError('No reminder notification IDs are available');
+      }
+      await txn.insert('reminder_notification_ids', {
+        'reminder_id': reminderId,
+        'notification_id': id,
+      });
+      return id;
+    });
   }
 
   Map<String, Object?> _reminderToMap(Reminder reminder) {

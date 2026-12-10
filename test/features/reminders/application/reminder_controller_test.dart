@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_controller.dart';
@@ -116,6 +118,18 @@ void main() {
     final reminder = _reminder();
     await controller.createReminder(reminder);
     expect(repo.lastCreated?.id, reminder.id);
+  });
+
+  test('saving does not wait for notification synchronization', () async {
+    final sync = Completer<void>();
+    controller = ReminderController(
+      repository: repo,
+      synchronizeNotifications: () => sync.future,
+    );
+    await controller.createReminder(_reminder());
+    expect(repo.lastCreated, isNotNull);
+    expect(sync.isCompleted, isFalse);
+    sync.complete();
   });
 
   test('updateReminder delegates', () async {
