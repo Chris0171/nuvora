@@ -67,6 +67,8 @@ Fase 10 — Consolidación visual
 
 10E — UI QA
 
+10F — Mobile Navigation Redesign & Animations
+
 🔎 BLOQUE 8 — Search & Filters
 
 Fase 11

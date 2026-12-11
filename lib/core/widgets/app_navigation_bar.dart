@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:nuvora/core/theme/app_design_system.dart' show AppThemeColors;
 import 'package:nuvora/core/theme/app_radius.dart';
 import 'package:nuvora/core/theme/app_spacing.dart';
+import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/animated_nav_item.dart';
 
@@ -27,11 +27,13 @@ class AppNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final horizontalPadding =
         viewportWidth < AppResponsive.smallScreenBreakpoint
         ? AppSpacing.sm
         : AppResponsive.pagePadding(context);
+    final activeLabel = destinations[selectedIndex].label;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -41,52 +43,197 @@ class AppNavigationBar extends StatelessWidget {
         AppSpacing.lg,
       ),
       child: DecoratedBox(
+        key: const ValueKey('app-navigation-bar-surface'),
         decoration: BoxDecoration(
-          color: scheme.surface.withValues(alpha: 0.94),
+          color: scheme.surface,
           borderRadius: BorderRadius.circular(AppRadius.full),
-          border: Border.all(color: context.appPrimary.withValues(alpha: 0.08)),
+          border: Border.all(color: scheme.outlineVariant),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 30,
-              offset: const Offset(0, 14),
+              color: scheme.shadow.withValues(alpha: 0.1),
+              blurRadius: 18,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
+            horizontal: AppSpacing.xs,
             vertical: AppSpacing.sm,
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final minWidth = destinations.length * 48.0;
-              final contentWidth = constraints.maxWidth < minWidth
-                  ? minWidth
-                  : constraints.maxWidth;
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: contentWidth,
-                  child: Row(
-                    children: List.generate(destinations.length, (index) {
-                      final destination = destinations[index];
-                      return Expanded(
-                        child: AnimatedNavItem(
-                          icon: destination.icon,
-                          label: destination.label,
-                          selected: index == selectedIndex,
-                          onTap: () => onDestinationSelected(index),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  for (var index = 0; index < 3; index++)
+                    Expanded(
+                      child: AnimatedNavItem(
+                        key: ValueKey(
+                          'navigation-destination-${destinations[index].label}',
                         ),
-                      );
-                    }),
+                        icon: destinations[index].icon,
+                        label: destinations[index].label,
+                        selected: selectedIndex == index,
+                        onTap: () => onDestinationSelected(index),
+                      ),
+                    ),
+                  Expanded(
+                    child: AnimatedNavItem(
+                      key: const ValueKey('navigation-destination-more'),
+                      icon: Icons.more_horiz_rounded,
+                      label: 'More',
+                      selected: selectedIndex >= 3,
+                      onTap: () => _showMore(context),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AnimatedSwitcher(
+                duration: AppMotion.resolvedDuration(
+                  context,
+                  AppMotion.shortDuration,
+                ),
+                switchInCurve: AppMotion.resolvedCurve(
+                  context,
+                  AppMotion.curve,
+                ),
+                switchOutCurve: AppMotion.resolvedCurve(
+                  context,
+                  Curves.easeInOutCubic,
+                ),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.14),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
                   ),
                 ),
-              );
-            },
+                child: SizedBox(
+                  key: ValueKey('active-navigation-label-$activeLabel'),
+                  width: double.infinity,
+                  child: Text(
+                    activeLabel,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  void _showMore(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final openDuration = AppMotion.resolvedDuration(
+      context,
+      const Duration(milliseconds: 260),
+    );
+    final closeDuration = AppMotion.resolvedDuration(
+      context,
+      const Duration(milliseconds: 200),
+    );
+
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: scheme.surface,
+      constraints: const BoxConstraints(maxWidth: 480),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      sheetAnimationStyle: AnimationStyle(
+        duration: openDuration,
+        reverseDuration: closeDuration,
+      ),
+      builder: (sheetContext) {
+        final content = SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
+            ),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'More sections',
+                            key: const ValueKey('more-navigation-title'),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close sections',
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    for (var index = 3; index < destinations.length; index++)
+                      ListTile(
+                        key: ValueKey('more-destination-$index'),
+                        selected: index == selectedIndex,
+                        selectedTileColor: scheme.secondaryContainer.withValues(
+                          alpha: 0.5,
+                        ),
+                        selectedColor: scheme.onSecondaryContainer,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                        ),
+                        leading: Icon(destinations[index].icon),
+                        title: Text(destinations[index].label),
+                        trailing: index == selectedIndex
+                            ? Icon(Icons.check_rounded, color: scheme.primary)
+                            : null,
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onDestinationSelected(index);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final animation = ModalRoute.of(sheetContext)?.animation;
+        if (animation == null) return content;
+        return FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: AppMotion.resolvedCurve(sheetContext, Curves.easeOutCubic),
+          ),
+          child: content,
+        );
+      },
     );
   }
 }

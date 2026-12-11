@@ -127,6 +127,10 @@ void main() {
         tester.getSize(find.byType(AnimatedNavItem).first).width,
         greaterThanOrEqualTo(48),
       );
+      await tester.tap(
+        find.byKey(const ValueKey('navigation-destination-more')),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Settings'), findsOneWidget);
       expect(tester.takeException(), isNull);
 

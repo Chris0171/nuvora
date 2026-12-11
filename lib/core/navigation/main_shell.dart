@@ -27,15 +27,15 @@ class _AppShellState extends State<AppShell> {
     AppNavigationDestination(icon: Icons.home_outlined, label: 'Home'),
     AppNavigationDestination(icon: Icons.check_circle_outline, label: 'Tasks'),
     AppNavigationDestination(icon: Icons.note_outlined, label: 'Notes'),
-    AppNavigationDestination(icon: Icons.insights_outlined, label: 'Stats'),
+    AppNavigationDestination(icon: Icons.insights_outlined, label: 'Insights'),
     AppNavigationDestination(
       icon: Icons.calendar_month_outlined,
-      label: 'Plan',
+      label: 'Calendar',
     ),
     AppNavigationDestination(icon: Icons.settings_outlined, label: 'Settings'),
   ];
 
-  int _selectedIndex = 1;
+  int _selectedIndex = 0;
 
   late final List<Widget> _screens;
 
@@ -117,24 +117,69 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-class _AnimatedViewport extends StatelessWidget {
+class _AnimatedViewport extends StatefulWidget {
   const _AnimatedViewport({required this.selectedIndex, required this.child});
 
   final int selectedIndex;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    if (AppMotion.prefersReducedMotion(context)) {
-      return child;
-    }
+  State<_AnimatedViewport> createState() => _AnimatedViewportState();
+}
 
-    return TweenAnimationBuilder<double>(
-      key: ValueKey<int>(selectedIndex),
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: AppMotion.resolvedDuration(context, AppMotion.duration),
-      curve: AppMotion.resolvedCurve(context, AppMotion.curve),
-      builder: (context, value, child) {
+class _AnimatedViewportState extends State<_AnimatedViewport>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: AppMotion.duration)
+      ..value = 1;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.duration = AppMotion.resolvedDuration(
+      context,
+      AppMotion.duration,
+    );
+    if (AppMotion.prefersReducedMotion(context)) {
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedViewport oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedIndex == oldWidget.selectedIndex) return;
+
+    _controller.duration = AppMotion.resolvedDuration(
+      context,
+      AppMotion.duration,
+    );
+    if (_controller.duration == Duration.zero) {
+      _controller.value = 1;
+    } else {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curve = AppMotion.resolvedCurve(context, AppMotion.curve);
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        final value = curve.transform(_controller.value);
         return Opacity(
           opacity: value,
           child: Transform.translate(
@@ -143,7 +188,6 @@ class _AnimatedViewport extends StatelessWidget {
           ),
         );
       },
-      child: child,
     );
   }
 }

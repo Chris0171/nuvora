@@ -25,13 +25,21 @@ void main() {
       }
     }
 
+    await tester.tap(
+      find.byKey(const ValueKey('navigation-destination-Tasks')),
+    );
+    for (int i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 80));
+    }
     expect(find.text('Tasks'), findsNWidgets(2));
 
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextFormField).first, title);
-    await tester.tap(find.text('Create Task'));
+    final createTaskButton = find.text('Create Task');
+    await tester.ensureVisible(createTaskButton);
+    await tester.tap(createTaskButton);
 
     for (int i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));

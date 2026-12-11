@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:nuvora/core/theme/app_radius.dart';
-import 'package:nuvora/core/theme/app_spacing.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 
 class AnimatedNavItem extends StatelessWidget {
@@ -19,9 +18,11 @@ class AnimatedNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final motionDuration = AppMotion.resolvedDuration(context, AppMotion.duration);
+    final scheme = Theme.of(context).colorScheme;
+    final motionDuration = AppMotion.resolvedDuration(
+      context,
+      AppMotion.shortDuration,
+    );
     final motionCurve = AppMotion.resolvedCurve(context, AppMotion.curve);
 
     return Semantics(
@@ -38,55 +39,33 @@ class AnimatedNavItem extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppRadius.full),
           canRequestFocus: true,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: AnimatedContainer(
-              duration: motionDuration,
-              curve: motionCurve,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.full),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AnimatedScale(
-                    duration: motionDuration,
-                    scale: selected ? 1.06 : 1.0,
-                    curve: motionCurve,
-                    child: AnimatedContainer(
-                      duration: motionDuration,
-                      curve: motionCurve,
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: selected ? scheme.primary.withValues(alpha: 0.16) : Colors.transparent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        icon,
-                        size: selected ? 23 : 21,
-                        color: selected ? scheme.primary : theme.iconTheme.color?.withValues(alpha: 0.82),
-                      ),
-                    ),
+          child: SizedBox(
+            height: 48,
+            child: Center(
+              child: AnimatedContainer(
+                duration: motionDuration,
+                curve: motionCurve,
+                width: 52,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? scheme.primaryContainer
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                ),
+                child: AnimatedScale(
+                  duration: motionDuration,
+                  scale: selected ? 1.06 : 1,
+                  curve: motionCurve,
+                  child: Icon(
+                    icon,
+                    size: 24,
+                    color: selected
+                        ? scheme.onPrimaryContainer
+                        : scheme.onSurfaceVariant,
                   ),
-                  const SizedBox(height: 4),
-                  AnimatedDefaultTextStyle(
-                    duration: motionDuration,
-                    curve: motionCurve,
-                    style: theme.textTheme.labelSmall!.copyWith(
-                      color: selected
-                          ? scheme.onSurface
-                          : scheme.onSurfaceVariant,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    ),
-                    child: Text(label, textAlign: TextAlign.center),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

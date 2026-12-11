@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:nuvora/core/widgets/app_navigation_bar.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
+import 'package:nuvora/features/notes/presentation/screens/notes_screen.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
@@ -31,7 +34,7 @@ class _MemorySettingsRepository implements SettingsRepository {
   }
 }
 
-Widget _app() {
+Widget _app({ThemeData? theme, bool disableAnimations = false}) {
   return ProviderScope(
     overrides: [
       settingsRepositoryProvider.overrideWithValue(_MemorySettingsRepository()),
@@ -47,7 +50,17 @@ Widget _app() {
       archivedNotesProvider.overrideWith((ref) async => <Note>[]),
       remindersProvider.overrideWith((ref) async => <Reminder>[]),
     ],
-    child: MaterialApp(theme: AppTheme.light(), home: const AppShell()),
+    child: MaterialApp(
+      theme: theme ?? AppTheme.light(),
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: disableAnimations),
+          child: const AppShell(),
+        ),
+      ),
+    ),
   );
 }
 
@@ -78,7 +91,7 @@ void main() {
           .widget<AppNavigationBar>(find.byType(AppNavigationBar))
           .destinations
           .map((destination) => destination.label),
-      ['Home', 'Tasks', 'Notes', 'Stats', 'Plan', 'Settings'],
+      ['Home', 'Tasks', 'Notes', 'Insights', 'Calendar', 'Settings'],
     );
     expect(tester.takeException(), isNull);
 
@@ -164,39 +177,247 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('all main sections remain usable on a narrow phone', (
+  testWidgets('direct destinations and More sections remain usable on mobile', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semanticsHandle = tester.ensureSemantics();
+
+    _setViewport(tester, const Size(320, 568));
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('active-navigation-label-Home')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .getSemantics(
+            find.byKey(const ValueKey('navigation-destination-Home')),
+          )
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      ui.Tristate.isTrue,
+    );
+    for (final key in [
+      const ValueKey('navigation-destination-Home'),
+      const ValueKey('navigation-destination-Tasks'),
+      const ValueKey('navigation-destination-Notes'),
+      const ValueKey('navigation-destination-more'),
+    ]) {
+      final targetSize = tester.getSize(find.byKey(key));
+      expect(targetSize.width, greaterThanOrEqualTo(48));
+      expect(targetSize.height, greaterThanOrEqualTo(48));
+    }
+
+    for (final label in ['Tasks', 'Notes']) {
+      await tester.tap(find.byKey(ValueKey('navigation-destination-$label')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(ValueKey('active-navigation-label-$label')),
+        findsOneWidget,
+        reason: 'active section label $label',
+      );
+    }
+
+    for (final (index, label) in [
+      (3, 'Insights'),
+      (4, 'Calendar'),
+      (5, 'Settings'),
+    ]) {
+      await tester.tap(
+        find.byKey(const ValueKey('navigation-destination-more')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('more-navigation-title')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(ValueKey('more-destination-$index')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(ValueKey('active-navigation-label-$label')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSemantics(
+              find.byKey(const ValueKey('navigation-destination-more')),
+            )
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        ui.Tristate.isTrue,
+      );
+      expect(
+        tester
+            .getSemantics(
+              find.byKey(const ValueKey('navigation-destination-more')),
+            )
+            .getSemanticsData()
+            .label,
+        'More',
+      );
+      expect(
+        tester.widget<IndexedStack>(find.byType(IndexedStack).first).index,
+        index,
+      );
+      expect(tester.takeException(), isNull);
+    }
+    semanticsHandle.dispose();
+  });
+
+  testWidgets('More dismisses on outside tap and system back', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    _setViewport(tester, const Size(390, 844));
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('navigation-destination-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('more-navigation-title')), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('more-navigation-title')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('navigation-destination-more')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(12, 12));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('more-navigation-title')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'active label is centered and Notes stays mounted in IndexedStack',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      _setViewport(tester, const Size(390, 844));
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+
+      final bar = find.byKey(const ValueKey('app-navigation-bar-surface'));
+      final homeLabel = find.byKey(
+        const ValueKey('active-navigation-label-Home'),
+      );
+      expect(
+        tester.getCenter(homeLabel).dx,
+        closeTo(tester.getCenter(bar).dx, 0.1),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('navigation-destination-Home')),
+          matching: find.byType(Text),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('navigation-destination-Notes')),
+      );
+      await tester.pumpAndSettle();
+      final notesElement = tester.element(find.byType(NotesScreen));
+
+      await tester.tap(
+        find.byKey(const ValueKey('navigation-destination-Home')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('navigation-destination-Notes')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.element(find.byType(NotesScreen)), same(notesElement));
+      expect(
+        tester.widget<IndexedStack>(find.byType(IndexedStack).first).index,
+        2,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'navigation uses the active theme and selected section semantics',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+
+      _setViewport(tester, const Size(390, 844));
+      final themes = [
+        AppTheme.light(seedColor: const Color(0xFF008577)),
+        AppTheme.dark(seedColor: const Color(0xFF008577)),
+      ];
+      for (final theme in themes) {
+        await tester.pumpWidget(_app(theme: theme));
+        await tester.pumpAndSettle();
+
+        final surface = tester.widget<DecoratedBox>(
+          find.byKey(const ValueKey('app-navigation-bar-surface')),
+        );
+        expect(
+          (surface.decoration as BoxDecoration).color,
+          theme.colorScheme.surface,
+        );
+        expect(
+          tester
+              .getSemantics(
+                find.byKey(const ValueKey('navigation-destination-Home')),
+              )
+              .getSemanticsData()
+              .label,
+          'Home',
+        );
+        final homeIcon = tester.widget<Icon>(
+          find.descendant(
+            of: find.byKey(const ValueKey('navigation-destination-Home')),
+            matching: find.byIcon(Icons.home_outlined),
+          ),
+        );
+        expect(homeIcon.color, theme.colorScheme.onPrimaryContainer);
+
+        await tester.tap(
+          find.byKey(const ValueKey('navigation-destination-more')),
+        );
+        await tester.pumpAndSettle();
+        final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet).last);
+        expect(sheet.backgroundColor, theme.colorScheme.surface);
+        await tester.tap(find.byTooltip('Close sections'));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+      semanticsHandle.dispose();
+    },
+  );
+
+  testWidgets('reduced motion keeps secondary navigation responsive', (
     tester,
   ) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     _setViewport(tester, const Size(320, 568));
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(_app(disableAnimations: true));
     await tester.pumpAndSettle();
 
-    const destinations = [
-      (Icons.home_outlined, 0),
-      (Icons.check_circle_outline, 1),
-      (Icons.note_outlined, 2),
-      (Icons.insights_outlined, 3),
-      (Icons.calendar_month_outlined, 4),
-      (Icons.settings_outlined, 5),
-    ];
-    for (final (icon, index) in destinations) {
-      final destination = find.descendant(
-        of: find.byType(AppNavigationBar),
-        matching: find.byIcon(icon),
-      );
-      await tester.ensureVisible(destination);
-      await tester.tap(destination);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<AppNavigationBar>(find.byType(AppNavigationBar)).selectedIndex,
-        index,
-        reason: 'selected destination $index',
-      );
-      expect(tester.takeException(), isNull);
-    }
+    await tester.tap(find.byKey(const ValueKey('navigation-destination-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('more-destination-3')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('active-navigation-label-Insights')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
