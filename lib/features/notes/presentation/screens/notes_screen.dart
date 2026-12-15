@@ -10,8 +10,10 @@ import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/destructive_confirmation.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
+import 'package:nuvora/features/notes/application/note_filters.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
+import 'package:nuvora/features/notes/presentation/widgets/note_filters_sheet.dart';
 import 'package:nuvora/features/notes/presentation/widgets/note_item.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
 
@@ -23,8 +25,11 @@ class NotesScreen extends ConsumerStatefulWidget {
 }
 
 class _NotesScreenState extends ConsumerState<NotesScreen> {
-	bool _showArchived = false;
+	NoteFilters _filters = const NoteFilters();
 	late final TextEditingController _searchController;
+
+	bool get _showArchived => _filters.archive == NoteArchiveFilter.archived;
+	bool get _showAll => _filters.archive == NoteArchiveFilter.all;
 
 	@override
 	void initState() {
@@ -49,7 +54,9 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 		final motionDuration = AppMotion.resolvedDuration(context, AppMotion.duration);
 		final motionCurve = AppMotion.resolvedCurve(context, AppMotion.curve);
 
-		final notesAsync = _showArchived
+		final notesAsync = _showAll
+			? ref.watch(allNotesProvider)
+			: _showArchived
 			? ref.watch(archivedNotesProvider)
 			: ref.watch(activeNotesProvider);
 		final searchQuery = ref.watch(noteSearchQueryProvider);
@@ -59,31 +66,40 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 		}
 
 		final noteCount = notesAsync.maybeWhen(
-			data: (notes) => notes.length,
+			data: (notes) => _filters.applyTo(notes).length,
 			orElse: () => null,
 		);
 		final notesState = notesAsync.when(
 			data: (notes) => _NotesBody(
-				key: ValueKey('notes-data-${notes.length}-$searchQuery-$_showArchived'),
-				notes: notes,
+				key: ValueKey(
+					'notes-data-${notes.length}-$searchQuery-${_filters.archive}',
+				),
+				notes: _filters.applyTo(notes),
+				unfilteredCount: notes.length,
+				hasActiveFilters: _filters.hasActiveFilters,
 				hasSearch: !_showArchived && searchQuery.isNotEmpty,
 				isArchivedView: _showArchived,
+				isAllView: _showAll,
 				onClearSearch: () {
 					_searchController.clear();
 					ref.read(noteSearchQueryProvider.notifier).state = '';
 				},
+				onClearFilters: _clearFilters,
 			),
 			loading: () => _LoadingState(
-				key: ValueKey('notes-loading-$_showArchived'),
+				key: ValueKey('notes-loading-${_filters.archive}'),
 				label: _showArchived ? 'Loading archived notes...' : 'Loading notes...',
 			),
 			error: (error, _) => _ErrorState(
-				key: ValueKey('notes-error-$_showArchived'),
-				title: _showArchived ? 'Error loading archived notes' : 'Error loading notes',
+				key: ValueKey('notes-error-${_filters.archive}'),
+				title: _showArchived
+					? 'Error loading archived notes'
+					: 'Error loading notes',
 				error: error,
 				onRetry: () {
 					ref.invalidate(activeNotesProvider);
 					ref.invalidate(archivedNotesProvider);
+					ref.invalidate(allNotesProvider);
 				},
 			),
 		);
@@ -93,31 +109,89 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 				horizontal: horizontalPadding,
 				vertical: AppSpacing.sm,
 			),
-			child: Row(
+			child: Wrap(
+				spacing: AppSpacing.sm,
+				runSpacing: AppSpacing.xs,
 				children: [
-					Expanded(
-						child: ChoiceChip(
+					ChoiceChip(
+						key: const ValueKey('notes-filter-all'),
+						label: const Text('All Notes'),
+						selected: _showAll,
+						onSelected: (selected) {
+							if (!selected) return;
+							setState(() {
+								_filters = _filters.copyWith(
+									archive: NoteArchiveFilter.all,
+								);
+							});
+						},
+					),
+					ChoiceChip(
 							key: const ValueKey('notes-filter-active'),
 							label: const Text('Active Notes'),
-							selected: !_showArchived,
+						selected: !_showArchived && !_showAll,
 							onSelected: (selected) {
 								if (!selected) return;
-								setState(() => _showArchived = false);
+							setState(() {
+								_filters = _filters.copyWith(
+									archive: NoteArchiveFilter.active,
+								);
+							});
 							},
 						),
-					),
-					const SizedBox(width: AppSpacing.sm),
-					Expanded(
-						child: ChoiceChip(
+					ChoiceChip(
 							key: const ValueKey('notes-filter-archived'),
 							label: const Text('Archived'),
 							selected: _showArchived,
 							onSelected: (selected) {
 								if (!selected) return;
-								setState(() => _showArchived = true);
+							setState(() {
+								_filters = _filters.copyWith(
+									archive: NoteArchiveFilter.archived,
+								);
+							});
 							},
 						),
+				],
 					),
+		);
+		final filterControls = Padding(
+			padding: EdgeInsets.fromLTRB(
+				horizontalPadding,
+				0,
+				horizontalPadding,
+				AppSpacing.sm,
+			),
+			child: Wrap(
+				alignment: WrapAlignment.spaceBetween,
+				crossAxisAlignment: WrapCrossAlignment.center,
+				spacing: AppSpacing.sm,
+				runSpacing: AppSpacing.xs,
+				children: [
+					OutlinedButton.icon(
+						key: const ValueKey('notes-open-filters'),
+						onPressed: _openFilters,
+						icon: const Icon(Icons.tune),
+						label: Text(
+							_filters.activeFilterCount == 0
+								? 'Filters'
+								: 'Filters (${_filters.activeFilterCount})',
+						),
+					),
+					if (noteCount != null)
+						Text(
+							'$noteCount results',
+							style: AppTypography.bodySmall.copyWith(
+								color: context.appTextSecondary,
+							),
+						),
+					if (_filters.hasActiveFilters)
+						TextButton.icon(
+							key: const ValueKey('notes-clear-filters'),
+							onPressed: _clearFilters,
+							icon: const Icon(Icons.clear_all),
+							label: const Text('Clear all'),
+						),
 				],
 			),
 		);
@@ -168,7 +242,11 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 															crossAxisAlignment: CrossAxisAlignment.start,
 															children: [
 																Text(
-																	_showArchived ? 'Archived Notes' : 'Notes',
+																	_showArchived
+																		? 'Archived Notes'
+																		: _showAll
+																		? 'All Notes'
+																		: 'Notes',
 																	style: AppTypography.displaySmall.copyWith(
 																		fontSize: AppTypography.displaySmall.fontSize! * titleScale,
 																	),
@@ -177,6 +255,8 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 																Text(
 																	_showArchived
 																		? 'Revisit and restore your archived ideas.'
+																		: _showAll
+																		? 'Browse active and archived ideas.'
 																		: 'Capture, connect, and revisit your ideas.',
 																	style: AppTypography.bodySmall.copyWith(
 																		color: context.appTextSecondary,
@@ -197,7 +277,9 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 																borderRadius: BorderRadius.circular(AppRadius.full),
 															),
 															child: Text(
-																_showArchived ? '$noteCount archived' : '$noteCount notes',
+																_showArchived
+																	? '$noteCount archived'
+																	: '$noteCount notes',
 																style: AppTypography.labelSmall.copyWith(
 																	color: context.appTextSecondary,
 																),
@@ -272,6 +354,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 							crossAxisAlignment: CrossAxisAlignment.stretch,
 							children: [
 								lifecycleTabs,
+								filterControls,
 								AnimatedSwitcher(
 									duration: motionDuration,
 									switchInCurve: motionCurve,
@@ -308,6 +391,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 					ref.invalidate(notesProvider);
 					ref.invalidate(activeNotesProvider);
 					ref.invalidate(archivedNotesProvider);
+					ref.invalidate(allNotesProvider);
 				},
 				backgroundColor: context.appSurface,
 				foregroundColor: context.appTextPrimary,
@@ -320,6 +404,21 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 				label: const Text('New Note'),
 			),
 		);
+	}
+
+	Future<void> _openFilters() async {
+		final filters = await showModalBottomSheet<NoteFilters>(
+			context: context,
+			isScrollControlled: true,
+			useSafeArea: true,
+			builder: (_) => NoteFiltersSheet(initialFilters: _filters),
+		);
+		if (filters == null || !mounted) return;
+		setState(() => _filters = filters);
+}
+
+	void _clearFilters() {
+		setState(() => _filters = const NoteFilters());
 	}
 }
 
@@ -403,15 +502,23 @@ class _NotesBody extends ConsumerWidget {
 	const _NotesBody({
 		super.key,
 		required this.notes,
+		required this.unfilteredCount,
 		required this.hasSearch,
+		required this.hasActiveFilters,
 		this.isArchivedView = false,
+		this.isAllView = false,
 		this.onClearSearch,
+		this.onClearFilters,
 	});
 
 	final List<Note> notes;
+	final int unfilteredCount;
 	final bool hasSearch;
+	final bool hasActiveFilters;
 	final bool isArchivedView;
+	final bool isAllView;
 	final VoidCallback? onClearSearch;
+	final VoidCallback? onClearFilters;
 
 	@override
 	Widget build(BuildContext context, WidgetRef ref) {
@@ -424,6 +531,24 @@ class _NotesBody extends ConsumerWidget {
 		);
 
 		if (notes.isEmpty) {
+			if (hasActiveFilters && unfilteredCount > 0) {
+				return AppEmptyState(
+					key: const ValueKey('notes-filtered-empty'),
+					icon: Icons.filter_alt_off_outlined,
+					title: 'No matching notes',
+					detail: 'No notes match the selected filters',
+					description: 'Adjust your filters or clear them to see notes.',
+					button: onClearFilters != null
+						? TextButton.icon(
+							key: const ValueKey('notes-clear-filters-empty'),
+							onPressed: onClearFilters,
+							icon: const Icon(Icons.clear_all),
+							label: const Text('Clear filters'),
+						)
+						: null,
+				);
+			}
+
 			if (isArchivedView) {
 				return const AppEmptyState(
 					key: ValueKey('notes-archived-empty'),
@@ -464,6 +589,7 @@ class _NotesBody extends ConsumerWidget {
 						ref.invalidate(notesProvider);
 						ref.invalidate(activeNotesProvider);
 						ref.invalidate(archivedNotesProvider);
+						ref.invalidate(allNotesProvider);
 					},
 					icon: const Icon(Icons.lightbulb_outline),
 					label: const Text('Create your first note'),
@@ -476,6 +602,43 @@ class _NotesBody extends ConsumerWidget {
 		final recentUnpinnedNotes = recentNotes.where((note) => !note.isPinned).toList();
 		final suggestedReviewCount = recentNotes.take(3).length;
 		final recentCount = ProductivityAnalyzer.getRecentNotesCount(notes);
+
+		if (isAllView) {
+			final activeNotes = recentNotes
+				.where((note) => !note.archived)
+				.toList(growable: false);
+			final archivedNotes = recentNotes
+				.where((note) => note.archived)
+				.toList(growable: false);
+			return Padding(
+				key: const ValueKey('notes-all-content'),
+				padding: EdgeInsets.symmetric(
+					horizontal: horizontalPadding,
+					vertical: AppSpacing.md,
+				),
+				child: Column(
+					crossAxisAlignment: CrossAxisAlignment.start,
+					children: [
+						if (activeNotes.isNotEmpty)
+							_allNotesSection(
+								context,
+								ref,
+								title: 'Active notes',
+								notes: activeNotes,
+								archived: false,
+							),
+						if (archivedNotes.isNotEmpty)
+							_allNotesSection(
+								context,
+								ref,
+								title: 'Archived notes',
+								notes: archivedNotes,
+								archived: true,
+							),
+					],
+				),
+			);
+		}
 
 		if (isArchivedView) {
 			return Padding(
@@ -678,6 +841,47 @@ class _NotesBody extends ConsumerWidget {
 		);
 	}
 
+	Widget _allNotesSection(
+		BuildContext context,
+		WidgetRef ref, {
+		required String title,
+		required List<Note> notes,
+		required bool archived,
+	}) {
+		return Column(
+			crossAxisAlignment: CrossAxisAlignment.start,
+			children: [
+				_SectionHeader(
+					title: title,
+					icon: archived ? Icons.archive_outlined : Icons.notes_outlined,
+					count: notes.length,
+				),
+				const SizedBox(height: AppSpacing.md),
+				ListView.builder(
+					shrinkWrap: true,
+					physics: const NeverScrollableScrollPhysics(),
+					itemCount: notes.length,
+					itemBuilder: (context, index) {
+						final note = notes[index];
+						return Padding(
+							padding: const EdgeInsets.only(bottom: AppSpacing.md),
+							child: NoteItem(
+								key: ValueKey(note.id),
+								note: note,
+								onTap: () => _openEditNote(context, ref, note),
+								onDelete: () => _deleteNote(context, ref, note.id),
+								onTogglePin: () => _togglePin(context, ref, note),
+								onToggleArchive: () => _toggleArchive(context, ref, note),
+								onAddReminder: () => _openCreateReminder(context, note),
+							),
+						);
+					},
+				),
+				const SizedBox(height: AppSpacing.lg),
+			],
+		);
+	}
+
 	Future<void> _deleteNote(BuildContext context, WidgetRef ref, String id) async {
 		final confirmed = await showDestructiveConfirmation(
 			context,
@@ -692,6 +896,7 @@ class _NotesBody extends ConsumerWidget {
 			ref.invalidate(notesProvider);
 			ref.invalidate(activeNotesProvider);
 			ref.invalidate(archivedNotesProvider);
+			ref.invalidate(allNotesProvider);
 		} catch (_) {
 			if (context.mounted) {
 				AppFeedback.showSnackBar(context, 'Could not delete note');
@@ -706,6 +911,7 @@ class _NotesBody extends ConsumerWidget {
 			ref.invalidate(notesProvider);
 			ref.invalidate(activeNotesProvider);
 			ref.invalidate(archivedNotesProvider);
+			ref.invalidate(allNotesProvider);
 		} catch (_) {
 			if (context.mounted) {
 				AppFeedback.showSnackBar(
@@ -728,6 +934,7 @@ class _NotesBody extends ConsumerWidget {
 			ref.invalidate(notesProvider);
 			ref.invalidate(activeNotesProvider);
 			ref.invalidate(archivedNotesProvider);
+			ref.invalidate(allNotesProvider);
 			if (context.mounted) {
 				AppFeedback.showSnackBar(
 					context,
@@ -753,6 +960,7 @@ class _NotesBody extends ConsumerWidget {
 		ref.invalidate(notesProvider);
 		ref.invalidate(activeNotesProvider);
 		ref.invalidate(archivedNotesProvider);
+		ref.invalidate(allNotesProvider);
 	}
 
 	void _openCreateReminder(BuildContext context, Note note) {
@@ -762,6 +970,7 @@ class _NotesBody extends ConsumerWidget {
 			),
 		);
 	}
+
 }
 
 class _SummaryRow extends StatelessWidget {

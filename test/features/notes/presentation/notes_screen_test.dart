@@ -41,9 +41,11 @@ class _FakeRepo implements NoteRepository {
   Future<List<Note>> searchNotes(String query) async {
     lastSearch = query;
     return notes
-        .where((n) =>
+        .where(
+          (n) =>
             n.title.toLowerCase().contains(query.toLowerCase()) ||
-            n.content.toLowerCase().contains(query.toLowerCase()))
+              n.content.toLowerCase().contains(query.toLowerCase()),
+        )
         .toList();
   }
 
@@ -71,22 +73,40 @@ class _FakeRepo implements NoteRepository {
   }
 }
 
-Note _note({String id = '1', String title = 'Alpha', String content = 'Body'}) =>
-    Note(
+Note _note({
+  String id = '1',
+  String title = 'Alpha',
+  String content = 'Body',
+  bool isPinned = false,
+  bool archived = false,
+  DateTime? createdAt,
+  DateTime? updatedAt,
+}) {
+  final created = createdAt ?? DateTime(2026, 6, 15);
+  return Note(
       id: id,
       title: title,
       content: content,
-      createdAt: DateTime(2026, 6, 15),
-      isPinned: false,
+    createdAt: created,
+    updatedAt: updatedAt ?? created,
+    isPinned: isPinned,
+    archived: archived,
     );
+}
 
 Widget _app({required NoteController controller, required List<Note> notes}) {
   return ProviderScope(
     overrides: [
       noteControllerProvider.overrideWithValue(controller),
-      notesProvider.overrideWith((_) async => notes.where((n) => !n.archived).toList()),
-      activeNotesProvider.overrideWith((_) async => notes.where((n) => !n.archived).toList()),
-      archivedNotesProvider.overrideWith((_) async => notes.where((n) => n.archived).toList()),
+      notesProvider.overrideWith(
+        (_) async => notes.where((n) => !n.archived).toList(),
+      ),
+      activeNotesProvider.overrideWith(
+        (_) async => notes.where((n) => !n.archived).toList(),
+      ),
+      archivedNotesProvider.overrideWith(
+        (_) async => notes.where((n) => n.archived).toList(),
+      ),
     ],
     child: const MaterialApp(home: NotesScreen()),
   );
@@ -94,9 +114,7 @@ Widget _app({required NoteController controller, required List<Note> notes}) {
 
 Widget _appLive({required NoteController controller}) {
   return ProviderScope(
-    overrides: [
-      noteControllerProvider.overrideWithValue(controller),
-    ],
+    overrides: [noteControllerProvider.overrideWithValue(controller)],
     child: const MaterialApp(home: NotesScreen()),
   );
 }
@@ -105,6 +123,17 @@ Future<void> _tapAction(WidgetTester tester, Finder finder) async {
   await tester.drag(find.byType(CustomScrollView), const Offset(0, -150));
   await tester.pumpAndSettle();
   await tester.tap(finder);
+}
+
+Future<void> _selectDropdownOption(
+  WidgetTester tester,
+  String dropdownKey,
+  String option,
+) async {
+  await tester.tap(find.byKey(ValueKey(dropdownKey)));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(option).last);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -143,7 +172,9 @@ void main() {
     expect(repo.lastDeleted, 'del');
   });
 
-  testWidgets('canceling note deletion leaves the note untouched', (tester) async {
+  testWidgets('canceling note deletion leaves the note untouched', (
+    tester,
+  ) async {
     final repo = _FakeRepo([_note(id: 'cancel-delete')]);
     final controller = NoteController(repository: repo);
 
@@ -183,9 +214,12 @@ void main() {
     expect(find.text('Search notes...'), findsOneWidget);
   });
 
-  testWidgets('tapping a note opens CreateNoteScreen in edit mode with prefilled fields',
+  testWidgets(
+    'tapping a note opens CreateNoteScreen in edit mode with prefilled fields',
     (tester) async {
-    final repo = _FakeRepo([_note(id: 'edit-1', title: 'Alpha', content: 'Body')]);
+      final repo = _FakeRepo([
+        _note(id: 'edit-1', title: 'Alpha', content: 'Body'),
+      ]);
     final controller = NoteController(repository: repo);
 
     await tester.pumpWidget(_appLive(controller: controller));
@@ -199,11 +233,17 @@ void main() {
     expect(find.text('Update Note'), findsOneWidget);
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Body'), findsOneWidget);
-  });
+    },
+  );
 
-  testWidgets('editing a note saves and shows updated values in NotesScreen',
-    (tester) async {
-    final original = _note(id: 'edit-2', title: 'Original title', content: 'Original body');
+  testWidgets('editing a note saves and shows updated values in NotesScreen', (
+    tester,
+  ) async {
+    final original = _note(
+      id: 'edit-2',
+      title: 'Original title',
+      content: 'Original body',
+    );
     final repo = _FakeRepo([original]);
     final controller = NoteController(repository: repo);
 
@@ -224,8 +264,14 @@ void main() {
     expect(find.text('Original title'), findsNothing);
   });
 
-  testWidgets('pinning a note moves it to Pinned notes section', (tester) async {
-    final note = _note(id: 'pin-1', title: 'Plan Trip', content: 'Pack clothes');
+  testWidgets('pinning a note moves it to Pinned notes section', (
+    tester,
+  ) async {
+    final note = _note(
+      id: 'pin-1',
+      title: 'Plan Trip',
+      content: 'Pack clothes',
+    );
     final repo = _FakeRepo([note]);
     final controller = NoteController(repository: repo);
 
@@ -242,7 +288,9 @@ void main() {
     expect(repo.notes.first.isPinned, isTrue);
   });
 
-  testWidgets('unpinning a note moves it to Recent notes section', (tester) async {
+  testWidgets('unpinning a note moves it to Recent notes section', (
+    tester,
+  ) async {
     final pinnedNote = Note(
       id: 'pinned-1',
       title: 'Important Idea',
@@ -282,9 +330,14 @@ void main() {
     expect(find.text('Could not pin note'), findsOneWidget);
   });
 
-  testWidgets('can switch between Active Notes and Archived tabs', (tester) async {
+  testWidgets('can switch between Active Notes and Archived tabs', (
+    tester,
+  ) async {
     final active = _note(id: 'act-1', title: 'Active Note');
-    final archived = _note(id: 'arch-1', title: 'Archived Note').copyWith(archived: true);
+    final archived = _note(
+      id: 'arch-1',
+      title: 'Archived Note',
+    ).copyWith(archived: true);
     final repo = _FakeRepo([active, archived]);
     final controller = NoteController(repository: repo);
 
@@ -301,7 +354,9 @@ void main() {
     expect(find.text('Active Note'), findsNothing);
   });
 
-  testWidgets('shows empty state for Archived tab when no archived notes exist', (tester) async {
+  testWidgets(
+    'shows empty state for Archived tab when no archived notes exist',
+    (tester) async {
     final active = _note(id: 'act-1', title: 'Active Note');
     final repo = _FakeRepo([active]);
     final controller = NoteController(repository: repo);
@@ -315,7 +370,8 @@ void main() {
     expect(find.text('No archived notes'), findsOneWidget);
     expect(find.text('No archived notes yet'), findsOneWidget);
     expect(find.text('Create your first note'), findsNothing);
-  });
+    },
+  );
 
   testWidgets('archives an active note via archive button', (tester) async {
     final note = _note(id: 'to-arch', title: 'Archive Me');
@@ -339,8 +395,13 @@ void main() {
     expect(find.text('Archive Me'), findsOneWidget);
   });
 
-  testWidgets('unarchives an archived note via unarchive button', (tester) async {
-    final note = _note(id: 'to-unarch', title: 'Unarchive Me').copyWith(archived: true);
+  testWidgets('unarchives an archived note via unarchive button', (
+    tester,
+  ) async {
+    final note = _note(
+      id: 'to-unarch',
+      title: 'Unarchive Me',
+    ).copyWith(archived: true);
     final repo = _FakeRepo([note]);
     final controller = NoteController(repository: repo);
 
@@ -379,7 +440,9 @@ void main() {
     expect(find.text('Could not archive note'), findsOneWidget);
   });
 
-  testWidgets('search clear button clears input and resets search state', (tester) async {
+  testWidgets('search clear button clears input and resets search state', (
+    tester,
+  ) async {
     final notes = [_note(id: '1', title: 'Grocery list')];
     final controller = NoteController(repository: _FakeRepo(notes));
 
@@ -400,7 +463,9 @@ void main() {
     expect(find.byTooltip('Clear search'), findsNothing);
   });
 
-  testWidgets('search with no matching notes shows empty state with clear search button', (tester) async {
+  testWidgets(
+    'search with no matching notes shows empty state with clear search button',
+    (tester) async {
     final notes = [_note(id: '1', title: 'Work items')];
     final controller = NoteController(repository: _FakeRepo(notes));
 
@@ -414,10 +479,183 @@ void main() {
     expect(find.text('Try adjusting your search'), findsOneWidget);
     expect(find.text('Clear search'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Clear search'));
+      await tester.pumpAndSettle();
     await tester.tap(find.text('Clear search'));
     await tester.pumpAndSettle();
 
     expect(find.text('Work items'), findsOneWidget);
+    },
+  );
+
+  testWidgets('combines pinned and updated-date filters', (tester) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day, 12);
+    final old = today.subtract(const Duration(days: 20));
+    final notes = [
+      _note(
+        id: 'pinned-today',
+        title: 'Pinned today',
+        isPinned: true,
+        createdAt: old,
+        updatedAt: today,
+      ),
+      _note(
+        id: 'unpinned-today',
+        title: 'Unpinned today',
+        createdAt: today,
+        updatedAt: today,
+      ),
+      _note(
+        id: 'pinned-old',
+        title: 'Pinned old',
+        isPinned: true,
+        createdAt: old,
+        updatedAt: old,
+      ),
+    ];
+    final controller = NoteController(repository: _FakeRepo(notes));
+
+    await tester.pumpWidget(_appLive(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('notes-open-filters')));
+    await tester.pumpAndSettle();
+
+    await _selectDropdownOption(
+      tester,
+      'note-filter-pinned-dropdown',
+      'Pinned',
+    );
+    await _selectDropdownOption(tester, 'note-filter-date-dropdown', 'Today');
+    await tester.ensureVisible(find.byKey(const ValueKey('note-filter-apply')));
+    await tester.tap(find.byKey(const ValueKey('note-filter-apply')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pinned today'), findsOneWidget);
+    expect(find.text('Unpinned today'), findsNothing);
+    expect(find.text('Pinned old'), findsNothing);
+    expect(find.text('1 results'), findsOneWidget);
+  });
+
+  testWidgets(
+    'All Notes shows active and archived notes in separate sections',
+    (tester) async {
+      final notes = [
+        _note(id: 'active', title: 'Active note'),
+        _note(id: 'archived', title: 'Archived note', archived: true),
+      ];
+      final controller = NoteController(repository: _FakeRepo(notes));
+
+      await tester.pumpWidget(_appLive(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active note'), findsOneWidget);
+      expect(find.text('Archived note'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('notes-filter-all')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('All Notes'), findsNWidgets(2));
+      expect(find.text('Active notes'), findsOneWidget);
+      expect(find.text('Archived notes'), findsOneWidget);
+      expect(find.text('Active note'), findsOneWidget);
+      expect(find.text('Archived note'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('notes-filter-active')));
+      await tester.pumpAndSettle();
+      expect(find.text('Archived note'), findsNothing);
+    },
+  );
+
+  testWidgets('archive filter can open the archived view', (tester) async {
+    final active = _note(id: 'active', title: 'Active note');
+    final archived = _note(
+      id: 'archived',
+      title: 'Archived note',
+      archived: true,
+    );
+    final controller = NoteController(
+      repository: _FakeRepo([active, archived]),
+    );
+
+    await tester.pumpWidget(_appLive(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('notes-open-filters')));
+    await tester.pumpAndSettle();
+
+    await _selectDropdownOption(
+      tester,
+      'note-filter-archive-dropdown',
+      'Archived',
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('note-filter-apply')));
+    await tester.tap(find.byKey(const ValueKey('note-filter-apply')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Archived note'), findsOneWidget);
+    expect(find.text('Active note'), findsNothing);
+    expect(find.text('Archived Notes'), findsOneWidget);
+  });
+
+  testWidgets(
+    'pinned filter refreshes after unpin and distinguishes no matches',
+    (tester) async {
+      final pinned = _note(id: 'pinned', title: 'Pinned note', isPinned: true);
+      final unpinned = _note(id: 'unpinned', title: 'Unpinned note');
+      final repo = _FakeRepo([pinned, unpinned]);
+      final controller = NoteController(repository: repo);
+
+      await tester.pumpWidget(_appLive(controller: controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('notes-open-filters')));
+      await tester.pumpAndSettle();
+      await _selectDropdownOption(
+        tester,
+        'note-filter-pinned-dropdown',
+        'Pinned',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('note-filter-apply')),
+      );
+      await tester.tap(find.byKey(const ValueKey('note-filter-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pinned note'), findsOneWidget);
+      expect(find.text('Unpinned note'), findsNothing);
+
+      await _tapAction(tester, find.byIcon(Icons.push_pin));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No matching notes'), findsOneWidget);
+      expect(find.text('No notes yet'), findsNothing);
+    },
+  );
+
+  testWidgets('filter sheet adapts across mobile, tablet, and desktop sizes', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = NoteController(repository: _FakeRepo([_note()]));
+    for (final size in [
+      const Size(360, 800),
+      const Size(768, 1024),
+      const Size(1280, 900),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(_appLive(controller: controller));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('notes-open-filters')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Filter notes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Close filters'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('error state displays title and retry button', (tester) async {
@@ -426,7 +664,9 @@ void main() {
       ProviderScope(
         overrides: [
           noteControllerProvider.overrideWithValue(noteController),
-          activeNotesProvider.overrideWith((_) => Future.error('Database connection lost')),
+          activeNotesProvider.overrideWith(
+            (_) => Future.error('Database connection lost'),
+          ),
         ],
         child: const MaterialApp(home: NotesScreen()),
       ),

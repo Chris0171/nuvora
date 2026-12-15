@@ -35,6 +35,16 @@ final archivedNotesProvider = FutureProvider<List<Note>>((ref) async {
 	return ref.read(noteControllerProvider).loadArchivedNotes();
 });
 
+final allNotesProvider = FutureProvider<List<Note>>((ref) async {
+	final query = ref.watch(noteSearchQueryProvider);
+	final controller = ref.read(noteControllerProvider);
+	if (query.trim().isEmpty) {
+		return controller.loadNotes();
+	}
+
+	return controller.searchAllNotes(query);
+});
+
 final notesProvider = FutureProvider<List<Note>>((ref) async {
 	final query = ref.watch(noteSearchQueryProvider);
 	if (query.trim().isEmpty) {
