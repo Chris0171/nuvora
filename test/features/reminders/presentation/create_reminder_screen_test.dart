@@ -41,6 +41,10 @@ class _FakeReminderRepository implements ReminderRepository {
 	}
 
 	@override
+	Future<List<Reminder>> searchReminders(String query) async =>
+		List.unmodifiable(reminders);
+
+	@override
 	Future<void> setReminderActive({
 		required String reminderId,
 		required bool isActive,

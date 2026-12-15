@@ -47,6 +47,9 @@ class _FakeNoteDataSource implements NoteDataSource {
   }
 
   @override
+  Future<List<Note>> searchAllNotes(String query) async => notes;
+
+  @override
   Future<void> updateNote(Note note) async {
     updateCalls += 1;
     lastUpdated = note;

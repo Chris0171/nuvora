@@ -45,6 +45,10 @@ class ReminderController {
 		return repository.getReminders(from: from, to: to);
 	}
 
+	Future<List<Reminder>> searchReminders(String query) async {
+		return repository.searchReminders(query);
+	}
+
 	Future<Reminder?> getReminderById(String reminderId) async {
 		return repository.getReminderById(reminderId);
 	}

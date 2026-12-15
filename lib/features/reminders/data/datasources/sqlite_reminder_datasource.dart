@@ -282,6 +282,23 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
   }
 
   @override
+  Future<List<Reminder>> searchReminders(String query) async {
+    final cleanedQuery = query.trim();
+    if (cleanedQuery.isEmpty) return const <Reminder>[];
+
+    final database = await db;
+    final pattern = '%$cleanedQuery%';
+    final rows = await database.query(
+      tableName,
+      where:
+          'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)',
+      whereArgs: <Object?>[pattern, pattern],
+      orderBy: 'scheduled_at ASC',
+    );
+    return rows.map(_reminderFromMap).toList(growable: false);
+  }
+
+  @override
   Future<List<Reminder>> getRemindersForExport() async {
     final database = await db;
     final rows = await database.query(

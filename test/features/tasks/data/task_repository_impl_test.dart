@@ -31,6 +31,10 @@ class _FakeTaskDataSource implements TaskDataSource {
   }
 
   @override
+  Future<List<Task>> searchTasks(String query) async =>
+      List.unmodifiable(stored);
+
+  @override
   Future<void> createTask(Task task) async => stored.add(task);
 
   @override

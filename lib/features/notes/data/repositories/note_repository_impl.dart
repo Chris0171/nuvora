@@ -33,6 +33,11 @@ class NoteRepositoryImpl implements NoteRepository {
 	}
 
 	@override
+	Future<List<Note>> searchAllNotes(String query) async {
+		return dataSource.searchAllNotes(query);
+	}
+
+	@override
 	Future<void> createNote(Note note) async {
 		final DateTime now = DateTime.now();
 		final bool replaceId = _shouldReplaceId(note.id);

@@ -91,7 +91,7 @@ void main() {
           .widget<AppNavigationBar>(find.byType(AppNavigationBar))
           .destinations
           .map((destination) => destination.label),
-      ['Home', 'Tasks', 'Notes', 'Insights', 'Calendar', 'Settings'],
+      ['Home', 'Tasks', 'Notes', 'Insights', 'Calendar', 'Settings', 'Search'],
     );
     expect(tester.takeException(), isNull);
 
@@ -227,6 +227,7 @@ void main() {
       (3, 'Insights'),
       (4, 'Calendar'),
       (5, 'Settings'),
+      (6, 'Search'),
     ]) {
       await tester.tap(
         find.byKey(const ValueKey('navigation-destination-more')),

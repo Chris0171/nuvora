@@ -45,6 +45,9 @@ class _FakeRepo implements NoteRepository {
   Future<List<Note>> searchNotes(String query) async => [];
 
   @override
+  Future<List<Note>> searchAllNotes(String query) async => [];
+
+  @override
   Future<void> updateNote(Note note) async {
     if (throwUpdate) throw Exception('update fail');
     lastUpdated = note;

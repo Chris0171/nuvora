@@ -27,6 +27,17 @@ class ReminderRepositoryImpl implements ReminderRepository {
 	}
 
 	@override
+	Future<List<Reminder>> searchReminders(String query) async {
+		try {
+			return await dataSource.searchReminders(query);
+		} on ReminderException {
+			rethrow;
+		} catch (_) {
+			throw const ReminderStorageException('Failed to search reminders');
+		}
+	}
+
+	@override
 	Future<Reminder?> getReminderById(String reminderId) async {
 		try {
 			return await dataSource.getReminderById(reminderId);

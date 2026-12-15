@@ -147,6 +147,23 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
   }
 
   @override
+  Future<List<Note>> searchAllNotes(String query) async {
+    final String cleanedQuery = query.trim();
+    if (cleanedQuery.isEmpty) return const <Note>[];
+
+    final database = await db;
+    final String pattern = '%$cleanedQuery%';
+    final rows = await database.query(
+      tableName,
+      where:
+          'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR content LIKE ? COLLATE NOCASE)',
+      whereArgs: <Object?>[pattern, pattern],
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map(_noteFromMap).toList(growable: false);
+  }
+
+  @override
   Future<void> createNote(Note note) async {
     final database = await db;
     logger.debug('createNote', note.id);

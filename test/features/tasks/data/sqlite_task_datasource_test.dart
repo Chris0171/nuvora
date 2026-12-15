@@ -28,6 +28,7 @@ int _seq = 0;
 Task _makeTask({
   String? id,
   String title = 'Test task',
+  String? description,
   bool isCompleted = false,
   bool archived = false,
   DateTime? createdAt,
@@ -35,6 +36,7 @@ Task _makeTask({
     Task(
       id: id ?? 'task-${_seq++}',
       title: title,
+      description: description,
       createdAt: createdAt ?? DateTime.now(),
       isCompleted: isCompleted,
       priority: Priority.medium,
@@ -135,6 +137,53 @@ void main() {
         reason: 'Tasks should be ordered newest first',
       );
       expect(tasks[1].createdAt.isAfter(tasks[2].createdAt), isTrue);
+    });
+  });
+
+  group('searchTasks', () {
+    test('searches title and description case-insensitively', () async {
+      await ds.createTask(
+        _makeTask(id: 'title-match', title: 'Annual Review'),
+      );
+      await ds.createTask(
+        _makeTask(
+          id: 'description-match',
+          title: 'Roadmap',
+          description: 'Prepare the annual plan',
+        ),
+      );
+
+      expect(
+        (await ds.searchTasks(' review ')).map((task) => task.id),
+        ['title-match'],
+      );
+      expect(
+        (await ds.searchTasks('ANNUAL')).map((task) => task.id),
+        unorderedEquals(['title-match', 'description-match']),
+      );
+      expect(
+        (await ds.searchTasks('PREPARE')).map((task) => task.id),
+        ['description-match'],
+      );
+    });
+
+    test('includes archived tasks and excludes deleted tasks', () async {
+      await ds.createTask(
+        _makeTask(id: 'archived', title: 'Archived target', archived: true),
+      );
+      await ds.createTask(_makeTask(id: 'deleted', title: 'Deleted target'));
+      await ds.deleteTask('deleted');
+
+      expect(
+        (await ds.searchTasks('target')).map((task) => task.id),
+        ['archived'],
+      );
+    });
+
+    test('does not query for an empty term', () async {
+      await ds.createTask(_makeTask());
+
+      expect(await ds.searchTasks('  '), isEmpty);
     });
   });
 

@@ -27,6 +27,11 @@ class TaskRepositoryImpl implements TaskRepository {
 	}
 
 	@override
+	Future<List<Task>> searchTasks(String query) async {
+		return dataSource.searchTasks(query);
+	}
+
+	@override
 	Future<void> createTask(Task task) async {
 		final DateTime now = DateTime.now();
 		final bool replaceId = _shouldReplaceId(task.id);

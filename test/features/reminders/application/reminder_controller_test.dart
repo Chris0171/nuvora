@@ -50,6 +50,21 @@ class _FakeReminderRepository implements ReminderRepository {
   }
 
   @override
+  Future<List<Reminder>> searchReminders(String query) async {
+    final term = query.trim().toLowerCase();
+    if (term.isEmpty) return const [];
+    return reminders
+        .where(
+          (reminder) =>
+              reminder.deletedAt == null &&
+              (reminder.title.toLowerCase().contains(term) ||
+                  (reminder.description?.toLowerCase().contains(term) ??
+                      false)),
+        )
+        .toList(growable: false);
+  }
+
+  @override
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,

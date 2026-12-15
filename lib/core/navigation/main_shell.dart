@@ -5,6 +5,7 @@ import 'package:nuvora/features/calendar/presentation/screens/calendar_screen.da
 import 'package:nuvora/features/insights/presentation/screens/insights_screen.dart';
 import 'package:nuvora/features/notes/presentation/screens/notes_screen.dart';
 import 'package:nuvora/features/settings/presentation/screens/settings_screen.dart';
+import 'package:nuvora/features/search/presentation/screens/global_search_screen.dart';
 import 'package:nuvora/features/tasks/presentation/screens/tasks_screen.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_navigation_bar.dart';
@@ -33,6 +34,7 @@ class _AppShellState extends State<AppShell> {
       label: 'Calendar',
     ),
     AppNavigationDestination(icon: Icons.settings_outlined, label: 'Settings'),
+    AppNavigationDestination(icon: Icons.search_rounded, label: 'Search'),
   ];
 
   int _selectedIndex = 0;
@@ -49,6 +51,7 @@ class _AppShellState extends State<AppShell> {
       const InsightsScreen(),
       const CalendarScreen(),
       const SettingsScreen(),
+      const GlobalSearchScreen(),
     ];
   }
 

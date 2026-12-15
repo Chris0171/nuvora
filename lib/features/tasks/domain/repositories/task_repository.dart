@@ -4,6 +4,7 @@ abstract class TaskRepository {
 	Future<List<Task>> getTasks();
 	Future<List<Task>> getActiveTasks();
 	Future<List<Task>> getArchivedTasks();
+	Future<List<Task>> searchTasks(String query);
 	Future<void> createTask(Task task);
 	Future<void> updateTask(Task task);
 	Future<void> updateTaskCompletion({

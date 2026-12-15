@@ -32,6 +32,10 @@ class TaskController {
 		return repository.getArchivedTasks();
 	}
 
+	Future<List<Task>> searchTasks(String query) async {
+		return repository.searchTasks(query);
+	}
+
 	Future<void> createTask(Task task) async {
 		await repository.createTask(task);
 		unawaited(_synchronizeReminders());

@@ -51,6 +51,20 @@ class _FakeRepo implements TaskRepository {
   }
 
   @override
+  Future<List<Task>> searchTasks(String query) async {
+    final term = query.trim().toLowerCase();
+    if (term.isEmpty) return const [];
+    return tasks
+        .where(
+          (task) =>
+              task.deletedAt == null &&
+              (task.title.toLowerCase().contains(term) ||
+                  (task.description?.toLowerCase().contains(term) ?? false)),
+        )
+        .toList(growable: false);
+  }
+
+  @override
   Future<void> createTask(Task task) async {}
 
   @override

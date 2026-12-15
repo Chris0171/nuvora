@@ -98,6 +98,20 @@ class _MemoryTaskRepository implements TaskRepository {
   );
 
   @override
+  Future<List<Task>> searchTasks(String query) async {
+    final term = query.trim().toLowerCase();
+    if (term.isEmpty) return const [];
+    return tasks
+        .where(
+          (task) =>
+              task.deletedAt == null &&
+              (task.title.toLowerCase().contains(term) ||
+                  (task.description?.toLowerCase().contains(term) ?? false)),
+        )
+        .toList(growable: false);
+  }
+
+  @override
   Future<void> createTask(Task task) async => tasks.add(task);
 
   @override
@@ -142,6 +156,21 @@ class _MemoryReminderRepository implements ReminderRepository {
           return true;
         }),
       );
+
+  @override
+  Future<List<Reminder>> searchReminders(String query) async {
+    final term = query.trim().toLowerCase();
+    if (term.isEmpty) return const [];
+    return reminders
+        .where(
+          (reminder) =>
+              reminder.deletedAt == null &&
+              (reminder.title.toLowerCase().contains(term) ||
+                  (reminder.description?.toLowerCase().contains(term) ??
+                      false)),
+        )
+        .toList(growable: false);
+  }
 
   @override
   Future<Reminder?> getReminderById(String reminderId) async =>

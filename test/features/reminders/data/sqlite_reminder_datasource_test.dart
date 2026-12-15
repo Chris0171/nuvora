@@ -130,6 +130,53 @@ void main() {
     });
   });
 
+  group('searchReminders', () {
+    test('searches title and description case-insensitively', () async {
+      await ds.createReminder(
+        _reminder(id: 'title-match', title: 'Doctor Visit'),
+      );
+      await ds.createReminder(
+        _reminder(
+          id: 'description-match',
+          title: 'Other',
+          description: 'Bring the visit summary',
+        ),
+      );
+
+      expect(
+        (await ds.searchReminders(' doctor ')).map((reminder) => reminder.id),
+        ['title-match'],
+      );
+      expect(
+        (await ds.searchReminders('VISIT')).map((reminder) => reminder.id),
+        unorderedEquals(['title-match', 'description-match']),
+      );
+      expect(
+        (await ds.searchReminders('SUMMARY')).map((reminder) => reminder.id),
+        ['description-match'],
+      );
+    });
+
+    test('includes archived reminders and excludes deleted reminders', () async {
+      await ds.createReminder(
+        _reminder(id: 'archived', title: 'Archived target', archived: true),
+      );
+      await ds.createReminder(_reminder(id: 'deleted', title: 'Deleted target'));
+      await ds.deleteReminder('deleted');
+
+      expect(
+        (await ds.searchReminders('target')).map((reminder) => reminder.id),
+        ['archived'],
+      );
+    });
+
+    test('does not query for an empty term', () async {
+      await ds.createReminder(_reminder());
+
+      expect(await ds.searchReminders('  '), isEmpty);
+    });
+  });
+
   group('getReminderById', () {
     test('returns reminder when it exists', () async {
       await ds.createReminder(_reminder(id: 'lookup'));

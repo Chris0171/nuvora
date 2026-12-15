@@ -109,6 +109,45 @@ void main() {
     });
   });
 
+  group('searchAllNotes', () {
+    test('searches title and content case-insensitively', () async {
+      await ds.createNote(
+        _note(id: 'title-match', title: 'Project Plan', content: 'Overview'),
+      );
+      await ds.createNote(
+        _note(id: 'content-match', title: 'Other', content: 'PLAN details'),
+      );
+
+      expect(
+        (await ds.searchAllNotes(' project ')).map((note) => note.id),
+        ['title-match'],
+      );
+      expect(
+        (await ds.searchAllNotes('plan')).map((note) => note.id),
+        unorderedEquals(['title-match', 'content-match']),
+      );
+    });
+
+    test('includes archived notes and excludes deleted notes', () async {
+      await ds.createNote(
+        _note(id: 'archived', title: 'Archived target', archived: true),
+      );
+      await ds.createNote(_note(id: 'deleted', title: 'Deleted target'));
+      await ds.deleteNote('deleted');
+
+      expect(
+        (await ds.searchAllNotes('target')).map((note) => note.id),
+        ['archived'],
+      );
+    });
+
+    test('does not query for an empty term', () async {
+      await ds.createNote(_note());
+
+      expect(await ds.searchAllNotes('  '), isEmpty);
+    });
+  });
+
   group('updateNote', () {
     test('updates existing note', () async {
       await ds.createNote(_note(id: '1', title: 'Old'));

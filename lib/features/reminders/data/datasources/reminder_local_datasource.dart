@@ -6,6 +6,7 @@ abstract class ReminderDataSource {
 		DateTime? from,
 		DateTime? to,
 	});
+	Future<List<Reminder>> searchReminders(String query);
 
 	Future<Reminder?> getReminderById(String reminderId);
 	Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId);

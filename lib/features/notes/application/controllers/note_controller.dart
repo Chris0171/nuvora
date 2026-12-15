@@ -22,6 +22,10 @@ class NoteController {
 		return repository.searchNotes(query);
 	}
 
+	Future<List<Note>> searchAllNotes(String query) async {
+		return repository.searchAllNotes(query);
+	}
+
 	Future<void> createNote(Note note) async {
 		await repository.createNote(note);
 	}

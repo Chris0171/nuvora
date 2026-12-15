@@ -32,6 +32,9 @@ class _FakeRepo implements TaskRepository {
   Future<List<Task>> getArchivedTasks() async => const <Task>[];
 
   @override
+  Future<List<Task>> searchTasks(String query) async => const <Task>[];
+
+  @override
   Future<void> updateTask(Task task) async {
     updateCalls += 1;
     lastUpdated = task;

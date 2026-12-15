@@ -48,6 +48,20 @@ class _FakeRepo implements NoteRepository {
   }
 
   @override
+  Future<List<Note>> searchAllNotes(String query) async {
+    final term = query.trim().toLowerCase();
+    if (term.isEmpty) return const [];
+    return notes
+        .where(
+          (n) =>
+              n.deletedAt == null &&
+              (n.title.toLowerCase().contains(term) ||
+                  n.content.toLowerCase().contains(term)),
+        )
+        .toList();
+  }
+
+  @override
   Future<void> updateNote(Note note) async {
     if (throwUpdate) throw Exception('update fail');
     final index = notes.indexWhere((item) => item.id == note.id);

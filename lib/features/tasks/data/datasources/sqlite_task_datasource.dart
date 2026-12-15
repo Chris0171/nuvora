@@ -166,6 +166,23 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
   }
 
   @override
+  Future<List<Task>> searchTasks(String query) async {
+    final cleanedQuery = query.trim();
+    if (cleanedQuery.isEmpty) return const <Task>[];
+
+    final database = await db;
+    final pattern = '%$cleanedQuery%';
+    final rows = await database.query(
+      tableName,
+      where:
+          'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)',
+      whereArgs: <Object?>[pattern, pattern],
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map(_taskFromMap).toList(growable: false);
+  }
+
+  @override
   Future<void> createTask(Task task) async {
     final database = await db;
     logger.debug('createTask', task.id);
