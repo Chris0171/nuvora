@@ -468,5 +468,110 @@ void main() {
 
       expect(find.text('Work'), findsOneWidget);
     });
+
+    testWidgets('applies status filters and clears them from the task list', (
+      tester,
+    ) async {
+      final tasks = [
+        _makeTask(id: 'pending-task', title: 'Pending task'),
+        _makeTask(
+          id: 'completed-task',
+          title: 'Completed task',
+        ).copyWith(isCompleted: true),
+      ];
+      final controller = TaskController(repository: _FakeRepo(tasks: tasks));
+      await tester.pumpWidget(
+        _buildSubject(tasks: tasks, controller: controller),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('tasks-open-filters')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('task-filter-status-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pending').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('task-filter-apply')),
+      );
+      await tester.tap(find.byKey(const ValueKey('task-filter-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending task'), findsOneWidget);
+      expect(find.text('Completed task'), findsNothing);
+      expect(find.text('1 results'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('tasks-clear-filters')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending task'), findsOneWidget);
+      expect(find.text('Completed task'), findsOneWidget);
+      expect(find.text('Filters (0)'), findsNothing);
+    });
+
+    testWidgets('shows a distinct empty state when filters match no tasks', (
+      tester,
+    ) async {
+      final task = _makeTask(id: 'only-task', title: 'Only task');
+      final controller = TaskController(repository: _FakeRepo(tasks: [task]));
+      await tester.pumpWidget(
+        _buildSubject(tasks: [task], controller: controller),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('tasks-open-filters')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('task-filter-priority-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Urgent').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('task-filter-apply')),
+      );
+      await tester.tap(find.byKey(const ValueKey('task-filter-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No matching tasks'), findsOneWidget);
+      expect(find.text('No tasks yet'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('tasks-clear-filters-empty')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Only task'), findsOneWidget);
+    });
+
+    testWidgets('filter sheet adapts to mobile, tablet, and desktop sizes', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final task = _makeTask(id: 'mobile-task');
+      final controller = TaskController(repository: _FakeRepo(tasks: [task]));
+      for (final size in [
+        const Size(360, 800),
+        const Size(768, 1024),
+        const Size(1280, 900),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          _buildSubject(tasks: [task], controller: controller),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('tasks-open-filters')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Filter tasks'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byTooltip('Close filters'));
+        await tester.pumpAndSettle();
+      }
+    });
   });
 }

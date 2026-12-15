@@ -79,11 +79,6 @@ Buscar Tasks + Notes + Reminders.
 
 11B — Task Filters
 
-Estado.
-Prioridad.
-Categoría.
-Fecha.
-
 11C — Notes Filters
 
 Pinned.
