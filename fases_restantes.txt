@@ -81,15 +81,7 @@ Buscar Tasks + Notes + Reminders.
 
 11C — Notes Filters
 
-Pinned.
-Archived.
-Fecha.
-
 11D — Reminder Filters
-
-Activos.
-Fecha.
-Tipo.
 
 11E — Search UX
 

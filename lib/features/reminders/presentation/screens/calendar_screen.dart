@@ -11,18 +11,27 @@ import 'package:nuvora/features/notes/application/controllers/note_provider.dart
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
+import 'package:nuvora/features/reminders/application/reminder_filters.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
+import 'package:nuvora/features/reminders/presentation/widgets/reminder_filters_sheet.dart';
 import 'package:nuvora/features/reminders/presentation/widgets/reminder_item.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
 
-class RemindersScreen extends ConsumerWidget {
+class RemindersScreen extends ConsumerStatefulWidget {
 	const RemindersScreen({super.key});
 
 	@override
-	Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RemindersScreen> createState() => _RemindersScreenState();
+}
+
+class _RemindersScreenState extends ConsumerState<RemindersScreen> {
+  ReminderFilters _filters = const ReminderFilters();
+
+  @override
+  Widget build(BuildContext context) {
 		final horizontalPadding = AppResponsive.pagePadding(context);
 		final maxWidth = AppResponsive.maxContentWidth(context);
 		final titleScale = AppResponsive.titleScale(context);
@@ -37,21 +46,45 @@ class RemindersScreen extends ConsumerWidget {
 
 		final bodyContent = remindersAsync.when(
 			data: (reminders) {
-				if (reminders.isEmpty) {
-					return const AppEmptyState(
+        final filteredReminders = _filters.applyTo(reminders);
+        final activeReminders = filteredReminders.where((reminder) => reminder.isActive).toList(growable: false);
+        final inactiveReminders = filteredReminders.where((reminder) => !reminder.isActive).toList(growable: false);
+
+        return Column(
+          key: ValueKey('reminders-data-${filteredReminders.length}'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _FilterControls(
+              filters: _filters,
+              resultCount: filteredReminders.length,
+              onOpen: _openFilters,
+              onClear: _clearFilters,
+            ),
+            if (reminders.isEmpty)
+              const AppEmptyState(
 						key: ValueKey('reminders-empty'),
 						icon: Icons.notifications_none_outlined,
 						title: 'No reminders yet',
 						detail: 'No reminders scheduled',
 						description: 'Reminders will alert you when tasks or notes need attention.',
-					);
-				}
-
-				final activeReminders = reminders.where((r) => r.isActive).toList();
-				final inactiveReminders = reminders.where((r) => !r.isActive).toList();
-
-				return ListView(
-					key: ValueKey('reminders-data-${reminders.length}'),
+              )
+            else if (filteredReminders.isEmpty)
+              AppEmptyState(
+                key: const ValueKey('reminders-filtered-empty'),
+                icon: Icons.filter_alt_off_outlined,
+                title: 'No matching reminders',
+                detail: 'No reminders match the selected filters',
+                description: 'Adjust your filters or clear them to see reminders.',
+                button: TextButton.icon(
+                  key: const ValueKey('reminders-clear-filters-empty'),
+                  onPressed: _clearFilters,
+                  icon: const Icon(Icons.clear_all),
+                  label: const Text('Clear filters'),
+                ),
+              )
+            else
+              ListView(
+                key: ValueKey('reminders-list-${filteredReminders.length}'),
 					shrinkWrap: true,
 					physics: const NeverScrollableScrollPhysics(),
 					padding: EdgeInsets.symmetric(
@@ -104,6 +137,8 @@ class RemindersScreen extends ConsumerWidget {
 							const SizedBox(height: AppSpacing.md),
 						],
 					],
+              ),
+          ],
 				);
 			},
 			loading: () => const _LoadingState(key: ValueKey('reminders-loading')),
@@ -137,7 +172,9 @@ class RemindersScreen extends ConsumerWidget {
 									backgroundColor: Colors.transparent,
 									title: const SizedBox.shrink(),
 									bottom: PreferredSize(
-										preferredSize: const Size.fromHeight(100),
+										preferredSize: Size.fromHeight(
+											AppResponsive.isMobile(context) ? 124 : 100,
+										),
 										child: Padding(
 											padding: EdgeInsets.fromLTRB(
 												horizontalPadding,
@@ -233,6 +270,21 @@ class RemindersScreen extends ConsumerWidget {
 			),
 		);
 	}
+
+  Future<void> _openFilters() async {
+    final selectedFilters = await showModalBottomSheet<ReminderFilters>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.appSurface,
+      builder: (_) => ReminderFiltersSheet(initialFilters: _filters),
+    );
+    if (!mounted || selectedFilters == null) return;
+    setState(() => _filters = selectedFilters);
+  }
+
+  void _clearFilters() {
+    setState(() => _filters = const ReminderFilters());
+  }
 
 	Future<void> _toggleActive(BuildContext context, WidgetRef ref, Reminder reminder, bool isActive) async {
 		try {
@@ -331,6 +383,54 @@ class RemindersScreen extends ConsumerWidget {
 }
 
 typedef CalendarScreen = RemindersScreen;
+
+class _FilterControls extends StatelessWidget {
+  const _FilterControls({
+    required this.filters,
+    required this.resultCount,
+    required this.onOpen,
+    required this.onClear,
+  });
+
+  final ReminderFilters filters;
+  final int resultCount;
+  final VoidCallback onOpen;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppResponsive.pagePadding(context),
+        AppSpacing.sm,
+        AppResponsive.pagePadding(context),
+        0,
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        children: [
+          OutlinedButton.icon(
+            key: const ValueKey('reminders-open-filters'),
+            onPressed: onOpen,
+            icon: const Icon(Icons.tune),
+            label: Text(filters.activeFilterCount == 0 ? 'Filters' : 'Filters (${filters.activeFilterCount})'),
+          ),
+          Text('$resultCount results', style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary)),
+          if (filters.hasActiveFilters)
+            TextButton.icon(
+              key: const ValueKey('reminders-clear-filters'),
+              onPressed: onClear,
+              icon: const Icon(Icons.clear_all),
+              label: const Text('Clear all'),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 class _LoadingState extends StatelessWidget {
 	const _LoadingState({super.key});

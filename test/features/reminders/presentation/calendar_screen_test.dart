@@ -102,6 +102,13 @@ Reminder _makeReminder({
   );
 }
 
+Future<void> _selectDropdownOption(WidgetTester tester, String fieldKey, String option) async {
+  await tester.tap(find.byKey(ValueKey(fieldKey)));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(option).last);
+  await tester.pumpAndSettle();
+}
+
 Widget _buildSubject({
   required ReminderController controller,
   required List<Reminder> reminders,
@@ -190,6 +197,142 @@ void main() {
       expect(find.text('Team Meeting'), findsOneWidget);
       expect(find.text('Evening Walk'), findsOneWidget);
       expect(find.byType(ReminderItem), findsNWidgets(3));
+    });
+
+    testWidgets('combines status, date, and type filters without mutations', (tester) async {
+      final now = DateTime.now();
+      final items = [
+        _makeReminder(
+          id: 'active-task-past',
+          title: 'Active task past',
+          scheduledAt: now.subtract(const Duration(hours: 1)),
+          isActive: true,
+          type: ReminderType.task,
+        ),
+        _makeReminder(
+          id: 'inactive-note-past',
+          title: 'Inactive note past',
+          scheduledAt: now.subtract(const Duration(hours: 2)),
+          isActive: false,
+          type: ReminderType.note,
+          relatedItemId: 'note-related',
+        ),
+        _makeReminder(
+          id: 'inactive-task-future',
+          title: 'Inactive task future',
+          scheduledAt: now.add(const Duration(days: 1)),
+          isActive: false,
+          type: ReminderType.task,
+          relatedItemId: 'task-related',
+        ),
+        _makeReminder(
+          id: 'active-note-past',
+          title: 'Active note past',
+          scheduledAt: now.subtract(const Duration(minutes: 5)),
+          isActive: true,
+          type: ReminderType.note,
+          relatedItemId: 'note-related-2',
+        ),
+      ];
+      final repo = _FakeReminderRepository(items);
+      var notificationSyncCount = 0;
+      final controller = ReminderController(
+        repository: repo,
+        synchronizeNotifications: () async {
+          notificationSyncCount++;
+        },
+      );
+
+      await tester.pumpWidget(_buildSubject(controller: controller, reminders: items));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.pumpAndSettle();
+
+      await _selectDropdownOption(tester, 'reminder-filter-status', 'Inactive');
+      await _selectDropdownOption(tester, 'reminder-filter-date', 'Past due');
+      await _selectDropdownOption(tester, 'reminder-filter-type', 'Note');
+      await tester.tap(find.byKey(const ValueKey('reminder-filter-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Inactive note past'), findsOneWidget);
+      expect(find.text('Active task past'), findsNothing);
+      expect(find.text('Inactive task future'), findsNothing);
+      expect(find.text('Active note past'), findsNothing);
+      expect(find.text('Filters (3)'), findsOneWidget);
+      expect(repo.lastActivation, isNull);
+      expect(notificationSyncCount, 0);
+
+      await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.pumpAndSettle();
+      await _selectDropdownOption(tester, 'reminder-filter-status', 'All');
+      await tester.tap(find.byKey(const ValueKey('reminder-filter-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active note past'), findsOneWidget);
+      expect(find.text('Inactive note past'), findsOneWidget);
+      expect(find.text('Active task past'), findsNothing);
+      expect(find.text('Filters (2)'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('reminders-clear-filters')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active task past'), findsOneWidget);
+      expect(find.text('Inactive task future'), findsOneWidget);
+      expect(find.text('Clear all'), findsNothing);
+      expect(repo.lastActivation, isNull);
+      expect(notificationSyncCount, 0);
+    });
+
+    testWidgets('distinguishes no matches from no registered reminders', (tester) async {
+      final reminders = [_makeReminder(id: 'active', title: 'Only active', isActive: true)];
+      final controller = ReminderController(repository: _FakeReminderRepository(reminders));
+
+      await tester.pumpWidget(_buildSubject(controller: controller, reminders: reminders));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.pumpAndSettle();
+      await _selectDropdownOption(tester, 'reminder-filter-status', 'Inactive');
+      await tester.tap(find.byKey(const ValueKey('reminder-filter-apply')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No matching reminders'), findsOneWidget);
+      expect(find.text('No reminders yet'), findsNothing);
+      expect(find.byKey(const ValueKey('reminders-clear-filters-empty')), findsOneWidget);
+    });
+
+    testWidgets('filter sheet adapts across mobile, tablet, and desktop sizes', (tester) async {
+      final originalSize = tester.view.physicalSize;
+      final originalDevicePixelRatio = tester.view.devicePixelRatio;
+      addTearDown(() {
+        tester.view.physicalSize = originalSize;
+        tester.view.devicePixelRatio = originalDevicePixelRatio;
+      });
+
+      for (final size in [const Size(390, 844), const Size(800, 1024), const Size(1440, 900)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(
+          _buildSubject(
+            controller: ReminderController(repository: _FakeReminderRepository([])),
+            reminders: const [],
+          ),
+        );
+        await tester.pumpAndSettle();
+        final screenError = tester.takeException();
+        expect(screenError, isNull, reason: 'Screen overflow at $size: $screenError');
+        await tester.ensureVisible(find.byKey(const ValueKey('reminders-open-filters')));
+        await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Filter reminders'), findsOneWidget);
+        final layoutError = tester.takeException();
+        expect(layoutError, isNull, reason: 'Overflow at $size: $layoutError');
+        await tester.tap(find.byKey(const ValueKey('reminder-filter-apply')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('toggling switch activates or deactivates reminder via controller', (tester) async {
