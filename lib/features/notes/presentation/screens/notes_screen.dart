@@ -390,6 +390,7 @@ class _NotesScreenState extends ConsumerState<NotesScreen> {
 					);
 					ref.invalidate(notesProvider);
 					ref.invalidate(activeNotesProvider);
+					ref.invalidate(unfilteredActiveNotesProvider);
 					ref.invalidate(archivedNotesProvider);
 					ref.invalidate(allNotesProvider);
 				},
@@ -588,6 +589,7 @@ class _NotesBody extends ConsumerWidget {
 						);
 						ref.invalidate(notesProvider);
 						ref.invalidate(activeNotesProvider);
+						ref.invalidate(unfilteredActiveNotesProvider);
 						ref.invalidate(archivedNotesProvider);
 						ref.invalidate(allNotesProvider);
 					},
@@ -898,6 +900,7 @@ class _NotesBody extends ConsumerWidget {
 			await ref.read(noteControllerProvider).deleteNote(id);
 			ref.invalidate(notesProvider);
 			ref.invalidate(activeNotesProvider);
+			ref.invalidate(unfilteredActiveNotesProvider);
 			ref.invalidate(archivedNotesProvider);
 			ref.invalidate(allNotesProvider);
 		} catch (_) {
@@ -913,6 +916,7 @@ class _NotesBody extends ConsumerWidget {
 			await ref.read(noteControllerProvider).togglePin(note);
 			ref.invalidate(notesProvider);
 			ref.invalidate(activeNotesProvider);
+			ref.invalidate(unfilteredActiveNotesProvider);
 			ref.invalidate(archivedNotesProvider);
 			ref.invalidate(allNotesProvider);
 		} catch (_) {
@@ -936,6 +940,7 @@ class _NotesBody extends ConsumerWidget {
 			}
 			ref.invalidate(notesProvider);
 			ref.invalidate(activeNotesProvider);
+			ref.invalidate(unfilteredActiveNotesProvider);
 			ref.invalidate(archivedNotesProvider);
 			ref.invalidate(allNotesProvider);
 			if (context.mounted) {
@@ -962,6 +967,7 @@ class _NotesBody extends ConsumerWidget {
 		);
 		ref.invalidate(notesProvider);
 		ref.invalidate(activeNotesProvider);
+		ref.invalidate(unfilteredActiveNotesProvider);
 		ref.invalidate(archivedNotesProvider);
 		ref.invalidate(allNotesProvider);
 	}

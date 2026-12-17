@@ -18,7 +18,7 @@ class InsightsDataLoadException implements Exception {
 
 final insightsMetricsProvider = FutureProvider<InsightsMetrics>((ref) async {
   final tasksFuture = _capture(ref.watch(tasksProvider.future));
-  final notesFuture = _capture(ref.watch(notesProvider.future));
+  final notesFuture = _capture(ref.watch(unfilteredActiveNotesProvider.future));
   final remindersFuture = _capture(ref.watch(remindersProvider.future));
   final tasks = await tasksFuture;
   final notes = await notesFuture;

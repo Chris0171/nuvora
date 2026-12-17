@@ -94,6 +94,11 @@ void main() {
     final reminders = [
       _reminder(id: 'active', active: true),
       _reminder(id: 'inactive', active: false),
+      _reminder(id: 'archived', active: true).copyWith(archived: true),
+      _reminder(
+        id: 'deleted',
+        active: true,
+      ).copyWith(deletedAt: DateTime(2026, 6, 16, 10)),
     ];
 
     final metrics = calculator.calculate(
@@ -121,6 +126,27 @@ void main() {
     expect(metrics.weeklyBars, hasLength(7));
     expect(metrics.hasAnyData, isTrue);
   });
+
+  test(
+    'counts notes from Monday midnight through now, excluding future notes',
+    () {
+      final now = DateTime(2026, 6, 15, 12);
+      final notes = [
+        _note(id: 'monday-morning', createdAt: DateTime(2026, 6, 15, 9)),
+        _note(id: 'previous-week', createdAt: DateTime(2026, 6, 14, 23, 59)),
+        _note(id: 'future-this-week', createdAt: DateTime(2026, 6, 16, 9)),
+      ];
+
+      final metrics = calculator.calculate(
+        tasks: const [],
+        notes: notes,
+        reminders: const [],
+        now: now,
+      );
+
+      expect(metrics.createdNotesThisWeek, 1);
+    },
+  );
 
   test('uses a deterministic strict cutoff for recent notes', () {
     final now = DateTime(2026, 6, 16, 12);

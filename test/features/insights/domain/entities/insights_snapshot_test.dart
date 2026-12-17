@@ -35,7 +35,7 @@ void main() {
     expect(snapshot.periodDate, '2026-12-31');
     expect(snapshot.capturedAt, capturedAt.toUtc());
     expect(snapshot.capturedAt.isUtc, isTrue);
-    expect(snapshot.metricsSchemaVersion, 1);
+    expect(snapshot.metricsSchemaVersion, 2);
     expect(snapshot.completedTasks, 2);
     expect(snapshot.totalNotes, 2);
     expect(snapshot.activeReminders, 1);

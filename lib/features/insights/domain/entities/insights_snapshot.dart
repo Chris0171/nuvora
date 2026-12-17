@@ -21,7 +21,7 @@ class InsightsSnapshot {
     required this.inactiveReminders,
   });
 
-  static const currentMetricsSchemaVersion = 1;
+  static const currentMetricsSchemaVersion = 2;
 
   final String id;
   final String periodDate;

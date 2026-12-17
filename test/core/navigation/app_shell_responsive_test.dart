@@ -76,6 +76,7 @@ Widget _app({
       categoriesProvider.overrideWith((ref) async => <Category>[]),
       notesProvider.overrideWith((ref) async => <Note>[]),
       activeNotesProvider.overrideWith((ref) async => <Note>[]),
+      unfilteredActiveNotesProvider.overrideWith((ref) async => <Note>[]),
       archivedNotesProvider.overrideWith((ref) async => <Note>[]),
       remindersProvider.overrideWith((ref) async => <Reminder>[]),
     ],

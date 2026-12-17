@@ -31,6 +31,10 @@ final activeNotesProvider = FutureProvider<List<Note>>((ref) async {
 	return ref.read(noteControllerProvider).searchNotes(query);
 });
 
+final unfilteredActiveNotesProvider = FutureProvider<List<Note>>((ref) async {
+	return ref.read(noteControllerProvider).loadActiveNotes();
+});
+
 final archivedNotesProvider = FutureProvider<List<Note>>((ref) async {
 	return ref.read(noteControllerProvider).loadArchivedNotes();
 });

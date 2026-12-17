@@ -45,9 +45,27 @@ void main() {
           notesProvider.overrideWith(
             (ref) async => [
               Note(
-                id: 'note',
-                title: 'Note',
-                content: 'Content',
+                id: 'matching-note',
+                title: 'Matching',
+                content: 'Matches the active search',
+                createdAt: now,
+                isPinned: false,
+              ),
+            ],
+          ),
+          unfilteredActiveNotesProvider.overrideWith(
+            (ref) async => [
+              Note(
+                id: 'matching-note',
+                title: 'Matching',
+                content: 'Matches the active search',
+                createdAt: now,
+                isPinned: false,
+              ),
+              Note(
+                id: 'other-note',
+                title: 'Other',
+                content: 'Does not match the active search',
                 createdAt: now,
                 isPinned: false,
               ),
@@ -78,7 +96,7 @@ void main() {
       expect(snapshot.totalTasks, 2);
       expect(snapshot.completedTasks, 1);
       expect(snapshot.pendingTasks, 1);
-      expect(snapshot.totalNotes, 1);
+      expect(snapshot.totalNotes, 2);
       expect(snapshot.totalReminders, 1);
       expect(snapshot.activeReminders, 1);
     },

@@ -82,6 +82,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
       }
       ref.invalidate(notesProvider);
       ref.invalidate(activeNotesProvider);
+      ref.invalidate(unfilteredActiveNotesProvider);
       ref.invalidate(archivedNotesProvider);
       ref.invalidate(allNotesProvider);
       if (mounted) Navigator.of(context).pop(true);

@@ -204,6 +204,7 @@ class HomeScreen extends ConsumerWidget {
                               );
                               ref.invalidate(notesProvider);
                               ref.invalidate(activeNotesProvider);
+                              ref.invalidate(unfilteredActiveNotesProvider);
                               ref.invalidate(archivedNotesProvider);
                             },
                             icon: const Icon(Icons.note_add_outlined),
@@ -242,6 +243,7 @@ class HomeScreen extends ConsumerWidget {
                               );
                               ref.invalidate(notesProvider);
                               ref.invalidate(activeNotesProvider);
+                              ref.invalidate(unfilteredActiveNotesProvider);
                               ref.invalidate(archivedNotesProvider);
                             },
                             icon: const Icon(Icons.note_add_outlined),

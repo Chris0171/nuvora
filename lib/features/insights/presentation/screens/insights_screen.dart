@@ -48,7 +48,7 @@ class InsightsScreen extends ConsumerWidget {
               onPressed: () {
                 ref
                   ..invalidate(tasksProvider)
-                  ..invalidate(notesProvider)
+                  ..invalidate(unfilteredActiveNotesProvider)
                   ..invalidate(remindersProvider);
               },
               icon: const Icon(Icons.refresh),

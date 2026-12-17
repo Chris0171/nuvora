@@ -36,7 +36,7 @@ Widget _app({
       tasksProvider.overrideWith((ref) => loadTasks()),
       activeTasksProvider.overrideWith((ref) => loadTasks()),
       categoriesProvider.overrideWith((ref) async => categories),
-      notesProvider.overrideWith((ref) => loadNotes()),
+      unfilteredActiveNotesProvider.overrideWith((ref) => loadNotes()),
       remindersProvider.overrideWith((ref) => reminderLoader()),
       insightsSnapshotRepositoryProvider.overrideWithValue(
         snapshotRepository ?? _RecordingSnapshotRepository(),

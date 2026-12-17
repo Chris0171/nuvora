@@ -1,3 +1,4 @@
+import 'package:nuvora/features/insights/domain/entities/analytics_period.dart';
 import 'package:nuvora/features/insights/domain/models/insights_metrics.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
@@ -18,18 +19,26 @@ class InsightsCalculator {
     final rate = const TaskMetricsCalculator().calculateCompletionRate(tasks);
     final score = calculateProductivityScore(tasks, notes);
     final consistency = getConsistencyLevel(score);
-    final weekStart = now.subtract(Duration(days: now.weekday - 1));
+    final weekStart = AnalyticsPeriod(
+      type: AnalyticsPeriodType.week,
+      anchor: now,
+    ).startDate;
     final completedThisWeek = tasks
         .where((task) => task.isCompleted && task.updatedAt.isAfter(weekStart))
         .length;
-    final createdNotesThisWeek = notes
-        .where((note) => note.createdAt.isAfter(weekStart))
-        .length;
+    final localNow = now.toLocal();
+    final createdNotesThisWeek = notes.where((note) {
+      final createdAt = note.createdAt.toLocal();
+      return !createdAt.isBefore(weekStart) && !createdAt.isAfter(localNow);
+    }).length;
     final weeklyProductivity = ((rate * 100) * 0.7 + (score * 0.3)).round();
     final currentStreakDays = tasks
         .where((task) => task.isCompleted && _isSameDay(task.updatedAt, now))
         .length;
-    final activeReminders = reminders
+    final trackedReminders = reminders
+        .where((reminder) => !reminder.archived && reminder.deletedAt == null)
+        .toList(growable: false);
+    final activeReminders = trackedReminders
         .where((reminder) => reminder.isActive)
         .length;
 
@@ -64,9 +73,9 @@ class InsightsCalculator {
             .toDouble(),
       ]),
       totalNotes: notes.length,
-      totalReminders: reminders.length,
+      totalReminders: trackedReminders.length,
       activeReminders: activeReminders,
-      inactiveReminders: reminders.length - activeReminders,
+      inactiveReminders: trackedReminders.length - activeReminders,
     );
   }
 
