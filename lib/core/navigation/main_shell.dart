@@ -24,6 +24,9 @@ class MainShell extends AppShell {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _tasksDestinationIndex = 1;
+  static const _calendarDestinationIndex = 4;
+
   static const _destinations = [
     AppNavigationDestination(icon: Icons.home_outlined, label: 'Home'),
     AppNavigationDestination(icon: Icons.check_circle_outline, label: 'Tasks'),
@@ -48,11 +51,19 @@ class _AppShellState extends State<AppShell> {
       const HomeScreen(),
       const TasksScreen(),
       const NotesScreen(),
-      const InsightsScreen(),
+      InsightsScreen(
+        onOpenTasks: () => _selectDestination(_tasksDestinationIndex),
+        onOpenCalendar: () => _selectDestination(_calendarDestinationIndex),
+      ),
       const CalendarScreen(),
       const SettingsScreen(),
       const GlobalSearchScreen(),
     ];
+  }
+
+  void _selectDestination(int index) {
+    if (index == _selectedIndex) return;
+    setState(() => _selectedIndex = index);
   }
 
   @override
@@ -63,11 +74,6 @@ class _AppShellState extends State<AppShell> {
           final useRail = AppResponsive.shouldUseNavigationRail(
             constraints.maxWidth,
           );
-          void selectDestination(int index) {
-            if (index == _selectedIndex) return;
-            setState(() => _selectedIndex = index);
-          }
-
           return Scaffold(
             backgroundColor: Colors.transparent,
             extendBody: true,
@@ -76,7 +82,7 @@ class _AppShellState extends State<AppShell> {
                 if (useRail)
                   AppNavigationRail(
                     selectedIndex: _selectedIndex,
-                    onDestinationSelected: selectDestination,
+                    onDestinationSelected: _selectDestination,
                     destinations: _destinations,
                   ),
                 Expanded(
@@ -104,7 +110,7 @@ class _AppShellState extends State<AppShell> {
                           top: false,
                           child: AppNavigationBar(
                             selectedIndex: _selectedIndex,
-                            onDestinationSelected: selectDestination,
+                            onDestinationSelected: _selectDestination,
                             destinations: _destinations,
                           ),
                         ),

@@ -7,13 +7,17 @@ import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_provider.dart';
 import 'package:nuvora/features/insights/presentation/widgets/insights_charts_section.dart';
 import 'package:nuvora/features/insights/presentation/widgets/insights_period_section.dart';
+import 'package:nuvora/features/insights/presentation/widgets/insights_recommendations_section.dart';
 import 'package:nuvora/features/insights/presentation/widgets/productivity_metrics_section.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 
 class InsightsScreen extends ConsumerWidget {
-  const InsightsScreen({super.key});
+  const InsightsScreen({super.key, this.onOpenTasks, this.onOpenCalendar});
+
+  final VoidCallback? onOpenTasks;
+  final VoidCallback? onOpenCalendar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -105,6 +109,11 @@ class InsightsScreen extends ConsumerWidget {
                     const ProductivityMetricsSection(),
                     const SizedBox(height: AppSpacing.md),
                     const InsightsChartsSection(),
+                    const SizedBox(height: AppSpacing.md),
+                    InsightsRecommendationsSection(
+                      onOpenTasks: onOpenTasks,
+                      onOpenCalendar: onOpenCalendar,
+                    ),
                     const SizedBox(height: AppSpacing.md),
                     AnimatedContainer(
                       duration: AppMotion.duration,
@@ -261,9 +270,9 @@ class InsightsScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             Text(
-                              hasAnyData
-                                  ? 'Keep your pace by completing one key task before midday.'
-                                  : 'Start with one task and one note to populate your dashboard.',
+                              'Task completion dates are not recorded, so '
+                              'historical state changes are not treated as '
+                              'completion events.',
                               style: AppTypography.bodySmall.copyWith(
                                 color: context.appTextSecondary,
                               ),

@@ -100,8 +100,6 @@ Fase 12 — Insights reales
 
 12E — Charts
 
-Gráficos basados en datos reales.
-
 12F — Recommendations
 
 Recomendaciones basadas en comportamiento real.

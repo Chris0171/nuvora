@@ -27,6 +27,8 @@ Widget _app({
   Future<List<Reminder>> Function()? loadReminders,
   InsightsSnapshotRepository? snapshotRepository,
   List<Category> categories = const [],
+  VoidCallback? onOpenTasks,
+  VoidCallback? onOpenCalendar,
 }) {
   final reminderLoader = loadReminders ?? () async => <Reminder>[];
   return ProviderScope(
@@ -40,7 +42,13 @@ Widget _app({
         snapshotRepository ?? _RecordingSnapshotRepository(),
       ),
     ],
-    child: MaterialApp(theme: AppTheme.light(), home: const InsightsScreen()),
+    child: MaterialApp(
+      theme: AppTheme.light(),
+      home: InsightsScreen(
+        onOpenTasks: onOpenTasks,
+        onOpenCalendar: onOpenCalendar,
+      ),
+    ),
   );
 }
 
@@ -288,6 +296,107 @@ void main() {
     expect(
       find.text(
         'Showing the last snapshot in this period; metrics are not summed.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows evidence and opens Tasks from an overdue recommendation', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    var openedTasks = false;
+    final tasks = List.generate(
+      3,
+      (index) => Task(
+        id: 'overdue-$index',
+        title: 'Overdue task $index',
+        createdAt: now,
+        dueDate: now.subtract(const Duration(days: 1)),
+        isCompleted: false,
+        priority: Priority.medium,
+        repeatType: RepeatType.none,
+      ),
+    );
+
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => tasks,
+        loadNotes: () async => [],
+        onOpenTasks: () => openedTasks = true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Review overdue tasks'), findsOneWidget);
+    expect(find.textContaining('3 active tasks'), findsOneWidget);
+    await tester.ensureVisible(find.text('Review Tasks'));
+    await tester.tap(find.text('Review Tasks'));
+    expect(openedTasks, isTrue);
+  });
+
+  testWidgets('opens Calendar from an upcoming-reminders recommendation', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    var openedCalendar = false;
+    final reminders = List.generate(
+      3,
+      (index) => Reminder(
+        id: 'upcoming-$index',
+        title: 'Upcoming reminder $index',
+        scheduledAt: now.add(Duration(days: index + 1)),
+        type: ReminderType.task,
+        isActive: true,
+        createdAt: now,
+      ),
+    );
+
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => [],
+        loadNotes: () async => [],
+        loadReminders: () async => reminders,
+        onOpenCalendar: () => openedCalendar = true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Several reminders are coming up'), findsOneWidget);
+    await tester.ensureVisible(find.text('Open Calendar'));
+    await tester.tap(find.text('Open Calendar'));
+    expect(openedCalendar, isTrue);
+  });
+
+  testWidgets('does not use current task state for a historical period', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final tasks = List.generate(
+      5,
+      (index) => Task(
+        id: 'pending-$index',
+        title: 'Pending task $index',
+        createdAt: now,
+        isCompleted: false,
+        priority: Priority.medium,
+        repeatType: RepeatType.none,
+      ),
+    );
+
+    await tester.pumpWidget(
+      _app(loadTasks: () async => tasks, loadNotes: () async => []),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Review your pending tasks'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Previous day'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Review your pending tasks'), findsNothing);
+    expect(
+      find.textContaining(
+        'Historical snapshots do not provide complete coverage',
       ),
       findsOneWidget,
     );
