@@ -223,7 +223,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('more-destination-3')));
     await tester.pumpAndSettle();
 
-    expect(snapshotRepository.historyQueries, 1);
+    expect(snapshotRepository.historyQueries, 2);
     expect(tester.takeException(), isNull);
   });
 

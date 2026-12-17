@@ -6,6 +6,7 @@ import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_provider.dart';
 import 'package:nuvora/features/insights/presentation/widgets/insights_period_section.dart';
+import 'package:nuvora/features/insights/presentation/widgets/productivity_metrics_section.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
@@ -61,21 +62,10 @@ class InsightsScreen extends ConsumerWidget {
     final completionRate = metrics.completionRate;
     final completed = metrics.completedTasks;
     final score = metrics.productivityScore;
-    final consistency = metrics.consistencyLevel;
-    final completedThisWeek = metrics.completedThisWeek;
     final createdNotesThisWeek = metrics.createdNotesThisWeek;
-    final weeklyProductivity = metrics.weeklyProductivity;
     final hasAnyData = metrics.hasAnyData;
     final pending = metrics.pendingTasks;
-    final focusLevel = consistency;
     final totalSignals = metrics.totalSignals;
-    final currentStreakLabel = metrics.currentStreakDays == 0
-        ? '--'
-        : '${metrics.currentStreakDays} days';
-    final bestStreakLabel = metrics.bestStreakDays == 0
-        ? '--'
-        : '${metrics.bestStreakDays} days';
-    final weeklyBars = metrics.weeklyBars;
 
     return Scaffold(
       body: SafeArea(
@@ -92,261 +82,197 @@ class InsightsScreen extends ConsumerWidget {
                   100,
                 ),
                 child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Insights',
-                    style: AppTypography.displayLarge.copyWith(
-                      fontSize: AppTypography.displayLarge.fontSize! * titleScale,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Insights',
+                      style: AppTypography.displayLarge.copyWith(
+                        fontSize:
+                            AppTypography.displayLarge.fontSize! * titleScale,
+                      ),
                     ),
-                  ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'A modern snapshot of your execution rhythm and knowledge flow.',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: context.appTextSecondary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              const InsightsPeriodSection(),
-              const SizedBox(height: AppSpacing.md),
-              AnimatedContainer(
-                duration: AppMotion.duration,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: context.appSurface,
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                  border: Border.all(color: context.appBorder),
-                ),
-                child: Text(
-                  '$totalSignals tracked signals',
-                  style: AppTypography.labelSmall.copyWith(color: context.appTextSecondary),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              Text('Current overview', style: AppTypography.headlineSmall),
-              const SizedBox(height: AppSpacing.md),
-              if (!hasAnyData) ...[
-                _InsightsCard(
-                  title: 'Your productivity journey starts here',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.rocket_launch_outlined, color: context.appPrimary),
-                          SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              'Create tasks and notes to unlock premium progress insights.',
-                              style: AppTypography.bodyMedium,
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'A modern snapshot of your execution rhythm and knowledge flow.',
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: context.appTextSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const InsightsPeriodSection(),
+                    const SizedBox(height: AppSpacing.md),
+                    const ProductivityMetricsSection(),
+                    const SizedBox(height: AppSpacing.md),
+                    AnimatedContainer(
+                      duration: AppMotion.duration,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.appSurface,
+                        borderRadius: BorderRadius.circular(AppRadius.full),
+                        border: Border.all(color: context.appBorder),
+                      ),
+                      child: Text(
+                        '$totalSignals tracked signals',
+                        style: AppTypography.labelSmall.copyWith(
+                          color: context.appTextSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    Text(
+                      'Current overview',
+                      style: AppTypography.headlineSmall,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (!hasAnyData) ...[
+                      _InsightsCard(
+                        title: 'Your productivity journey starts here',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.rocket_launch_outlined,
+                                  color: context.appPrimary,
+                                ),
+                                SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    'Create tasks and notes to unlock premium progress insights.',
+                                    style: AppTypography.bodyMedium,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: AppSpacing.lg),
+                            ElevatedButton.icon(
+                              onPressed: null,
+                              icon: const Icon(Icons.auto_graph),
+                              label: const Text('Generate first insights'),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
-                      ElevatedButton.icon(
-                        onPressed: null,
-                        icon: const Icon(Icons.auto_graph),
-                        label: const Text('Generate first insights'),
-                      ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-              ],
-              _InsightsCard(
-                title: 'Productivity Score',
-                child: AnimatedSwitcher(
-                  duration: AppMotion.duration,
-                  child: hasAnyData
-                      ? Row(
-                          key: const ValueKey('score-data'),
-                          children: [
-                            _ScoreRing(score: score.clamp(0, 100).toDouble()),
-                            const SizedBox(width: AppSpacing.lg),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                    _InsightsCard(
+                      title: 'Productivity Score',
+                      child: AnimatedSwitcher(
+                        duration: AppMotion.duration,
+                        child: hasAnyData
+                            ? Row(
+                                key: const ValueKey('score-data'),
                                 children: [
-                                  Text(
-                                    '${score.clamp(0, 100)} / 100',
-                                    style: AppTypography.headlineLarge,
+                                  _ScoreRing(
+                                    score: score.clamp(0, 100).toDouble(),
                                   ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Text(
-                                    consistency,
-                                    style: AppTypography.bodySmall.copyWith(
-                                      color: context.appTextSecondary,
+                                  const SizedBox(width: AppSpacing.lg),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${score.clamp(0, 100)} / 100',
+                                          style: AppTypography.headlineLarge,
+                                        ),
+                                        const SizedBox(height: AppSpacing.xs),
+                                        Text(
+                                          'Based on saved task totals (including '
+                                          'archived tasks) and note totals.',
+                                          style: AppTypography.bodySmall
+                                              .copyWith(
+                                                color: context.appTextSecondary,
+                                              ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
+                              )
+                            : const _CardPlaceholder(
+                                key: ValueKey('score-empty'),
+                                message:
+                                    'Complete a few tasks to unlock your score trend.',
                               ),
-                            ),
-                          ],
-                        )
-                      : const _CardPlaceholder(
-                          key: ValueKey('score-empty'),
-                          message: 'Complete a few tasks to unlock your score trend.',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    _InsightsCard(
+                      title: 'Current totals · includes archived tasks',
+                      child: GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: productivityColumns,
+                        crossAxisSpacing: AppSpacing.md,
+                        mainAxisSpacing: AppSpacing.md,
+                        childAspectRatio: 1.35,
+                        children: [
+                          _MiniMetricCard(
+                            label: 'Completed',
+                            value: '$completed',
+                          ),
+                          _MiniMetricCard(label: 'Pending', value: '$pending'),
+                          _MiniMetricCard(
+                            label: 'Notes',
+                            value: '${metrics.totalNotes}',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    AnimatedOpacity(
+                      duration: AppMotion.duration,
+                      opacity: hasAnyData ? 1 : 0.92,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        decoration: BoxDecoration(
+                          color: context.appSurfaceSecondary,
+                          borderRadius: BorderRadius.circular(AppRadius.xl),
+                          border: Border.all(color: context.appBorder),
                         ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              _InsightsCard(
-                title: 'Weekly Overview',
-                child: AnimatedSwitcher(
-                  duration: AppMotion.duration,
-                  child: hasAnyData
-                      ? Column(
-                          key: const ValueKey('weekly-data'),
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              height: 84,
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: List.generate(weeklyBars.length, (index) {
-                                  final labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-                                  return Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                                      child: Column(
-                                        mainAxisAlignment: MainAxisAlignment.end,
-                                        children: [
-                                          AnimatedContainer(
-                                            duration: AppMotion.duration,
-                                            curve: AppMotion.curve,
-                                            height: 12 + (weeklyBars[index] * 52),
-                                            decoration: BoxDecoration(
-                                              color: context.appPrimary.withValues(
-                                                alpha: 0.3 + (weeklyBars[index] * 0.7),
-                                              ),
-                                              borderRadius: BorderRadius.circular(AppRadius.sm),
-                                            ),
-                                          ),
-                                          const SizedBox(height: AppSpacing.xs),
-                                          Text(labels[index], style: AppTypography.labelSmall),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              ),
+                            Text(
+                              'Insights Summary',
+                              style: AppTypography.headlineSmall,
                             ),
                             const SizedBox(height: AppSpacing.md),
+                            _MetricRow(
+                              label:
+                                  'Completion rate (includes archived tasks)',
+                              value: metrics.totalTasks == 0
+                                  ? 'Not available'
+                                  : '${(completionRate * 100).round()}%',
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            _MetricRow(
+                              label: 'Notes created this week',
+                              value: '$createdNotesThisWeek',
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
                             Text(
-                              'Weekly productivity $weeklyProductivity/100',
+                              hasAnyData
+                                  ? 'Keep your pace by completing one key task before midday.'
+                                  : 'Start with one task and one note to populate your dashboard.',
                               style: AppTypography.bodySmall.copyWith(
                                 color: context.appTextSecondary,
                               ),
                             ),
                           ],
-                        )
-                      : const _CardPlaceholder(
-                          key: ValueKey('weekly-empty'),
-                          message: 'Your weekly bars will appear after your first activity.',
                         ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              _InsightsCard(
-                title: 'Streak',
-                child: productivityColumns == 1
-                    ? Column(
-                        children: [
-                          _MiniMetricCard(
-                            label: 'Current streak',
-                            value: hasAnyData ? currentStreakLabel : '--',
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          _MiniMetricCard(
-                            label: 'Best streak',
-                            value: hasAnyData ? bestStreakLabel : '--',
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: _MiniMetricCard(
-                              label: 'Current streak',
-                              value: hasAnyData ? currentStreakLabel : '--',
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: _MiniMetricCard(
-                              label: 'Best streak',
-                              value: hasAnyData ? bestStreakLabel : '--',
-                            ),
-                          ),
-                        ],
                       ),
-                ),
-              const SizedBox(height: AppSpacing.lg),
-              _InsightsCard(
-                title: 'Productivity Cards',
-                child: GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: productivityColumns,
-                  crossAxisSpacing: AppSpacing.md,
-                  mainAxisSpacing: AppSpacing.md,
-                  childAspectRatio: 1.35,
-                  children: [
-                    _MiniMetricCard(label: 'Completed', value: '$completed'),
-                    _MiniMetricCard(label: 'Pending', value: '$pending'),
-                    _MiniMetricCard(
-                      label: 'Notes',
-                      value: '${metrics.totalNotes}',
-                    ),
-                    _MiniMetricCard(
-                      label: 'Focus',
-                      value: hasAnyData ? focusLevel : '--',
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              AnimatedOpacity(
-                duration: AppMotion.duration,
-                opacity: hasAnyData ? 1 : 0.92,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: context.appSurfaceSecondary,
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
-                    border: Border.all(color: context.appBorder),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Insights Summary', style: AppTypography.headlineSmall),
-                      const SizedBox(height: AppSpacing.md),
-                      _MetricRow(label: 'Completion rate', value: '${(completionRate * 100).round()}%'),
-                      const SizedBox(height: AppSpacing.sm),
-                      _MetricRow(label: 'Completed this week', value: '$completedThisWeek'),
-                      const SizedBox(height: AppSpacing.sm),
-                      _MetricRow(label: 'Notes this week', value: '$createdNotesThisWeek'),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        hasAnyData
-                            ? 'Keep your pace by completing one key task before midday.'
-                            : 'Start with one task and one note to populate your dashboard.',
-                        style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-                ],
-              ),
             ),
-          ),
           ),
         ),
       ),
@@ -430,7 +356,9 @@ class _CardPlaceholder extends StatelessWidget {
       ),
       child: Text(
         message,
-        style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
+        style: AppTypography.bodySmall.copyWith(
+          color: context.appTextSecondary,
+        ),
       ),
     );
   }

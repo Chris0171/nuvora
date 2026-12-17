@@ -17,6 +17,8 @@ import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
+import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 
 Widget _app({
@@ -24,11 +26,14 @@ Widget _app({
   required Future<List<Note>> Function() loadNotes,
   Future<List<Reminder>> Function()? loadReminders,
   InsightsSnapshotRepository? snapshotRepository,
+  List<Category> categories = const [],
 }) {
   final reminderLoader = loadReminders ?? () async => <Reminder>[];
   return ProviderScope(
     overrides: [
       tasksProvider.overrideWith((ref) => loadTasks()),
+      activeTasksProvider.overrideWith((ref) => loadTasks()),
+      categoriesProvider.overrideWith((ref) async => categories),
       notesProvider.overrideWith((ref) => loadNotes()),
       remindersProvider.overrideWith((ref) => reminderLoader()),
       insightsSnapshotRepositoryProvider.overrideWithValue(
@@ -131,10 +136,46 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('50%'), findsWidgets);
     expect(find.text('12 / 100'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
+    expect(find.text('Consistency'), findsOneWidget);
+    expect(find.text('Streak'), findsOneWidget);
+    expect(find.text('Uncategorized'), findsOneWidget);
+  });
+
+  testWidgets('compares latest snapshots without claiming completion events', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    final currentDay = DateTime(today.year, today.month, today.day);
+    final repository = _RecordingSnapshotRepository(
+      snapshots: [
+        _snapshot(
+          currentDay.subtract(const Duration(days: 1)),
+          4,
+          completedTasks: 1,
+        ),
+        _snapshot(currentDay, 5, completedTasks: 3),
+      ],
+    );
+
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => [],
+        loadNotes: () async => [],
+        snapshotRepository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Completed-task state change'), findsOneWidget);
+    expect(
+      find.textContaining('State differences are not completion events.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('+2 (+200.0%)'), findsOneWidget);
   });
 
   testWidgets('shows a retryable error instead of empty insight data', (
@@ -167,25 +208,34 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(repository.queries.last, (
-      AnalyticsPeriod.dateKeyFor(now),
-      AnalyticsPeriod.dateKeyFor(now),
-    ));
+    expect(
+      repository.queries,
+      contains((
+        AnalyticsPeriod.dateKeyFor(now),
+        AnalyticsPeriod.dateKeyFor(now),
+      )),
+    );
 
     await tester.tap(find.byTooltip('Previous day'));
     await tester.pumpAndSettle();
     final previousDay = DateTime(now.year, now.month, now.day - 1);
-    expect(repository.queries.last, (
-      AnalyticsPeriod.dateKeyFor(previousDay),
-      AnalyticsPeriod.dateKeyFor(previousDay),
-    ));
+    expect(
+      repository.queries,
+      contains((
+        AnalyticsPeriod.dateKeyFor(previousDay),
+        AnalyticsPeriod.dateKeyFor(previousDay),
+      )),
+    );
 
     await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
-    expect(repository.queries.last, (
-      AnalyticsPeriod.dateKeyFor(DateTime.now()),
-      AnalyticsPeriod.dateKeyFor(DateTime.now()),
-    ));
+    expect(
+      repository.queries,
+      contains((
+        AnalyticsPeriod.dateKeyFor(DateTime.now()),
+        AnalyticsPeriod.dateKeyFor(DateTime.now()),
+      )),
+    );
     final nextDayButton = find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'Next day',
     );
@@ -270,17 +320,22 @@ class _RecordingSnapshotRepository implements InsightsSnapshotRepository {
   }
 }
 
-InsightsSnapshot _snapshot(DateTime capturedAt, int totalTasks) {
+InsightsSnapshot _snapshot(
+  DateTime capturedAt,
+  int totalTasks, {
+  int? completedTasks,
+}) {
   final periodDate = AnalyticsPeriod.dateKeyFor(capturedAt);
+  final completed = completedTasks ?? totalTasks;
   return InsightsSnapshot(
     id: periodDate,
     periodDate: periodDate,
     capturedAt: capturedAt,
     metricsSchemaVersion: 1,
     totalTasks: totalTasks,
-    completedTasks: totalTasks,
-    pendingTasks: 0,
-    completionRate: totalTasks == 0 ? 0 : 1,
+    completedTasks: completed,
+    pendingTasks: totalTasks - completed,
+    completionRate: totalTasks == 0 ? 0 : completed / totalTasks,
     productivityScore: 0,
     completedThisWeek: 0,
     createdNotesThisWeek: 0,

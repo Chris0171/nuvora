@@ -96,11 +96,6 @@ Fase 12 — Insights reales
 
 12C — Time Filters
 
-Día.
-Semana.
-Mes.
-Año.
-
 12D — Productivity Metrics
 
 Completion.

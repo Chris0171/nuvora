@@ -185,7 +185,9 @@ class _PeriodSnapshotSummary extends StatelessWidget {
         ),
         _SnapshotMetricRow(
           label: 'Completion rate',
-          value: '${(latest.completionRate * 100).round()}%',
+          value: latest.totalTasks == 0
+              ? 'Not available'
+              : '${(latest.completionRate * 100).round()}%',
         ),
         _SnapshotMetricRow(
           label: 'Productivity score',
@@ -199,6 +201,14 @@ class _PeriodSnapshotSummary extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         Text(
           'Showing the last snapshot in this period; metrics are not summed.',
+          style: AppTypography.bodySmall.copyWith(
+            color: context.appTextSecondary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Task totals include archived tasks and describe saved state, not '
+          'completions during this period.',
           style: AppTypography.bodySmall.copyWith(
             color: context.appTextSecondary,
           ),
