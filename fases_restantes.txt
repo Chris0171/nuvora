@@ -92,9 +92,6 @@ Fase 12 — Insights reales
 
 12A — Analytics Domain
 
-Crear dominio propio para Insights.
-Sacar lógica analítica de core.
-
 12B — Historical Data
 
 Persistir snapshots necesarios.

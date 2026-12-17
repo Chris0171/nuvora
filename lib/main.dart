@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
+import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
@@ -14,7 +15,7 @@ import 'package:nuvora/services/permission_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Initialize notification service
   try {
     await NotificationService().initialize();
@@ -22,7 +23,7 @@ void main() async {
     // Log error but don't fail app startup
     AppLogger('main').warning('Failed to initialize NotificationService', e);
   }
-  
+
   runApp(const ProviderScope(child: MyApp()));
 }
 
@@ -86,6 +87,25 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       },
       fireImmediately: true,
     );
+    if (!_isTestEnvironment) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_captureDailyInsightsSnapshot());
+        }
+      });
+    }
+  }
+
+  Future<void> _captureDailyInsightsSnapshot() async {
+    try {
+      await ref.read(insightsSnapshotControllerProvider).captureDailySnapshot();
+    } catch (error, stack) {
+      const AppLogger('main').error(
+        'Could not generate daily Analytics snapshot',
+        error,
+        stack,
+      );
+    }
   }
 
   Future<void> _synchronizeReminders() async {

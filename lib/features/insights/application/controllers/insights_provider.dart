@@ -6,44 +6,60 @@ import 'package:nuvora/features/reminders/application/controllers/reminder_provi
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 
 class InsightsDataLoadException implements Exception {
-  InsightsDataLoadException(Iterable<String> sources)
+  InsightsDataLoadException(Iterable<String> sources, this.cause)
     : sources = List.unmodifiable(sources);
 
   final List<String> sources;
+  final Object cause;
+
+  @override
+  String toString() => 'Could not load insights from ${sources.join(', ')}';
 }
 
-final insightsMetricsProvider = Provider<AsyncValue<InsightsMetrics>>((ref) {
-  final tasks = ref.watch(tasksProvider);
-  final notes = ref.watch(notesProvider);
-  final reminders = ref.watch(remindersProvider);
-
+final insightsMetricsProvider = FutureProvider<InsightsMetrics>((ref) async {
+  final tasksFuture = _capture(ref.watch(tasksProvider.future));
+  final notesFuture = _capture(ref.watch(notesProvider.future));
+  final remindersFuture = _capture(ref.watch(remindersProvider.future));
+  final tasks = await tasksFuture;
+  final notes = await notesFuture;
+  final reminders = await remindersFuture;
   final failedSources = [
-    if (tasks.hasError) 'tasks',
-    if (notes.hasError) 'notes',
-    if (reminders.hasError) 'reminders',
+    if (tasks.error != null) 'tasks',
+    if (notes.error != null) 'notes',
+    if (reminders.error != null) 'reminders',
   ];
   if (failedSources.isNotEmpty) {
-    final stackTrace = tasks.hasError
-        ? tasks.stackTrace
-        : notes.hasError
-        ? notes.stackTrace
-        : reminders.stackTrace;
-    return AsyncError<InsightsMetrics>(
-      InsightsDataLoadException(failedSources),
-      stackTrace ?? StackTrace.current,
+    final firstFailure = [
+      tasks,
+      notes,
+      reminders,
+    ].firstWhere((result) => result.error != null);
+    Error.throwWithStackTrace(
+      InsightsDataLoadException(failedSources, firstFailure.error!),
+      firstFailure.stackTrace ?? StackTrace.current,
     );
   }
 
-  if (!tasks.hasValue || !notes.hasValue || !reminders.hasValue) {
-    return const AsyncLoading<InsightsMetrics>();
-  }
-
-  return AsyncData(
-    const InsightsCalculator().calculate(
-      tasks: tasks.requireValue,
-      notes: notes.requireValue,
-      reminders: reminders.requireValue,
-      now: DateTime.now(),
-    ),
+  return const InsightsCalculator().calculate(
+    tasks: tasks.value!,
+    notes: notes.value!,
+    reminders: reminders.value!,
+    now: DateTime.now(),
   );
 });
+
+class _SourceLoadResult<T> {
+  const _SourceLoadResult({this.value, this.error, this.stackTrace});
+
+  final T? value;
+  final Object? error;
+  final StackTrace? stackTrace;
+}
+
+Future<_SourceLoadResult<T>> _capture<T>(Future<T> future) async {
+  try {
+    return _SourceLoadResult(value: await future);
+  } catch (error, stackTrace) {
+    return _SourceLoadResult(error: error, stackTrace: stackTrace);
+  }
+}
