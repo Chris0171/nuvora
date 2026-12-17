@@ -1,21 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
+import 'package:nuvora/features/insights/application/controllers/insights_provider.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
-import 'package:nuvora/features/notes/domain/entities/note.dart';
+import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
-import 'package:nuvora/features/tasks/domain/entities/task.dart';
 
 class InsightsScreen extends ConsumerWidget {
   const InsightsScreen({super.key});
-
-  bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,14 +24,13 @@ class InsightsScreen extends ConsumerWidget {
       desktop: 3,
     );
 
-    final tasksAsync = ref.watch(tasksProvider);
-    final notesAsync = ref.watch(notesProvider);
-    if (!tasksAsync.hasValue || !notesAsync.hasValue) {
-      final failedSources = [
-        if (tasksAsync.hasError) 'tasks',
-        if (notesAsync.hasError) 'notes',
-      ];
-      if (failedSources.isNotEmpty) {
+    final metricsAsync = ref.watch(insightsMetricsProvider);
+    if (!metricsAsync.hasValue) {
+      if (metricsAsync.hasError) {
+        final error = metricsAsync.error;
+        final failedSources = error is InsightsDataLoadException
+            ? error.sources
+            : const ['analytics data'];
         return Scaffold(
           body: AppEmptyState(
             icon: Icons.error_outline,
@@ -47,7 +41,8 @@ class InsightsScreen extends ConsumerWidget {
               onPressed: () {
                 ref
                   ..invalidate(tasksProvider)
-                  ..invalidate(notesProvider);
+                  ..invalidate(notesProvider)
+                  ..invalidate(remindersProvider);
               },
               icon: const Icon(Icons.refresh),
               label: const Text('Try again'),
@@ -61,40 +56,25 @@ class InsightsScreen extends ConsumerWidget {
       );
     }
 
-    final tasks = tasksAsync.valueOrNull ?? const <Task>[];
-    final notes = notesAsync.valueOrNull ?? const <Note>[];
-
-    final completionRate = ProductivityAnalyzer.calculateCompletionRate(tasks);
-    final completed = tasks.where((task) => task.isCompleted).length;
-    final score = ProductivityAnalyzer.calculateProductivityScore(tasks, notes);
-    final consistency = ProductivityAnalyzer.getConsistencyLevel(score);
-    final now = DateTime.now();
-    final weekStart = now.subtract(Duration(days: now.weekday - 1));
-    final completedThisWeek = tasks
-      .where((task) => task.isCompleted && task.updatedAt.isAfter(weekStart))
-      .length;
-    final createdNotesThisWeek = notes
-      .where((note) => note.createdAt.isAfter(weekStart))
-      .length;
-    final weeklyProductivity = ((completionRate * 100) * 0.7 + (score * 0.3)).round();
-    final streakDays = tasks
-      .where((task) => task.isCompleted && _isSameDay(task.updatedAt, now))
-      .length;
-    final hasAnyData = tasks.isNotEmpty || notes.isNotEmpty;
-    final pending = tasks.length - completed;
+    final metrics = metricsAsync.requireValue;
+    final completionRate = metrics.completionRate;
+    final completed = metrics.completedTasks;
+    final score = metrics.productivityScore;
+    final consistency = metrics.consistencyLevel;
+    final completedThisWeek = metrics.completedThisWeek;
+    final createdNotesThisWeek = metrics.createdNotesThisWeek;
+    final weeklyProductivity = metrics.weeklyProductivity;
+    final hasAnyData = metrics.hasAnyData;
+    final pending = metrics.pendingTasks;
     final focusLevel = consistency;
-    final totalSignals = tasks.length + notes.length;
-    final currentStreakLabel = streakDays == 0 ? '--' : '$streakDays days';
-    final bestStreakLabel = completedThisWeek == 0 ? '--' : '$completedThisWeek days';
-    final weeklyBars = <double>[
-      (completedThisWeek / 7).clamp(0, 1).toDouble(),
-      completionRate.clamp(0, 1),
-      (score / 100).clamp(0, 1),
-      (createdNotesThisWeek / 7).clamp(0, 1).toDouble(),
-      (weeklyProductivity / 100).clamp(0, 1).toDouble(),
-      (completed / (tasks.isEmpty ? 1 : tasks.length)).clamp(0, 1).toDouble(),
-      (notes.length / ((notes.length + tasks.length) == 0 ? 1 : (notes.length + tasks.length))).clamp(0, 1).toDouble(),
-    ];
+    final totalSignals = metrics.totalSignals;
+    final currentStreakLabel = metrics.currentStreakDays == 0
+        ? '--'
+        : '${metrics.currentStreakDays} days';
+    final bestStreakLabel = metrics.bestStreakDays == 0
+        ? '--'
+        : '${metrics.bestStreakDays} days';
+    final weeklyBars = metrics.weeklyBars;
 
     return Scaffold(
       body: SafeArea(
@@ -314,7 +294,10 @@ class InsightsScreen extends ConsumerWidget {
                   children: [
                     _MiniMetricCard(label: 'Completed', value: '$completed'),
                     _MiniMetricCard(label: 'Pending', value: '$pending'),
-                    _MiniMetricCard(label: 'Notes', value: '${notes.length}'),
+                    _MiniMetricCard(
+                      label: 'Notes',
+                      value: '${metrics.totalNotes}',
+                    ),
                     _MiniMetricCard(
                       label: 'Focus',
                       value: hasAnyData ? focusLevel : '--',

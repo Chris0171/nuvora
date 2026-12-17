@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/constants/priority.dart';
-import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
@@ -14,6 +13,7 @@ import 'package:nuvora/features/tasks/application/controllers/task_provider.dart
 import 'package:nuvora/features/tasks/application/task_filters.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/features/tasks/domain/services/task_metrics_calculator.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
 import 'package:nuvora/features/tasks/presentation/widgets/task_item.dart';
@@ -125,7 +125,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 					);
 				}
 
-				final progress = ProductivityAnalyzer.calculateCompletionRate(tasks);
+				final progress = const TaskMetricsCalculator().calculateCompletionRate(tasks);
 				final progressLabel = '${(progress * 100).round()}% complete today';
 
         final mustDoNow = filteredTasks

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
-import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_icon_action_button.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
@@ -50,7 +49,15 @@ class _TaskItemState extends State<TaskItem> {
 	}
 
 	String _getPriorityExplanation() {
-		return ProductivityAnalyzer.getPriorityExplanation(widget.task);
+		switch (widget.task.priority) {
+			case Priority.high:
+			case Priority.urgent:
+				return 'Needs attention soon';
+			case Priority.medium:
+				return 'Can be done later';
+			case Priority.low:
+				return 'Flexible';
+		}
 	}
 
 	String _repeatLabel() {

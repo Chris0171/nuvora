@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
@@ -14,6 +13,7 @@ import 'package:nuvora/features/settings/application/controllers/settings_provid
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/features/tasks/domain/services/task_metrics_calculator.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -31,7 +31,7 @@ class SettingsScreen extends ConsumerWidget {
     final notes = ref
         .watch(notesProvider)
         .maybeWhen(data: (items) => items, orElse: () => <Note>[]);
-    final completionRate = ProductivityAnalyzer.calculateCompletionRate(tasks);
+    final completionRate = const TaskMetricsCalculator().calculateCompletionRate(tasks);
     final completionPercentage = (completionRate * 100).round();
     final pendingTasks = tasks.where((task) => !task.isCompleted).length;
 

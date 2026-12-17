@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
-import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
+import 'package:nuvora/features/insights/domain/services/insights_calculator.dart';
+import 'package:nuvora/features/insights/domain/services/task_recommendation_service.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
@@ -81,9 +82,12 @@ class HomeScreen extends ConsumerWidget {
       .where((task) => task.dueDate != null && _isSameDay(task.dueDate!, now))
       .length;
     final notesToday = notes.where((note) => _isSameDay(note.createdAt, now)).length;
-    final focusScore = ProductivityAnalyzer.calculateFocusScore(tasks);
+    final focusScore = const InsightsCalculator().calculateFocusScore(tasks);
     final completedCount = tasks.where((task) => task.isCompleted).length;
-    final recommendedTask = ProductivityAnalyzer.getRecommendedTask(tasks);
+    final recommendedTask = const TaskRecommendationService().recommendTask(
+      tasks,
+      now: now,
+    );
     final recentTasks = [...tasks]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final recentNotes = [...notes]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final hasRecentActivity = recentTasks.isNotEmpty || recentNotes.isNotEmpty;

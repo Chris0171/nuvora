@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
-import 'package:nuvora/core/productivity/productivity_analyzer.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_icon_action_button.dart';
@@ -12,6 +11,7 @@ import 'package:nuvora/core/widgets/destructive_confirmation.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/application/note_filters.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
+import 'package:nuvora/features/notes/domain/services/note_metrics_calculator.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
 import 'package:nuvora/features/notes/presentation/widgets/note_filters_sheet.dart';
 import 'package:nuvora/features/notes/presentation/widgets/note_item.dart';
@@ -601,7 +601,10 @@ class _NotesBody extends ConsumerWidget {
 		final recentNotes = [...notes]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 		final recentUnpinnedNotes = recentNotes.where((note) => !note.isPinned).toList();
 		final suggestedReviewCount = recentNotes.take(3).length;
-		final recentCount = ProductivityAnalyzer.getRecentNotesCount(notes);
+		final recentCount = const NoteMetricsCalculator().getRecentNotesCount(
+			notes,
+			now: DateTime.now(),
+		);
 
 		if (isAllView) {
 			final activeNotes = recentNotes
