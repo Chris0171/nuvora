@@ -1,4 +1,5 @@
 import 'package:nuvora/features/insights/domain/models/insights_metrics.dart';
+import 'package:nuvora/features/insights/domain/entities/analytics_period.dart';
 
 class InsightsSnapshot {
   const InsightsSnapshot._({
@@ -140,10 +141,7 @@ class InsightsSnapshot {
   }
 
   static String periodDateFor(DateTime timestamp) {
-    final localDate = timestamp.toLocal();
-    return '${localDate.year.toString().padLeft(4, '0')}-'
-        '${localDate.month.toString().padLeft(2, '0')}-'
-        '${localDate.day.toString().padLeft(2, '0')}';
+    return AnalyticsPeriod.dateKeyFor(timestamp);
   }
 
   static void _validatePeriodDate(String periodDate) {

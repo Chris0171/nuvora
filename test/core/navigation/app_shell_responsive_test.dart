@@ -7,6 +7,9 @@ import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/core/widgets/app_navigation_bar.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
+import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
+import 'package:nuvora/features/insights/domain/entities/insights_snapshot.dart';
+import 'package:nuvora/features/insights/domain/repositories/insights_snapshot_repository.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/notes_screen.dart';
@@ -34,10 +37,36 @@ class _MemorySettingsRepository implements SettingsRepository {
   }
 }
 
-Widget _app({ThemeData? theme, bool disableAnimations = false}) {
+class _MemoryInsightsSnapshotRepository implements InsightsSnapshotRepository {
+  int historyQueries = 0;
+
+  @override
+  Future<bool> saveIfAbsent(InsightsSnapshot snapshot) async => true;
+
+  @override
+  Future<InsightsSnapshot?> getForPeriodDate(String periodDate) async => null;
+
+  @override
+  Future<List<InsightsSnapshot>> getHistory({
+    String? fromPeriodDate,
+    String? toPeriodDate,
+  }) async {
+    historyQueries++;
+    return [];
+  }
+}
+
+Widget _app({
+  ThemeData? theme,
+  bool disableAnimations = false,
+  _MemoryInsightsSnapshotRepository? snapshotRepository,
+}) {
   return ProviderScope(
     overrides: [
       settingsRepositoryProvider.overrideWithValue(_MemorySettingsRepository()),
+      insightsSnapshotRepositoryProvider.overrideWithValue(
+        snapshotRepository ?? _MemoryInsightsSnapshotRepository(),
+      ),
       notificationPermissionProvider.overrideWith(
         (ref) async => NotificationPermissionStatus.unsupported,
       ),
@@ -174,6 +203,27 @@ void main() {
       tester.widget<IndexedStack>(find.byType(IndexedStack).first).index,
       2,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('loads historical snapshots only when Insights is active', (
+    tester,
+  ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    _setViewport(tester, const Size(390, 844));
+    final snapshotRepository = _MemoryInsightsSnapshotRepository();
+    await tester.pumpWidget(_app(snapshotRepository: snapshotRepository));
+    await tester.pumpAndSettle();
+    expect(snapshotRepository.historyQueries, 0);
+
+    await tester.tap(find.byKey(const ValueKey('navigation-destination-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('more-destination-3')));
+    await tester.pumpAndSettle();
+
+    expect(snapshotRepository.historyQueries, 1);
     expect(tester.takeException(), isNull);
   });
 

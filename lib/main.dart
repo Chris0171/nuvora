@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
+import 'package:nuvora/features/insights/application/controllers/insights_period_provider.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
@@ -99,6 +100,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   Future<void> _captureDailyInsightsSnapshot() async {
     try {
       await ref.read(insightsSnapshotControllerProvider).captureDailySnapshot();
+      ref.invalidate(insightsPeriodResultProvider);
     } catch (error, stack) {
       const AppLogger('main').error(
         'Could not generate daily Analytics snapshot',

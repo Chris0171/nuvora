@@ -7,6 +7,10 @@ import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
+import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
+import 'package:nuvora/features/insights/domain/entities/analytics_period.dart';
+import 'package:nuvora/features/insights/domain/entities/insights_snapshot.dart';
+import 'package:nuvora/features/insights/domain/repositories/insights_snapshot_repository.dart';
 import 'package:nuvora/features/insights/presentation/screens/insights_screen.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
@@ -19,6 +23,7 @@ Widget _app({
   required Future<List<Task>> Function() loadTasks,
   required Future<List<Note>> Function() loadNotes,
   Future<List<Reminder>> Function()? loadReminders,
+  InsightsSnapshotRepository? snapshotRepository,
 }) {
   final reminderLoader = loadReminders ?? () async => <Reminder>[];
   return ProviderScope(
@@ -26,6 +31,9 @@ Widget _app({
       tasksProvider.overrideWith((ref) => loadTasks()),
       notesProvider.overrideWith((ref) => loadNotes()),
       remindersProvider.overrideWith((ref) => reminderLoader()),
+      insightsSnapshotRepositoryProvider.overrideWithValue(
+        snapshotRepository ?? _RecordingSnapshotRepository(),
+      ),
     ],
     child: MaterialApp(theme: AppTheme.light(), home: const InsightsScreen()),
   );
@@ -145,4 +153,141 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
     expect(find.text('Your productivity journey starts here'), findsNothing);
   });
+
+  testWidgets('period selector navigates and returns to the current period', (
+    tester,
+  ) async {
+    final repository = _RecordingSnapshotRepository();
+    final now = DateTime.now();
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => [],
+        loadNotes: () async => [],
+        snapshotRepository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.queries.last, (
+      AnalyticsPeriod.dateKeyFor(now),
+      AnalyticsPeriod.dateKeyFor(now),
+    ));
+
+    await tester.tap(find.byTooltip('Previous day'));
+    await tester.pumpAndSettle();
+    final previousDay = DateTime(now.year, now.month, now.day - 1);
+    expect(repository.queries.last, (
+      AnalyticsPeriod.dateKeyFor(previousDay),
+      AnalyticsPeriod.dateKeyFor(previousDay),
+    ));
+
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(repository.queries.last, (
+      AnalyticsPeriod.dateKeyFor(DateTime.now()),
+      AnalyticsPeriod.dateKeyFor(DateTime.now()),
+    ));
+    final nextDayButton = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Next day',
+    );
+    expect(tester.widget<IconButton>(nextDayButton).onPressed, isNull);
+  });
+
+  testWidgets('shows partial snapshot coverage and the latest state only', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final week = AnalyticsPeriod(type: AnalyticsPeriodType.week, anchor: now);
+    final repository = _RecordingSnapshotRepository(
+      snapshots: [
+        _snapshot(
+          DateTime(
+            week.startDate.year,
+            week.startDate.month,
+            week.startDate.day,
+          ),
+          2,
+        ),
+        _snapshot(
+          DateTime(
+            week.startDate.year,
+            week.startDate.month,
+            week.startDate.day + 2,
+          ),
+          3,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => [],
+        loadNotes: () async => [],
+        snapshotRepository: repository,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Week'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Partial data'), findsOneWidget);
+    expect(find.text('2 of 7 days with snapshots.'), findsOneWidget);
+    expect(find.textContaining('Latest recorded state · '), findsOneWidget);
+    expect(find.text('Tasks'), findsOneWidget);
+    expect(find.text('3'), findsWidgets);
+    expect(
+      find.text(
+        'Showing the last snapshot in this period; metrics are not summed.',
+      ),
+      findsOneWidget,
+    );
+  });
+}
+
+class _RecordingSnapshotRepository implements InsightsSnapshotRepository {
+  _RecordingSnapshotRepository({this.snapshots = const []});
+
+  final List<InsightsSnapshot> snapshots;
+  final List<(String?, String?)> queries = [];
+
+  @override
+  Future<bool> saveIfAbsent(InsightsSnapshot snapshot) async => true;
+
+  @override
+  Future<InsightsSnapshot?> getForPeriodDate(String periodDate) async => null;
+
+  @override
+  Future<List<InsightsSnapshot>> getHistory({
+    String? fromPeriodDate,
+    String? toPeriodDate,
+  }) async {
+    queries.add((fromPeriodDate, toPeriodDate));
+    return snapshots.where((snapshot) {
+      return (fromPeriodDate == null ||
+              snapshot.periodDate.compareTo(fromPeriodDate) >= 0) &&
+          (toPeriodDate == null ||
+              snapshot.periodDate.compareTo(toPeriodDate) <= 0);
+    }).toList();
+  }
+}
+
+InsightsSnapshot _snapshot(DateTime capturedAt, int totalTasks) {
+  final periodDate = AnalyticsPeriod.dateKeyFor(capturedAt);
+  return InsightsSnapshot(
+    id: periodDate,
+    periodDate: periodDate,
+    capturedAt: capturedAt,
+    metricsSchemaVersion: 1,
+    totalTasks: totalTasks,
+    completedTasks: totalTasks,
+    pendingTasks: 0,
+    completionRate: totalTasks == 0 ? 0 : 1,
+    productivityScore: 0,
+    completedThisWeek: 0,
+    createdNotesThisWeek: 0,
+    weeklyProductivity: 0,
+    totalNotes: 0,
+    totalReminders: 0,
+    activeReminders: 0,
+    inactiveReminders: 0,
+  );
 }

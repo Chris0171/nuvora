@@ -94,8 +94,6 @@ Fase 12 — Insights reales
 
 12B — Historical Data
 
-Persistir snapshots necesarios.
-
 12C — Time Filters
 
 Día.
