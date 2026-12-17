@@ -142,7 +142,7 @@ void main() {
     expect(find.text('Pending'), findsOneWidget);
     expect(find.text('Consistency'), findsOneWidget);
     expect(find.text('Streak'), findsOneWidget);
-    expect(find.text('Uncategorized'), findsOneWidget);
+    expect(find.text('Uncategorized'), findsWidgets);
   });
 
   testWidgets('compares latest snapshots without claiming completion events', (
@@ -279,6 +279,7 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'Week'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Recorded completion state · week'), findsOneWidget);
     expect(find.text('Partial data'), findsOneWidget);
     expect(find.text('2 of 7 days with snapshots.'), findsOneWidget);
     expect(find.textContaining('Latest recorded state · '), findsOneWidget);

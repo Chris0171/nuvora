@@ -5,6 +5,7 @@ import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_provider.dart';
+import 'package:nuvora/features/insights/presentation/widgets/insights_charts_section.dart';
 import 'package:nuvora/features/insights/presentation/widgets/insights_period_section.dart';
 import 'package:nuvora/features/insights/presentation/widgets/productivity_metrics_section.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
@@ -102,6 +103,8 @@ class InsightsScreen extends ConsumerWidget {
                     const InsightsPeriodSection(),
                     const SizedBox(height: AppSpacing.md),
                     const ProductivityMetricsSection(),
+                    const SizedBox(height: AppSpacing.md),
+                    const InsightsChartsSection(),
                     const SizedBox(height: AppSpacing.md),
                     AnimatedContainer(
                       duration: AppMotion.duration,
