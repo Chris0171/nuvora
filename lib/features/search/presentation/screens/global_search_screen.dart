@@ -25,9 +25,11 @@ class GlobalSearchScreen extends ConsumerStatefulWidget {
 
 class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   static const Duration _debounceDuration = Duration(milliseconds: 300);
+  static const int _maxRecentQueries = 5;
   static final AppLogger _log = AppLogger('GlobalSearchScreen');
 
   final TextEditingController _queryController = TextEditingController();
+  final List<String> _recentQueries = <String>[];
   Timer? _debounce;
   String? _activeQuery;
   bool _isDebouncing = false;
@@ -61,20 +63,54 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
         _activeQuery = query;
         _isDebouncing = false;
       });
+      _rememberRecentQuery(query);
     });
   }
 
   void _submitQuery(String value) {
     _debounce?.cancel();
+    final query = value.trim();
     setState(() {
-      _activeQuery = value.trim();
+      _activeQuery = query;
       _isDebouncing = false;
     });
+    _rememberRecentQuery(query);
   }
 
   void _clearQuery() {
     _queryController.clear();
     _onQueryChanged('');
+  }
+
+  void _rememberRecentQuery(String query) {
+    final normalizedQuery = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (normalizedQuery.isEmpty) return;
+    final normalizedKey = normalizedQuery.toLowerCase();
+    setState(() {
+      _recentQueries.removeWhere(
+        (recent) => recent.toLowerCase() == normalizedKey,
+      );
+      _recentQueries.insert(0, normalizedQuery);
+      if (_recentQueries.length > _maxRecentQueries) {
+        _recentQueries.removeRange(_maxRecentQueries, _recentQueries.length);
+      }
+    });
+  }
+
+  void _repeatRecentQuery(String query) {
+    _queryController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    _submitQuery(query);
+  }
+
+  void _removeRecentQuery(String query) {
+    setState(() => _recentQueries.remove(query));
+  }
+
+  void _clearRecentQueries() {
+    setState(_recentQueries.clear);
   }
 
   @override
@@ -156,6 +192,9 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       if (_isDebouncing) {
         return const _SearchLoadingState();
       }
+      if (_queryController.text.trim().isEmpty) {
+        return _buildRecentSearches();
+      }
       return const _SearchMessageState(
         icon: Icons.search_rounded,
         title: 'Search everything',
@@ -164,11 +203,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     }
 
     if (_activeQuery!.isEmpty) {
-      return const _SearchMessageState(
-        icon: Icons.search_rounded,
-        title: 'Enter a search term',
-        description: 'Search tasks, notes, and reminders.',
-      );
+      return _buildRecentSearches();
     }
 
     final query = _activeQuery!;
@@ -176,10 +211,18 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
         .watch(globalSearchResultsProvider(query))
         .when(
           loading: () => const _SearchLoadingState(),
-          error: (error, stackTrace) => const _SearchMessageState(
+          error: (error, stackTrace) => _SearchMessageState(
             icon: Icons.error_outline_rounded,
             title: 'Search failed',
             description: 'The search could not be completed. Please try again.',
+            action: TextButton.icon(
+              key: const ValueKey('global-search-retry'),
+              onPressed: () {
+                ref.invalidate(globalSearchResultsProvider(query));
+              },
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry'),
+            ),
           ),
           data: (results) {
             if (results.isEmpty) {
@@ -188,6 +231,12 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                 title: 'No results found',
                 description:
                     'No matches for "$query". Try another search term.',
+                action: TextButton.icon(
+                  key: const ValueKey('global-search-clear-no-results'),
+                  onPressed: _clearQuery,
+                  icon: const Icon(Icons.clear_rounded),
+                  label: const Text('Clear search'),
+                ),
               );
             }
             return _SearchResultsList(
@@ -198,6 +247,15 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             );
           },
         );
+  }
+
+  Widget _buildRecentSearches() {
+    return _RecentSearchesState(
+      queries: _recentQueries,
+      onSelect: _repeatRecentQuery,
+      onRemove: _removeRecentQuery,
+      onClear: _clearRecentQueries,
+    );
   }
 
   Future<void> _openTask(Task task) async {
@@ -301,11 +359,13 @@ class _SearchMessageState extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.description,
+    this.action,
   });
 
   final IconData icon;
   final String title;
   final String description;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -338,12 +398,87 @@ class _SearchMessageState extends StatelessWidget {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  if (action != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    action!,
+                  ],
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RecentSearchesState extends StatelessWidget {
+  const _RecentSearchesState({
+    required this.queries,
+    required this.onSelect,
+    required this.onRemove,
+    required this.onClear,
+  });
+
+  final List<String> queries;
+  final ValueChanged<String> onSelect;
+  final ValueChanged<String> onRemove;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    if (queries.isEmpty) {
+      return const _SearchMessageState(
+        icon: Icons.search_rounded,
+        title: 'Search everything',
+        description: 'Find matching tasks, notes, and reminders.',
+      );
+    }
+
+    return ListView(
+      key: const ValueKey('global-search-recent-list'),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(
+            top: AppSpacing.sm,
+            bottom: AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Recent searches',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton.icon(
+                key: const ValueKey('global-search-clear-recent'),
+                onPressed: onClear,
+                icon: const Icon(Icons.clear_all_rounded),
+                label: const Text('Clear all'),
+              ),
+            ],
+          ),
+        ),
+        for (final query in queries)
+          ListTile(
+            key: ValueKey('global-search-recent-$query'),
+            minTileHeight: 56,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.history_rounded),
+            title: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis),
+            onTap: () => onSelect(query),
+            trailing: IconButton(
+              key: ValueKey('global-search-remove-recent-$query'),
+              tooltip: 'Remove "$query" from recent searches',
+              onPressed: () => onRemove(query),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+      ],
     );
   }
 }
