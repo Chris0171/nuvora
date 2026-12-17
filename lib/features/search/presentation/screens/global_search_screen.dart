@@ -33,12 +33,34 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
   Timer? _debounce;
   String? _activeQuery;
   bool _isDebouncing = false;
+  bool? _isTabActive;
 
   @override
   void dispose() {
     _debounce?.cancel();
     _queryController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final wasTabActive = _isTabActive;
+    final isTabActive = TickerMode.valuesOf(context).enabled;
+    _isTabActive = isTabActive;
+
+    final query = _activeQuery;
+    if (wasTabActive != false ||
+        !isTabActive ||
+        query == null ||
+        query.isEmpty) {
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isTabActive != true || _activeQuery != query) return;
+      ref.invalidate(globalSearchResultsProvider(query));
+    });
   }
 
   void _onQueryChanged(String value) {

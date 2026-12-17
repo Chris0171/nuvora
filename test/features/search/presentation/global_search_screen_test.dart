@@ -283,6 +283,57 @@ void main() {
     expect(find.text('New result'), findsOneWidget);
   });
 
+  testWidgets(
+    'refreshes current results when the IndexedStack tab is revisited',
+    (tester) async {
+      final activeTab = ValueNotifier<bool>(true);
+      addTearDown(activeTab.dispose);
+      var revision = 0;
+      var searchCount = 0;
+      final controller = _FakeGlobalSearchController((_) async {
+        searchCount++;
+        return _results(
+          tasks: [
+            _task.copyWith(
+              title: revision == 0 ? 'Original result' : 'Updated result',
+            ),
+          ],
+        );
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            globalSearchControllerProvider.overrideWithValue(controller),
+          ],
+          child: MaterialApp(
+            home: ValueListenableBuilder<bool>(
+              valueListenable: activeTab,
+              child: const GlobalSearchScreen(),
+              builder: (context, isActive, child) {
+                return TickerMode(enabled: isActive, child: child!);
+              },
+            ),
+          ),
+        ),
+      );
+
+      await _search(tester, 'item');
+      expect(find.text('Original result'), findsOneWidget);
+      expect(searchCount, 1);
+
+      revision = 1;
+      activeTab.value = false;
+      await tester.pumpAndSettle();
+      activeTab.value = true;
+      await tester.pumpAndSettle();
+
+      expect(searchCount, 2);
+      expect(find.text('Updated result'), findsOneWidget);
+      expect(find.text('Original result'), findsNothing);
+    },
+  );
+
   testWidgets('shows grouped categories and result counts', (tester) async {
     final semanticsHandle = tester.ensureSemantics();
     await tester.pumpWidget(

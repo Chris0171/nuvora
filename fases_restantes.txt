@@ -85,10 +85,6 @@ Buscar Tasks + Notes + Reminders.
 
 11E — Search UX
 
-Historial/recent search si aporta.
-Empty states.
-Resultados agrupados.
-
 11F — QA
 
 📊 BLOQUE 9 — Insights
