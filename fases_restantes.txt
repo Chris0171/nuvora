@@ -109,24 +109,13 @@ Fase 13
 
 13A — Onboarding Persistence
 
-Guardar si ya fue completado.
-
 13B — Personalization
-
-Objetivo del usuario.
-Preferencias iniciales.
 
 13C — First Task
 
-Guiar al usuario hacia su primera tarea.
-
 13D — First Reminder
 
-Introducir reminders.
-
-13E — First-Week Experience
-
-Preparar el loop de productividad.
+13E — First-Week Experience+
 
 13F — Onboarding QA
 

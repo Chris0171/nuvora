@@ -3,6 +3,7 @@ import 'package:nuvora/features/settings/data/datasources/settings_local_datasou
 import 'package:nuvora/features/settings/data/datasources/sqlite_settings_local_datasource.dart';
 import 'package:nuvora/features/settings/data/repositories/settings_repository_impl.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
 
 final settingsLocalDataSourceProvider = Provider<SettingsLocalDataSource>(
@@ -16,11 +17,13 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
 );
 
 class SettingsController extends AsyncNotifier<UserSettings> {
+  Future<void> _pendingUpdate = Future.value();
+
   @override
   Future<UserSettings> build() =>
       ref.watch(settingsRepositoryProvider).getSettings();
 
-  Future<void> saveSettings(UserSettings settings) async {
+  Future<void> _persistSettings(UserSettings settings) async {
     final previous = state;
     state = const AsyncLoading<UserSettings>().copyWithPrevious(previous);
     try {
@@ -35,21 +38,75 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     }
   }
 
+  Future<void> _enqueue(Future<void> Function() operation) {
+    final result = _pendingUpdate.then((_) => operation());
+    // Keep the queue usable after a failure; the caller still receives result.
+    _pendingUpdate = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
+
+  Future<void> saveSettings(UserSettings settings) =>
+      _enqueue(() => _persistSettings(settings));
+
+  Future<void> updateUserGoal(UserGoalSelection? goal) => _enqueue(() async {
+    final current = state.valueOrNull ?? await future;
+    if (current.userGoal == goal) return;
+    await _persistSettings(
+      current.copyWith(userGoal: goal, clearUserGoal: goal == null),
+    );
+  });
+
+  Future<void> completeOnboarding({DateTime? now}) => _enqueue(() async {
+    final current = state.valueOrNull ?? await future;
+    if (current.hasCompletedOnboarding) return;
+    final localNow = (now ?? DateTime.now()).toLocal();
+    await _persistSettings(
+      current.copyWith(
+        hasCompletedOnboarding: true,
+        firstWeekStartDate:
+            current.firstWeekStartDate ??
+            DateTime.utc(localNow.year, localNow.month, localNow.day),
+      ),
+    );
+  });
+
+  Future<void> dismissFirstWeekSuggestion(FirstWeekSuggestion suggestion) =>
+      _enqueue(() async {
+        final current = state.valueOrNull ?? await future;
+        if (current.hasDismissedFirstWeekSuggestion(suggestion)) return;
+        await _persistSettings(
+          current.copyWith(
+            dismissedFirstWeekSuggestions:
+                current.dismissedFirstWeekSuggestions | suggestion.bit,
+          ),
+        );
+      });
+
   Future<void> updateSettings({
     ThemePreference? themePreference,
     AccentColorPreference? accentColor,
     bool? notificationsEnabled,
     String? language,
-  }) async {
-    final repository = ref.read(settingsRepositoryProvider);
-    final current = state.valueOrNull ?? await repository.getSettings();
-    await saveSettings(
-      current.copyWith(
-        themePreference: themePreference,
-        accentColor: accentColor,
-        notificationsEnabled: notificationsEnabled,
-        language: language,
-      ),
+    bool? hasCompletedOnboarding,
+  }) => _enqueue(() async {
+    final current = state.valueOrNull ?? await future;
+    final updated = current.copyWith(
+      themePreference: themePreference,
+      accentColor: accentColor,
+      notificationsEnabled: notificationsEnabled,
+      language: language,
+      hasCompletedOnboarding: hasCompletedOnboarding,
     );
-  }
+    if (updated.themePreference == current.themePreference &&
+        updated.accentColor == current.accentColor &&
+        updated.notificationsEnabled == current.notificationsEnabled &&
+        updated.language == current.language &&
+        updated.hasCompletedOnboarding == current.hasCompletedOnboarding) {
+      return;
+    }
+    await _persistSettings(updated);
+  });
 }

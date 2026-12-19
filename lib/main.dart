@@ -8,6 +8,8 @@ import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_period_provider.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
+import 'package:nuvora/features/onboarding/presentation/screens/first_task_screen.dart';
+import 'package:nuvora/features/onboarding/presentation/screens/first_reminder_screen.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
@@ -28,6 +30,8 @@ void main() async {
   runApp(const ProviderScope(child: MyApp()));
 }
 
+enum _OnboardingStep { welcome, task, reminder }
+
 class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
@@ -37,7 +41,9 @@ class MyApp extends ConsumerStatefulWidget {
 
 class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   static const bool _isTestEnvironment = bool.fromEnvironment('FLUTTER_TEST');
-  bool _didCompleteOnboarding = _isTestEnvironment;
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  bool _savingOnboarding = false;
+  _OnboardingStep _onboardingStep = _OnboardingStep.welcome;
   late final ProviderSubscription<AsyncValue<NotificationPermissionStatus>> _permissionSubscription;
   late final ProviderSubscription<AsyncValue<UserSettings>> _settingsSubscription;
   NotificationPermissionStatus? _lastPermission;
@@ -118,6 +124,29 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _completeOnboarding() async {
+    if (_savingOnboarding) return;
+    _savingOnboarding = true;
+    try {
+      await ref
+          .read(userSettingsProvider.notifier)
+          .completeOnboarding();
+    } catch (error, stack) {
+      const AppLogger(
+        'main',
+      ).error('Could not save onboarding state', error, stack);
+      if (mounted) {
+        _messengerKey.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text('Could not save progress. Please try again.'),
+          ),
+        );
+      }
+    } finally {
+      _savingOnboarding = false;
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -136,7 +165,8 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(userSettingsProvider).valueOrNull;
+    final settingsAsync = ref.watch(userSettingsProvider);
+    final settings = settingsAsync.valueOrNull;
     final themePreference = settings?.themePreference ?? ThemePreference.system;
     final themeMode = switch (themePreference) {
       ThemePreference.system => ThemeMode.system,
@@ -153,11 +183,45 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       theme: buildAppTheme(seedColor: seedColor),
       darkTheme: buildDarkAppTheme(seedColor: seedColor),
       themeMode: themeMode,
-      home: _didCompleteOnboarding
+      scaffoldMessengerKey: _messengerKey,
+      home: settings == null
+          ? settingsAsync.hasError
+                ? Scaffold(
+                    body: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Could not load settings.'),
+                          TextButton(
+                            onPressed: () =>
+                                ref.invalidate(userSettingsProvider),
+                            child: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : const Scaffold(
+                    body: Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: 'Loading settings',
+                      ),
+                    ),
+                  )
+          : settings.hasCompletedOnboarding
           ? const AppShell()
+          : _onboardingStep == _OnboardingStep.reminder
+          ? FirstReminderScreen(onFinish: _completeOnboarding)
+          : _onboardingStep == _OnboardingStep.task
+          ? FirstTaskScreen(
+              onFinish: () async =>
+                  setState(() => _onboardingStep = _OnboardingStep.reminder),
+            )
           : OnboardingScreen(
-              onSkip: () => setState(() => _didCompleteOnboarding = true),
-              onComplete: () => setState(() => _didCompleteOnboarding = true),
+              onSkip: () =>
+                  setState(() => _onboardingStep = _OnboardingStep.task),
+              onComplete: () =>
+                  setState(() => _onboardingStep = _OnboardingStep.task),
             ),
       debugShowCheckedModeBanner: false,
     );

@@ -11,6 +11,7 @@ import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/settings/application/data_export_service.dart';
 import 'package:nuvora/features/settings/data/datasources/sqlite_settings_local_datasource.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 import 'package:nuvora/features/tasks/data/datasources/sqlite_category_datasource.dart';
 import 'package:nuvora/features/tasks/data/datasources/sqlite_task_datasource.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
@@ -107,11 +108,18 @@ void main() {
       ),
     );
     await settings.saveSettings(
-      const UserSettings(
+      UserSettings(
         themePreference: ThemePreference.dark,
         accentColor: AccentColorPreference.teal,
         notificationsEnabled: false,
         language: 'es',
+        hasCompletedOnboarding: true,
+        firstWeekStartDate: DateTime(2025, 6, 6),
+        dismissedFirstWeekSuggestions: 3,
+        userGoal: UserGoalSelection(
+          goal: UserGoal.other,
+          customDescription: 'Plan projects',
+        ),
       ),
     );
 
@@ -145,7 +153,7 @@ void main() {
       'categories': 1,
       'notes': 2,
       'reminders': 4,
-      'settings': 3,
+      'settings': 6,
     });
     expect(export.fileName, 'nuvora-export-2025-06-07T08-09-10-000Z.json');
     expect(data['categories'], [
@@ -179,6 +187,11 @@ void main() {
     expect(data['settings'], {
       'themePreference': 'dark',
       'accentColor': 'teal',
+      'hasCompletedOnboarding': true,
+      'primaryGoal': 'other',
+      'customGoal': 'Plan projects',
+      'firstWeekStartDate': '2025-06-06',
+      'dismissedFirstWeekSuggestions': 3,
       'notificationsEnabled': false,
       'language': 'es',
     });

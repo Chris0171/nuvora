@@ -25,6 +25,7 @@ class MainShell extends AppShell {
 
 class _AppShellState extends State<AppShell> {
   static const _tasksDestinationIndex = 1;
+  static const _insightsDestinationIndex = 3;
   static const _calendarDestinationIndex = 4;
 
   static const _destinations = [
@@ -41,6 +42,7 @@ class _AppShellState extends State<AppShell> {
   ];
 
   int _selectedIndex = 0;
+  int _calendarRevision = 0;
 
   late final List<Widget> _screens;
 
@@ -48,7 +50,12 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _screens = [
-      const HomeScreen(),
+      HomeScreen(
+        onOpenTasks: () => _selectDestination(_tasksDestinationIndex),
+        onOpenCalendar: () => _selectDestination(_calendarDestinationIndex),
+        onPlanTomorrow: _planTomorrow,
+        onOpenInsights: () => _selectDestination(_insightsDestinationIndex),
+      ),
       const TasksScreen(),
       const NotesScreen(),
       InsightsScreen(
@@ -64,6 +71,18 @@ class _AppShellState extends State<AppShell> {
   void _selectDestination(int index) {
     if (index == _selectedIndex) return;
     setState(() => _selectedIndex = index);
+  }
+
+  void _planTomorrow() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    setState(() {
+      _screens[_calendarDestinationIndex] = CalendarScreen(
+        key: ValueKey('calendar-plan-${_calendarRevision++}'),
+        initialDate: tomorrow,
+      );
+      _selectedIndex = _calendarDestinationIndex;
+    });
   }
 
   @override

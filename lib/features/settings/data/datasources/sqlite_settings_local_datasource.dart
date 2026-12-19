@@ -1,6 +1,7 @@
 import 'package:nuvora/core/database/sqlite_datasource_base.dart';
 import 'package:nuvora/features/settings/data/datasources/settings_local_datasource.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
@@ -13,7 +14,7 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   String get databaseName => 'nuvora_settings.db';
 
   @override
-  int get databaseVersion => 3;
+  int get databaseVersion => 6;
 
   @override
   String get tableName => 'user_settings';
@@ -28,7 +29,13 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
         theme_mode TEXT NOT NULL DEFAULT 'system'
           CHECK (theme_mode IN ('system', 'light', 'dark')),
         accent_color TEXT NOT NULL DEFAULT 'blue'
-          CHECK (accent_color IN ('indigo', 'blue', 'teal', 'violet', 'rose'))
+          CHECK (accent_color IN ('indigo', 'blue', 'teal', 'violet', 'rose')),
+        has_completed_onboarding INTEGER NOT NULL DEFAULT 0
+          CHECK (has_completed_onboarding IN (0, 1)),
+        primary_goal TEXT,
+        custom_goal TEXT,
+        first_week_start_date TEXT,
+        dismissed_first_week_suggestions INTEGER NOT NULL DEFAULT 0
       )
     ''');
   }
@@ -57,6 +64,25 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
           CHECK (accent_color IN ('indigo', 'blue', 'teal', 'violet', 'rose'))
       ''');
     }
+    if (oldVersion < 4) {
+      await db.execute('''
+        ALTER TABLE $tableName
+        ADD COLUMN has_completed_onboarding INTEGER NOT NULL DEFAULT 0
+          CHECK (has_completed_onboarding IN (0, 1))
+      ''');
+    }
+    if (oldVersion < 5) {
+      await db.execute('ALTER TABLE $tableName ADD COLUMN primary_goal TEXT');
+      await db.execute('ALTER TABLE $tableName ADD COLUMN custom_goal TEXT');
+    }
+    if (oldVersion < 6) {
+      await db.execute(
+        'ALTER TABLE $tableName ADD COLUMN first_week_start_date TEXT',
+      );
+      await db.execute(
+        'ALTER TABLE $tableName ADD COLUMN dismissed_first_week_suggestions INTEGER NOT NULL DEFAULT 0',
+      );
+    }
   }
 
   @override
@@ -75,7 +101,46 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
       accentColor: _accentColorFromValue(row['accent_color'] as String?),
       notificationsEnabled: (row['notifications_enabled'] as int? ?? 1) == 1,
       language: row['language'] as String? ?? 'en',
+      hasCompletedOnboarding:
+          (row['has_completed_onboarding'] as int? ?? 0) == 1,
+      userGoal: _goalFromRow(row),
+      firstWeekStartDate: _firstWeekDateFromValue(
+        row['first_week_start_date'] as String?,
+      ),
+      dismissedFirstWeekSuggestions:
+          row['dismissed_first_week_suggestions'] as int? ?? 0,
     );
+  }
+
+  DateTime? _firstWeekDateFromValue(String? value) {
+    if (value == null) return null;
+    final date = DateTime.tryParse(value);
+    if (date == null || firstWeekDateKey(date) != value) {
+      logger.warning(
+        'Invalid first-week start date; experience unavailable',
+        value,
+      );
+      return null;
+    }
+    return DateTime.utc(date.year, date.month, date.day);
+  }
+
+  UserGoalSelection? _goalFromRow(Map<String, Object?> row) {
+    final goalName = row['primary_goal'] as String?;
+    final description = row['custom_goal'] as String?;
+    if (goalName == null && description == null) return null;
+    final goals = UserGoal.values.where((goal) => goal.name == goalName);
+    if (goals.isEmpty) {
+      throw FormatException('Stored user goal is invalid');
+    }
+    try {
+      return UserGoalSelection(
+        goal: goals.single,
+        customDescription: description,
+      );
+    } on ArgumentError catch (error) {
+      throw FormatException('Stored user goal is invalid', error);
+    }
   }
 
   AccentColorPreference _accentColorFromValue(String? value) {
@@ -104,6 +169,14 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
       'language': settings.language,
       'theme_mode': settings.themePreference.name,
       'accent_color': settings.accentColor.name,
+      'has_completed_onboarding': settings.hasCompletedOnboarding ? 1 : 0,
+      'primary_goal': settings.userGoal?.goal.name,
+      'custom_goal': settings.userGoal?.customDescription,
+      'first_week_start_date': settings.firstWeekStartDate == null
+          ? null
+          : firstWeekDateKey(settings.firstWeekStartDate!),
+      'dismissed_first_week_suggestions':
+          settings.dismissedFirstWeekSuggestions,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

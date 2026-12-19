@@ -53,7 +53,16 @@ class ReminderNotificationScheduler {
   Future<void> _tail = Future.value();
 
   Future<void> synchronize({bool forceReschedule = false}) {
-    final operation = _tail.then((_) => _reconcile(forceReschedule));
+    return _enqueue(forceReschedule, reportFailures: false);
+  }
+
+  Future<void> synchronizeReportingFailures() =>
+      _enqueue(false, reportFailures: true);
+
+  Future<void> _enqueue(bool forceReschedule, {required bool reportFailures}) {
+    final operation = _tail.then(
+      (_) => _reconcile(forceReschedule, reportFailures: reportFailures),
+    );
     _tail = operation.then<void>(
       (_) {},
       onError: (Object error, StackTrace stack) {
@@ -63,7 +72,10 @@ class ReminderNotificationScheduler {
     return operation;
   }
 
-  Future<void> _reconcile(bool forceReschedule) async {
+  Future<void> _reconcile(
+    bool forceReschedule, {
+    required bool reportFailures,
+  }) async {
     if (kIsWeb ||
         (platform != TargetPlatform.android && platform != TargetPlatform.iOS)) {
       return;
@@ -99,6 +111,7 @@ class ReminderNotificationScheduler {
     final capacity = (limit - foreignIds.length).clamp(0, limit);
     final now = _clock();
     final desired = <_Occurrence>[];
+    final failedOwners = <String>{};
     if (enabled &&
         permission == NotificationPermissionStatus.granted &&
         capacity > 0) {
@@ -153,6 +166,7 @@ class ReminderNotificationScheduler {
             _nextOccurrences(reminder, repeat, location, now, capacity),
           );
         } catch (error, stack) {
+          failedOwners.add(reminder.id);
           _log.error('Could not calculate reminder occurrences', error, stack);
         }
       }
@@ -170,7 +184,6 @@ class ReminderNotificationScheduler {
     final desiredByKey = {
       for (final occurrence in selected) occurrence.key: occurrence,
     };
-    final failedOwners = <String>{};
     for (final entry in owned.entries) {
       final occurrence = desiredByKey[entry.value];
       final current = byId[entry.key]!;
@@ -237,9 +250,9 @@ class ReminderNotificationScheduler {
         }
       }
     }
-    if (!enabled && failedOwners.isNotEmpty) {
+    if ((!enabled || reportFailures) && failedOwners.isNotEmpty) {
       throw StateError(
-        'Could not cancel notifications for ${failedOwners.length} reminders',
+        'Could not synchronize notifications for ${failedOwners.length} reminders',
       );
     }
   }

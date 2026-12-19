@@ -138,6 +138,13 @@ class DataExportService implements UserDataExportService {
     'accentColor': settings.accentColor.name,
     'notificationsEnabled': settings.notificationsEnabled,
     'language': settings.language,
+    'hasCompletedOnboarding': settings.hasCompletedOnboarding,
+    'primaryGoal': settings.userGoal?.goal.name,
+    'customGoal': settings.userGoal?.customDescription,
+    'firstWeekStartDate': settings.firstWeekStartDate == null
+        ? null
+        : firstWeekDateKey(settings.firstWeekStartDate!),
+    'dismissedFirstWeekSuggestions': settings.dismissedFirstWeekSuggestions,
   };
 
   String? _dateToJson(DateTime? value) => value?.toUtc().toIso8601String();

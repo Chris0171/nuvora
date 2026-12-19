@@ -15,6 +15,56 @@ presentation/    → UI screens, widgets, state management bindings
 
 ---
 
+## Onboarding state
+
+The existing settings database stores `hasCompletedOnboarding`, defaulting to
+false for new and upgraded installations. Settings schema version 4 adds the
+column without altering other preferences. The settings controller serializes
+updates and exposes loading and errors through `userSettingsProvider`.
+Startup waits for settings; completing or skipping onboarding saves the flag
+before opening the app. A failed read or write can be retried. Resetting the
+flag through `updateSettings(hasCompletedOnboarding: false)` makes onboarding
+pending again. Existing installations are not marked complete automatically.
+
+Settings schema version 5 stores an optional, user-declared primary goal and
+an optional short description for "Other". It is not a productivity metric,
+does not restrict functionality, and can influence the order of first-week
+suggestions. The final welcome page offers the existing optional goal, theme and
+accent controls, saving their selections through Settings. Skipping welcome
+leaves the existing preferences unchanged. The custom goal description requires
+its explicit save action. No calendar, reminder, or task defaults are inferred.
+
+After the welcome, the first-task step opens the existing task creation form.
+Saving a task or skipping it leads to the optional first-reminder step, which
+uses the existing reminder form and can link an active task. Notification
+permission is requested only after an explicit action; reminders can be saved
+without permission. The existing scheduler checks permissions and Settings,
+and reports reconciliation failures without deleting saved reminders.
+Saving or skipping the reminder completes onboarding through Settings.
+Cancelling either form leaves onboarding pending. If completion fails after
+saving a reminder, the user can retry without creating another one. That retry
+state is in memory only: after a restart onboarding remains pending, while
+previously saved tasks and reminders remain available.
+
+Settings schema version 6 records a local calendar start date atomically with
+onboarding completion and stores dismissed first-week suggestions. The seven
+calendar dates beginning with completion are the first week, independent of
+daylight-saving changes. Existing completed users without a start date are not
+enrolled retroactively; resetting onboarding does not restart an existing week.
+Native database restore preserves these values. The JSON export includes them,
+but Nuvora currently has no JSON restore/import feature.
+
+During that week Home uses existing tasks and reminders for current pending,
+completed, due-today, and reminder counts. Distinct creation dates of surviving
+tasks and reminders provide a lower bound on recorded activity days; missing
+dates are unknown, not inactive. Opening the app and snapshot capture are not
+activity. Completion dates are not available, so Home does not claim a task
+was completed today. Suggestions are contextual, dismissible, and acknowledged
+when opened; they do not modify tasks or reminders. Existing Insights snapshots
+are point-in-time state and are not treated as an activity log.
+
+---
+
 ## Reminder notifications
 
 SQLite reminders are the source of truth. Reminder changes trigger an

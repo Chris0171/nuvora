@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
+import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
+import 'package:nuvora/features/onboarding/presentation/widgets/user_goal_picker.dart';
+import 'package:nuvora/features/settings/presentation/widgets/appearance_preference_pickers.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -58,10 +61,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       widget.onComplete();
       return;
     }
-    await _controller.nextPage(
-      duration: const Duration(milliseconds: 340),
-      curve: Curves.easeOutCubic,
-    );
+    if (AppMotion.prefersReducedMotion(context)) {
+      _controller.jumpToPage(_index + 1);
+    } else {
+      await _controller.nextPage(
+        duration: const Duration(milliseconds: 340),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
@@ -107,37 +114,45 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         itemCount: _pages.length,
                         onPageChanged: (value) =>
                             setState(() => _index = value),
-                        itemBuilder: (context, i) =>
-                            _OnboardingPage(data: _pages[i]),
+                        itemBuilder: (context, i) => _OnboardingPage(
+                          data: _pages[i],
+                          showPreferences: i == _pages.length - 1,
+                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
                       children: [
-                        Expanded(
-                          child: Row(
-                            children: List.generate(_pages.length, (i) {
-                              final selected = i == _index;
-                              return AnimatedContainer(
-                                duration: const Duration(milliseconds: 260),
-                                margin: const EdgeInsets.only(
-                                  right: AppSpacing.sm,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List.generate(_pages.length, (i) {
+                            final selected = i == _index;
+                            return AnimatedContainer(
+                              duration: AppMotion.resolvedDuration(
+                                context,
+                                const Duration(milliseconds: 260),
+                              ),
+                              margin: const EdgeInsets.only(
+                                right: AppSpacing.sm,
+                              ),
+                              width: selected ? 28 : 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? context.appPrimary
+                                    : context.appTextTertiary.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.full,
                                 ),
-                                width: selected ? 28 : 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? context.appPrimary
-                                      : context.appTextTertiary.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.full,
-                                  ),
-                                ),
-                              );
-                            }),
-                          ),
+                              ),
+                            );
+                          }),
                         ),
                         SizedBox(
                           height: 52,
@@ -164,14 +179,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _OnboardingPage extends StatelessWidget {
-  const _OnboardingPage({required this.data});
+  const _OnboardingPage({required this.data, required this.showPreferences});
 
   final _OnboardingPageData data;
+  final bool showPreferences;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 260),
+      duration: AppMotion.resolvedDuration(
+        context,
+        const Duration(milliseconds: 260),
+      ),
       switchInCurve: Curves.easeOutCubic,
       child: SingleChildScrollView(
         key: ValueKey(data.title),
@@ -231,6 +250,14 @@ class _OnboardingPage extends StatelessWidget {
                 title: 'Notes',
                 subtitle: 'Capture ideas before they disappear.',
               ),
+            ],
+            if (showPreferences) ...[
+              const SizedBox(height: AppSpacing.xl),
+              const UserGoalPicker(),
+              const SizedBox(height: AppSpacing.lg),
+              const ThemePreferencePicker(),
+              const SizedBox(height: AppSpacing.lg),
+              const AccentColorPicker(),
             ],
           ],
         ),

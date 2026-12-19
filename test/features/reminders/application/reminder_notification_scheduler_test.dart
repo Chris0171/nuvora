@@ -340,6 +340,19 @@ void main() {
     expect(await repository.getReminderById('cancel-failure'), isNotNull);
   });
 
+  test('opt-in reporting exposes scheduling failures without losing reminders', () async {
+    notifications.failSchedule = true;
+    await controller.createReminder(_reminder('onboarding-failure'));
+    await waitForMutationSync();
+    await expectLater(scheduler.synchronizeReportingFailures(), throwsStateError);
+    expect(await repository.getReminderById('onboarding-failure'), isNotNull);
+    notifications.failSchedule = false;
+    await scheduler.synchronizeReportingFailures();
+    expect(notifications.pending, hasLength(1));
+    await scheduler.synchronizeReportingFailures();
+    expect(notifications.scheduled, hasLength(1));
+  });
+
   test('preserves saved changes and retries after notification failures', () async {
     notifications.failSchedule = true;
     await controller.createReminder(_reminder('failure'));

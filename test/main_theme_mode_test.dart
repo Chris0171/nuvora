@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
+import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
+import 'package:nuvora/features/notes/application/controllers/note_controller.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
@@ -16,6 +18,9 @@ import 'package:nuvora/features/settings/domain/repositories/settings_repository
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/main.dart';
 import 'package:nuvora/services/permission_service.dart';
+
+import 'support/noop_insights_snapshot_controller.dart';
+import 'support/empty_note_repository.dart';
 
 class _MemorySettingsRepository implements SettingsRepository {
   UserSettings settings = const UserSettings();
@@ -171,6 +176,12 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(settingsRepository),
+        noteControllerProvider.overrideWithValue(
+          NoteController(repository: EmptyNoteRepository()),
+        ),
+        insightsSnapshotControllerProvider.overrideWithValue(
+          NoopInsightsSnapshotController(),
+        ),
         notificationPermissionProvider.overrideWith(
           (ref) => Completer<NotificationPermissionStatus>().future,
         ),
@@ -188,6 +199,15 @@ void main() {
     await tester.pump();
     if (find.text('Welcome to Nuvora').evaluate().isNotEmpty) {
       await tester.tap(find.text('Skip'));
+      for (var index = 0; index < 10; index++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      await tester.tap(find.text('Skip for now'));
+      for (var index = 0; index < 10; index++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      await tester.ensureVisible(find.text('Skip reminder'));
+      await tester.tap(find.text('Skip reminder'));
       for (var index = 0; index < 10; index++) {
         await tester.pump(const Duration(milliseconds: 80));
       }

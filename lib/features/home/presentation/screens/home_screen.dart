@@ -7,6 +7,9 @@ import 'package:nuvora/features/insights/domain/services/task_recommendation_ser
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
+import 'package:nuvora/features/onboarding/presentation/widgets/first_week_panel.dart';
+import 'package:nuvora/features/onboarding/domain/first_week_experience.dart';
+import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
@@ -15,7 +18,18 @@ import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 
 class HomeScreen extends ConsumerWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    this.onOpenTasks,
+    this.onOpenCalendar,
+    this.onPlanTomorrow,
+    this.onOpenInsights,
+  });
+
+  final VoidCallback? onOpenTasks;
+  final VoidCallback? onOpenCalendar;
+  final VoidCallback? onPlanTomorrow;
+  final VoidCallback? onOpenInsights;
 
   String _greetingLabel() {
     final hour = DateTime.now().hour;
@@ -44,6 +58,9 @@ class HomeScreen extends ConsumerWidget {
 
     final tasksAsync = ref.watch(tasksProvider);
     final notesAsync = ref.watch(notesProvider);
+    final settings = onOpenTasks == null
+        ? null
+        : ref.watch(userSettingsProvider).valueOrNull;
     if (!tasksAsync.hasValue || !notesAsync.hasValue) {
       final failedSources = [
         if (tasksAsync.hasError) 'tasks',
@@ -77,6 +94,8 @@ class HomeScreen extends ConsumerWidget {
     final tasks = tasksAsync.valueOrNull ?? const <Task>[];
     final notes = notesAsync.valueOrNull ?? const <Note>[];
     final now = DateTime.now();
+    final inFirstWeek = settings?.hasCompletedOnboarding == true &&
+        FirstWeekExperience.dayNumber(settings?.firstWeekStartDate, now) != null;
 
     final dueToday = tasks
       .where((task) => task.dueDate != null && _isSameDay(task.dueDate!, now))
@@ -130,6 +149,19 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
+                  if (settings?.firstWeekStartDate != null &&
+                      onOpenTasks != null &&
+                      onOpenCalendar != null &&
+                      onPlanTomorrow != null &&
+                      onOpenInsights != null)
+                    FirstWeekPanel(
+                      settings: settings!,
+                      tasks: tasks,
+                      onOpenTasks: onOpenTasks!,
+                      onOpenCalendar: onOpenCalendar!,
+                      onPlanTomorrow: onPlanTomorrow!,
+                      onOpenInsights: onOpenInsights!,
+                    ),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(AppSpacing.lg),
@@ -291,7 +323,9 @@ class HomeScreen extends ConsumerWidget {
                                   icon: Icons.task_alt,
                                   title: task.title,
                                   subtitle: task.isCompleted
-                                      ? 'Completed today: $dueToday due'
+                                      ? inFirstWeek
+                                            ? 'Completed task'
+                                            : 'Completed today: $dueToday due'
                                       : 'Task updated',
                                 ),
                               ),
