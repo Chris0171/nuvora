@@ -7,10 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
+import 'package:nuvora/core/database/sqlite_datasource_base.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
 import 'package:nuvora/features/notes/application/controllers/note_controller.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
+import 'package:nuvora/features/notes/data/datasources/sqlite_note_datasource.dart';
+import 'package:nuvora/features/notes/domain/entities/note.dart';
+import 'package:nuvora/features/onboarding/application/onboarding_recovery_provider.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/first_task_screen.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/first_reminder_screen.dart';
@@ -33,8 +37,10 @@ import 'package:nuvora/features/tasks/application/controllers/category_provider.
 import 'package:nuvora/features/tasks/application/controllers/task_controller.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/data/datasources/task_datasource.dart';
+import 'package:nuvora/features/tasks/data/datasources/sqlite_category_datasource.dart';
 import 'package:nuvora/features/tasks/data/datasources/sqlite_task_datasource.dart';
 import 'package:nuvora/features/tasks/data/repositories/task_repository_impl.dart';
+import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/main.dart';
 import 'package:path/path.dart' as p;
@@ -49,6 +55,7 @@ class _SettingsRepository implements SettingsRepository {
   Completer<UserSettings>? load;
   bool failRead = false;
   bool failWrite = false;
+  int? failOnWriteNumber;
   int writes = 0;
   Completer<void>? writeGate;
 
@@ -62,7 +69,9 @@ class _SettingsRepository implements SettingsRepository {
   Future<void> saveSettings(UserSettings value) async {
     writes++;
     await writeGate?.future;
-    if (failWrite) throw const SettingsStorageException('Write failed');
+    if (failWrite || writes == failOnWriteNumber) {
+      throw const SettingsStorageException('Write failed');
+    }
     settings = value;
   }
 }
@@ -70,6 +79,7 @@ class _SettingsRepository implements SettingsRepository {
 class _TaskDataSource extends Fake implements TaskDataSource {
   final tasks = <Task>[];
   bool failWrite = false;
+  bool failRead = false;
 
   @override
   Future<void> createTask(Task task) async {
@@ -78,7 +88,10 @@ class _TaskDataSource extends Fake implements TaskDataSource {
   }
 
   @override
-  Future<List<Task>> getTasks() async => List.of(tasks);
+  Future<List<Task>> getTasks() async {
+    if (failRead) throw StateError('Task read failed');
+    return List.of(tasks);
+  }
 
   @override
   Future<List<Task>> getActiveTasks() async => List.of(tasks);
@@ -102,6 +115,14 @@ class _ReminderDataSource extends Fake implements ReminderDataSource {
   Future<List<Reminder>> getReminders({DateTime? from, DateTime? to}) async {
     if (failRead) throw StateError('Reminder read failed');
     return List.of(reminders);
+  }
+
+  @override
+  Future<Reminder?> getReminderById(String reminderId) async {
+    for (final reminder in reminders) {
+      if (reminder.id == reminderId) return reminder;
+    }
+    return null;
   }
 }
 
@@ -142,9 +163,9 @@ class _PermissionService extends Fake implements PermissionService {
 }
 
 ProviderContainer _container(
-  _SettingsRepository repository, {
-  _TaskDataSource? taskDataSource,
-  _ReminderDataSource? reminderDataSource,
+  SettingsRepository repository, {
+  TaskDataSource? taskDataSource,
+  ReminderDataSource? reminderDataSource,
   _Scheduler? scheduler,
   _PermissionService? permissions,
 }) => ProviderContainer(
@@ -205,7 +226,939 @@ Future<void> _saveReminder(WidgetTester tester, String title) async {
   await tester.pumpAndSettle();
 }
 
+class _SqliteRecoveryFixture {
+  _SqliteRecoveryFixture(this.directory) {
+    settingsPath = p.join(directory.path, 'settings.db');
+    taskPath = p.join(directory.path, 'tasks.db');
+    reminderPath = p.join(directory.path, 'reminders.db');
+    open();
+  }
+
+  final Directory directory;
+  late final String settingsPath;
+  late final String taskPath;
+  late final String reminderPath;
+  late SQLiteSettingsLocalDataSource settings;
+  late SQLiteTaskDataSource tasks;
+  late SQLiteReminderDataSource reminders;
+  late ProviderContainer container;
+
+  void open() {
+    settings = SQLiteSettingsLocalDataSource(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: settingsPath,
+    );
+    tasks = SQLiteTaskDataSource(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: taskPath,
+    );
+    reminders = SQLiteReminderDataSource(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: reminderPath,
+    );
+    container = _container(
+      SettingsRepositoryImpl(dataSource: settings),
+      taskDataSource: tasks,
+      reminderDataSource: reminders,
+    );
+  }
+
+  Future<void> close() async {
+    container.dispose();
+    await (await settings.db).close();
+    await (await tasks.db).close();
+    await (await reminders.db).close();
+  }
+
+  Future<void> restart() async {
+    await close();
+    open();
+  }
+
+  Future<void> dispose() async {
+    await close();
+    await databaseFactoryFfi.deleteDatabase(settingsPath);
+    await databaseFactoryFfi.deleteDatabase(taskPath);
+    await databaseFactoryFfi.deleteDatabase(reminderPath);
+    await directory.delete();
+  }
+}
+
+Task _recoveryTask() => Task(
+  id: 'temporary',
+  title: 'Recovery task',
+  createdAt: DateTime(2025),
+  isCompleted: false,
+  priority: Priority.medium,
+  repeatType: RepeatType.none,
+);
+
+Reminder _recoveryReminder({String? taskId}) => Reminder(
+  id: 'temporary',
+  title: 'Recovery reminder',
+  scheduledAt: DateTime(2030),
+  type: ReminderType.task,
+  isActive: true,
+  relatedItemId: taskId,
+  createdAt: DateTime(2025),
+);
+
 void main() {
+  test(
+    'SQLite recovery respects deleted, archived and inactive entities',
+    () async {
+      sqfliteFfiInit();
+      final fixture = _SqliteRecoveryFixture(
+        await Directory.systemTemp.createTemp('onboarding_deleted_'),
+      );
+      try {
+        await fixture.container.read(userSettingsProvider.future);
+        await fixture.container
+            .read(userSettingsProvider.notifier)
+            .updateOnboardingProgress(stage: OnboardingStage.task);
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createTask(_recoveryTask());
+        final oldTaskId =
+            (await fixture.settings.getSettings()).onboardingTaskId!;
+        await fixture.tasks.deleteTask(oldTaskId);
+        await fixture.restart();
+
+        expect(
+          (await fixture.container.read(
+            onboardingRecoveryProvider.future,
+          )).stage,
+          OnboardingStage.task,
+        );
+        expect(await fixture.tasks.getTasks(), isEmpty);
+        await (await fixture.settings.db).execute('''
+          CREATE TRIGGER reject_replacement BEFORE INSERT ON user_settings
+          BEGIN SELECT RAISE(ABORT, 'replacement failed'); END
+        ''');
+        await expectLater(
+          fixture.container
+              .read(onboardingCreationProvider)
+              .createTask(_recoveryTask()),
+          throwsA(isA<SettingsStorageException>()),
+        );
+        await fixture.restart();
+        expect(
+          (await fixture.settings.getSettings()).onboardingTaskId,
+          oldTaskId,
+        );
+        expect(await fixture.tasks.getTasks(), isEmpty);
+        await (await fixture.settings.db).execute(
+          'DROP TRIGGER reject_replacement',
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createTask(_recoveryTask());
+        final taskId = (await fixture.settings.getSettings()).onboardingTaskId!;
+        expect(taskId, isNot(oldTaskId));
+        final allTasks = await fixture.tasks.getTasksForExport();
+        expect(allTasks, hasLength(2));
+        expect(
+          allTasks.singleWhere((task) => task.id == oldTaskId).deletedAt,
+          isNotNull,
+        );
+        final activeTask = allTasks.singleWhere((task) => task.id == taskId);
+        await fixture.tasks.updateTask(activeTask.copyWith(archived: true));
+        await fixture.restart();
+
+        expect(
+          (await fixture.container.read(
+            onboardingRecoveryProvider.future,
+          )).stage,
+          OnboardingStage.reminder,
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createTask(_recoveryTask());
+        expect((await fixture.tasks.getTasksForExport()), hasLength(2));
+        expect((await fixture.tasks.getTasks()).single.archived, isTrue);
+
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createReminder(_recoveryReminder(taskId: taskId));
+        final oldReminderId =
+            (await fixture.settings.getSettings()).onboardingReminderId!;
+        await fixture.reminders.deleteReminder(oldReminderId);
+        await fixture.restart();
+        expect(
+          (await fixture.container.read(
+            onboardingRecoveryProvider.future,
+          )).reminderExists,
+          isFalse,
+        );
+        await (await fixture.settings.db).execute('''
+          CREATE TRIGGER reject_replacement BEFORE INSERT ON user_settings
+          BEGIN SELECT RAISE(ABORT, 'replacement failed'); END
+        ''');
+        await expectLater(
+          fixture.container
+              .read(onboardingCreationProvider)
+              .createReminder(_recoveryReminder(taskId: taskId)),
+          throwsA(isA<SettingsStorageException>()),
+        );
+        await fixture.restart();
+        expect(
+          (await fixture.settings.getSettings()).onboardingReminderId,
+          oldReminderId,
+        );
+        expect(await fixture.reminders.getReminders(), isEmpty);
+        await (await fixture.settings.db).execute(
+          'DROP TRIGGER reject_replacement',
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createReminder(_recoveryReminder(taskId: taskId));
+        final reminderId =
+            (await fixture.settings.getSettings()).onboardingReminderId!;
+        expect(reminderId, isNot(oldReminderId));
+        final allReminders = await fixture.reminders.getRemindersForExport();
+        expect(allReminders, hasLength(2));
+        expect(
+          allReminders
+              .singleWhere((reminder) => reminder.id == oldReminderId)
+              .deletedAt,
+          isNotNull,
+        );
+        expect(
+          allReminders
+              .singleWhere((reminder) => reminder.id == reminderId)
+              .relatedItemId,
+          taskId,
+        );
+        await fixture.reminders.setReminderActive(
+          reminderId: reminderId,
+          isActive: false,
+        );
+        await fixture.restart();
+        expect(
+          (await fixture.container.read(
+            onboardingRecoveryProvider.future,
+          )).reminderExists,
+          isTrue,
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createReminder(_recoveryReminder(taskId: taskId));
+        expect(await fixture.reminders.getRemindersForExport(), hasLength(2));
+        expect(
+          (await fixture.reminders.getReminderById(reminderId))!.isActive,
+          isFalse,
+        );
+        final inactive = (await fixture.reminders.getReminderById(reminderId))!;
+        await fixture.reminders.updateReminder(
+          inactive.copyWith(archived: true),
+        );
+        await fixture.restart();
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createReminder(_recoveryReminder(taskId: taskId));
+        final archived = (await fixture.reminders.getReminderById(reminderId))!;
+        expect(archived.archived, isTrue);
+        expect(archived.isActive, isFalse);
+        expect(await fixture.reminders.getRemindersForExport(), hasLength(2));
+      } finally {
+        await fixture.dispose();
+      }
+    },
+  );
+
+  test(
+    'SQLite recovery retries failed writes across separate databases',
+    () async {
+      sqfliteFfiInit();
+      final fixture = _SqliteRecoveryFixture(
+        await Directory.systemTemp.createTemp('onboarding_failures_'),
+      );
+      try {
+        await fixture.container.read(userSettingsProvider.future);
+        await fixture.container
+            .read(userSettingsProvider.notifier)
+            .updateSettings(
+              language: 'es',
+              accentColor: AccentColorPreference.violet,
+            );
+        await fixture.container
+            .read(userSettingsProvider.notifier)
+            .updateOnboardingProgress(stage: OnboardingStage.task);
+        await (await fixture.tasks.db).execute('''
+        CREATE TRIGGER reject_task BEFORE INSERT ON tasks
+        BEGIN SELECT RAISE(ABORT, 'task write failed'); END
+      ''');
+        await expectLater(
+          fixture.container
+              .read(onboardingCreationProvider)
+              .createTask(_recoveryTask()),
+          throwsA(isA<Exception>()),
+        );
+        final taskId = (await fixture.settings.getSettings()).onboardingTaskId!;
+        expect(await fixture.tasks.getTasks(), isEmpty);
+        await fixture.restart();
+        expect((await fixture.settings.getSettings()).onboardingTaskId, taskId);
+        await (await fixture.tasks.db).execute('DROP TRIGGER reject_task');
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createTask(_recoveryTask());
+
+        await (await fixture.settings.db).execute('''
+        CREATE TRIGGER reject_progress BEFORE INSERT ON user_settings
+        BEGIN SELECT RAISE(ABORT, 'settings write failed'); END
+      ''');
+        await expectLater(
+          fixture.container.read(onboardingCreationProvider).finishTaskStep(),
+          throwsA(isA<SettingsStorageException>()),
+        );
+        expect(
+          (await fixture.settings.getSettings()).onboardingStage,
+          OnboardingStage.task,
+        );
+        await fixture.restart();
+        expect(
+          (await fixture.container.read(
+            onboardingRecoveryProvider.future,
+          )).stage,
+          OnboardingStage.reminder,
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createTask(_recoveryTask());
+        expect(await fixture.tasks.getTasks(), hasLength(1));
+        await (await fixture.settings.db).execute(
+          'DROP TRIGGER reject_progress',
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .finishTaskStep();
+
+        await (await fixture.reminders.db).execute('''
+        CREATE TRIGGER reject_reminder BEFORE INSERT ON reminders
+        BEGIN SELECT RAISE(ABORT, 'reminder write failed'); END
+      ''');
+        await expectLater(
+          fixture.container
+              .read(onboardingCreationProvider)
+              .createReminder(_recoveryReminder(taskId: taskId)),
+          throwsA(isA<Exception>()),
+        );
+        final reminderId =
+            (await fixture.settings.getSettings()).onboardingReminderId!;
+        expect(await fixture.reminders.getReminders(), isEmpty);
+        await fixture.restart();
+        expect(
+          (await fixture.settings.getSettings()).onboardingReminderId,
+          reminderId,
+        );
+        await (await fixture.reminders.db).execute(
+          'DROP TRIGGER reject_reminder',
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createReminder(_recoveryReminder(taskId: taskId));
+
+        await (await fixture.settings.db).execute('''
+        CREATE TRIGGER reject_completion BEFORE INSERT ON user_settings
+        BEGIN SELECT RAISE(ABORT, 'completion write failed'); END
+      ''');
+        await expectLater(
+          fixture.container.read(onboardingCreationProvider).finishOnboarding(),
+          throwsA(isA<SettingsStorageException>()),
+        );
+        expect(
+          (await fixture.settings.getSettings()).hasCompletedOnboarding,
+          isFalse,
+        );
+        await fixture.restart();
+        expect(
+          (await fixture.container.read(
+            onboardingRecoveryProvider.future,
+          )).reminderExists,
+          isTrue,
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createReminder(_recoveryReminder(taskId: taskId));
+        expect(await fixture.reminders.getReminders(), hasLength(1));
+        expect(
+          (await fixture.reminders.getReminders()).single.relatedItemId,
+          taskId,
+        );
+        await (await fixture.settings.db).execute(
+          'DROP TRIGGER reject_completion',
+        );
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .finishOnboarding();
+        await fixture.restart();
+        final settings = await fixture.settings.getSettings();
+        final now = DateTime.now();
+        expect(settings.hasCompletedOnboarding, isTrue);
+        expect(
+          settings.firstWeekStartDate,
+          DateTime.utc(now.year, now.month, now.day),
+        );
+        expect(settings.language, 'es');
+        expect(settings.accentColor, AccentColorPreference.violet);
+        expect(settings.onboardingTaskId, taskId);
+        expect(settings.onboardingReminderId, reminderId);
+      } finally {
+        await fixture.dispose();
+      }
+    },
+  );
+
+  test(
+    'skipping missing entities after restart preserves deleted rows',
+    () async {
+      sqfliteFfiInit();
+      final fixture = _SqliteRecoveryFixture(
+        await Directory.systemTemp.createTemp('onboarding_skip_'),
+      );
+      try {
+        await fixture.container.read(userSettingsProvider.future);
+        await fixture.container
+            .read(userSettingsProvider.notifier)
+            .updateOnboardingProgress(stage: OnboardingStage.task);
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createTask(_recoveryTask());
+        final taskId = (await fixture.settings.getSettings()).onboardingTaskId!;
+        await fixture.tasks.deleteTask(taskId);
+        await fixture.restart();
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .finishTaskStep();
+        var settings = await fixture.settings.getSettings();
+        expect(settings.onboardingStage, OnboardingStage.reminder);
+        expect(settings.onboardingTaskId, isNull);
+        expect(
+          (await fixture.tasks.getTasksForExport()).single.deletedAt,
+          isNotNull,
+        );
+
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .createReminder(_recoveryReminder());
+        final reminderId =
+            (await fixture.settings.getSettings()).onboardingReminderId!;
+        await fixture.reminders.deleteReminder(reminderId);
+        await fixture.restart();
+        await fixture.container
+            .read(onboardingCreationProvider)
+            .finishOnboarding();
+        await fixture.restart();
+        settings = await fixture.settings.getSettings();
+        expect(settings.hasCompletedOnboarding, isTrue);
+        expect(settings.onboardingReminderId, isNull);
+        expect(
+          (await fixture.reminders.getRemindersForExport()).single.deletedAt,
+          isNotNull,
+        );
+      } finally {
+        await fixture.dispose();
+      }
+    },
+  );
+
+  test('SQLite read failures do not skip or complete onboarding', () async {
+    sqfliteFfiInit();
+    final fixture = _SqliteRecoveryFixture(
+      await Directory.systemTemp.createTemp('onboarding_read_failure_'),
+    );
+    try {
+      await fixture.container.read(userSettingsProvider.future);
+      await fixture.container
+          .read(userSettingsProvider.notifier)
+          .updateOnboardingProgress(stage: OnboardingStage.task);
+      final taskId = await fixture.container
+          .read(userSettingsProvider.notifier)
+          .reserveOnboardingEntity(task: true);
+      await (await fixture.tasks.db).execute(
+        'ALTER TABLE tasks RENAME TO unavailable_tasks',
+      );
+      await expectLater(
+        fixture.container.read(onboardingCreationProvider).finishTaskStep(),
+        throwsA(isA<Exception>()),
+      );
+      await fixture.restart();
+      var settings = await fixture.settings.getSettings();
+      expect(settings.onboardingStage, OnboardingStage.task);
+      expect(settings.onboardingTaskId, taskId);
+      await (await fixture.tasks.db).execute(
+        'ALTER TABLE unavailable_tasks RENAME TO tasks',
+      );
+      await fixture.container.read(onboardingCreationProvider).finishTaskStep();
+      final reminderId = await fixture.container
+          .read(userSettingsProvider.notifier)
+          .reserveOnboardingEntity(task: false);
+      await (await fixture.reminders.db).execute(
+        'ALTER TABLE reminders RENAME TO unavailable_reminders',
+      );
+      await expectLater(
+        fixture.container.read(onboardingCreationProvider).finishOnboarding(),
+        throwsA(isA<Exception>()),
+      );
+      await fixture.restart();
+      settings = await fixture.settings.getSettings();
+      expect(settings.hasCompletedOnboarding, isFalse);
+      expect(settings.onboardingReminderId, reminderId);
+      await (await fixture.reminders.db).execute(
+        'ALTER TABLE unavailable_reminders RENAME TO reminders',
+      );
+      await fixture.container
+          .read(onboardingCreationProvider)
+          .finishOnboarding();
+      expect(
+        (await fixture.settings.getSettings()).hasCompletedOnboarding,
+        isTrue,
+      );
+    } finally {
+      await fixture.dispose();
+    }
+  });
+
+  testWidgets('resumes pending reservations, returns from forms and skips', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      Future<void> pumpUntil(Finder finder) async {
+        for (var attempt = 0; attempt < 200; attempt++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          if (finder.evaluate().isNotEmpty) {
+            await tester.pump(const Duration(seconds: 1));
+            return;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        fail('Timed out waiting for $finder');
+      }
+
+      sqfliteFfiInit();
+      final fixture = _SqliteRecoveryFixture(
+        await Directory.systemTemp.createTemp('onboarding_skip_forms_'),
+      );
+      try {
+        await fixture.container.read(userSettingsProvider.future);
+        await fixture.container
+            .read(userSettingsProvider.notifier)
+            .updateOnboardingProgress(stage: OnboardingStage.task);
+        await fixture.container
+            .read(userSettingsProvider.notifier)
+            .reserveOnboardingEntity(task: true);
+        await fixture.restart();
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: fixture.container,
+            child: const MyApp(),
+          ),
+        );
+        await pumpUntil(find.text('Start with one task'));
+        expect(find.text('Start with one task'), findsOneWidget);
+        await tester.tap(find.text('Create my first task'));
+        await pumpUntil(find.byType(TextFormField));
+        await tester.pageBack();
+        await pumpUntil(find.text('Start with one task'));
+        expect(find.text('Start with one task'), findsOneWidget);
+        await tester.tap(find.text('Skip for now'));
+        await pumpUntil(find.text('Remember what matters'));
+        expect(find.text('Remember what matters'), findsOneWidget);
+        expect((await fixture.settings.getSettings()).onboardingTaskId, isNull);
+
+        await fixture.container
+            .read(userSettingsProvider.notifier)
+            .reserveOnboardingEntity(task: false);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await fixture.restart();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: fixture.container,
+            child: const MyApp(),
+          ),
+        );
+        await pumpUntil(find.text('Remember what matters'));
+        expect(find.text('Remember what matters'), findsOneWidget);
+        await tester.ensureVisible(find.text('Create my first reminder'));
+        await tester.tap(find.text('Create my first reminder'));
+        await pumpUntil(find.byType(TextFormField));
+        await tester.pageBack();
+        await pumpUntil(find.text('Remember what matters'));
+        expect(find.text('Remember what matters'), findsOneWidget);
+        await tester.ensureVisible(find.text('Skip reminder'));
+        await tester.tap(find.text('Skip reminder'));
+        await pumpUntil(find.byType(AppShell));
+        expect(find.byType(AppShell), findsOneWidget);
+        final settings = await fixture.settings.getSettings();
+        expect(settings.hasCompletedOnboarding, isTrue);
+        expect(settings.onboardingReminderId, isNull);
+        expect(await fixture.tasks.getTasksForExport(), isEmpty);
+        expect(await fixture.reminders.getRemindersForExport(), isEmpty);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await fixture.restart();
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: fixture.container,
+            child: const MyApp(),
+          ),
+        );
+        await pumpUntil(find.byType(AppShell));
+        expect(find.byType(AppShell), findsOneWidget);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await fixture.dispose();
+      }
+    });
+  });
+
+  test(
+    'recovers reserved task and reminder across SQLite interruptions',
+    () async {
+      sqfliteFfiInit();
+      final directory = await Directory.systemTemp.createTemp(
+        'onboarding_recovery_',
+      );
+      final settingsPath = p.join(directory.path, 'settings.db');
+      final taskPath = p.join(directory.path, 'tasks.db');
+      final reminderPath = p.join(directory.path, 'reminders.db');
+
+      ({
+        ProviderContainer container,
+        SQLiteSettingsLocalDataSource settings,
+        SQLiteTaskDataSource tasks,
+        SQLiteReminderDataSource reminders,
+      })
+      open() {
+        final settings = SQLiteSettingsLocalDataSource(
+          databaseFactory: databaseFactoryFfi,
+          databasePath: settingsPath,
+        );
+        final tasks = SQLiteTaskDataSource(
+          databaseFactory: databaseFactoryFfi,
+          databasePath: taskPath,
+        );
+        final reminders = SQLiteReminderDataSource(
+          databaseFactory: databaseFactoryFfi,
+          databasePath: reminderPath,
+        );
+        return (
+          container: ProviderContainer(
+            overrides: [
+              settingsRepositoryProvider.overrideWithValue(
+                SettingsRepositoryImpl(dataSource: settings),
+              ),
+              taskControllerProvider.overrideWithValue(
+                TaskController(
+                  repository: TaskRepositoryImpl(dataSource: tasks),
+                ),
+              ),
+              reminderControllerProvider.overrideWithValue(
+                ReminderController(
+                  repository: ReminderRepositoryImpl(dataSource: reminders),
+                ),
+              ),
+            ],
+          ),
+          settings: settings,
+          tasks: tasks,
+          reminders: reminders,
+        );
+      }
+
+      Future<void> close(
+        ({
+          ProviderContainer container,
+          SQLiteSettingsLocalDataSource settings,
+          SQLiteTaskDataSource tasks,
+          SQLiteReminderDataSource reminders,
+        })
+        session,
+      ) async {
+        session.container.dispose();
+        await (await session.settings.db).close();
+        await (await session.tasks.db).close();
+        await (await session.reminders.db).close();
+      }
+
+      var session = open();
+      try {
+        await session.container.read(userSettingsProvider.future);
+        await session.container
+            .read(userSettingsProvider.notifier)
+            .updateSettings(
+              language: 'es',
+              accentColor: AccentColorPreference.violet,
+            );
+        await session.container
+            .read(userSettingsProvider.notifier)
+            .updateOnboardingProgress(
+              stage: OnboardingStage.welcome,
+              welcomePage: 2,
+            );
+        await close(session);
+
+        session = open();
+        var settings = await session.container.read(
+          userSettingsProvider.future,
+        );
+        expect(settings.onboardingStage, OnboardingStage.welcome);
+        expect(settings.onboardingWelcomePage, 2);
+        expect(settings.language, 'es');
+        expect(settings.accentColor, AccentColorPreference.violet);
+        await session.container
+            .read(userSettingsProvider.notifier)
+            .updateOnboardingProgress(stage: OnboardingStage.task);
+        await session.container
+            .read(userSettingsProvider.notifier)
+            .updateOnboardingProgress(
+              stage: OnboardingStage.welcome,
+              welcomePage: 1,
+            );
+        expect(
+          (await session.settings.getSettings()).onboardingStage,
+          OnboardingStage.task,
+        );
+        final task = Task(
+          id: 'temporary',
+          title: 'First task',
+          createdAt: DateTime(2025),
+          isCompleted: false,
+          priority: Priority.medium,
+          repeatType: RepeatType.none,
+        );
+        final settingsDb = await session.settings.db;
+        await settingsDb.execute('''
+          CREATE TRIGGER reject_reservation BEFORE INSERT ON user_settings
+          BEGIN SELECT RAISE(ABORT, 'settings write failed'); END
+        ''');
+        await expectLater(
+          session.container.read(onboardingCreationProvider).createTask(task),
+          throwsA(isA<SettingsStorageException>()),
+        );
+        expect(await session.tasks.getTasks(), isEmpty);
+        await settingsDb.execute('DROP TRIGGER reject_reservation');
+        final taskId = await session.container
+            .read(userSettingsProvider.notifier)
+            .reserveOnboardingEntity(task: true);
+        await close(session);
+
+        session = open();
+        expect(
+          (await session.container.read(
+            onboardingRecoveryProvider.future,
+          )).stage,
+          OnboardingStage.task,
+        );
+        expect(await session.tasks.getTasks(), isEmpty);
+        await session.container
+            .read(onboardingCreationProvider)
+            .createTask(task);
+        expect((await session.settings.getSettings()).onboardingTaskId, taskId);
+        await close(session);
+
+        session = open();
+        expect(
+          (await session.container.read(
+            onboardingRecoveryProvider.future,
+          )).stage,
+          OnboardingStage.reminder,
+        );
+        await session.container
+            .read(onboardingCreationProvider)
+            .createTask(task);
+        expect(await session.tasks.getTasks(), hasLength(1));
+        final reminderId = await session.container
+            .read(userSettingsProvider.notifier)
+            .reserveOnboardingEntity(task: false);
+        await close(session);
+
+        session = open();
+        final pendingReminder = await session.container.read(
+          onboardingRecoveryProvider.future,
+        );
+        expect(pendingReminder.stage, OnboardingStage.reminder);
+        expect(pendingReminder.reminderExists, isFalse);
+        expect(await session.reminders.getReminders(), isEmpty);
+        final reminder = Reminder(
+          id: 'temporary',
+          title: 'First reminder',
+          scheduledAt: DateTime(2030),
+          type: ReminderType.task,
+          isActive: true,
+          relatedItemId: taskId,
+          createdAt: DateTime(2025),
+        );
+        await session.container
+            .read(onboardingCreationProvider)
+            .createReminder(reminder);
+        expect(
+          (await session.settings.getSettings()).onboardingReminderId,
+          reminderId,
+        );
+        await close(session);
+
+        session = open();
+        final recovery = await session.container.read(
+          onboardingRecoveryProvider.future,
+        );
+        expect(recovery.stage, OnboardingStage.reminder);
+        expect(recovery.reminderExists, isTrue);
+        await session.container
+            .read(onboardingCreationProvider)
+            .createReminder(reminder);
+        final reminders = await session.reminders.getReminders();
+        expect(reminders, hasLength(1));
+        expect(reminders.single.id, reminderId);
+        expect(reminders.single.relatedItemId, taskId);
+        await session.container
+            .read(userSettingsProvider.notifier)
+            .completeOnboarding(now: DateTime(2025, 6, 8));
+        await close(session);
+
+        session = open();
+        settings = await session.container.read(userSettingsProvider.future);
+        expect(settings.hasCompletedOnboarding, isTrue);
+        expect(settings.firstWeekStartDate, DateTime.utc(2025, 6, 8));
+        expect(settings.onboardingTaskId, taskId);
+        expect(settings.onboardingReminderId, reminderId);
+        expect(await session.tasks.getTasks(), hasLength(1));
+        expect(await session.reminders.getReminders(), hasLength(1));
+      } finally {
+        await close(session);
+        await databaseFactoryFfi.deleteDatabase(settingsPath);
+        await databaseFactoryFfi.deleteDatabase(taskPath);
+        await databaseFactoryFfi.deleteDatabase(reminderPath);
+        await directory.delete();
+      }
+    },
+  );
+
+  test(
+    'legacy settings migration leaves other module databases intact',
+    () async {
+      sqfliteFfiInit();
+      final directory = await Directory.systemTemp.createTemp(
+        'legacy_modules_',
+      );
+      final paths = [
+        p.join(directory.path, 'tasks.db'),
+        p.join(directory.path, 'categories.db'),
+        p.join(directory.path, 'notes.db'),
+        p.join(directory.path, 'reminders.db'),
+        p.join(directory.path, 'settings.db'),
+      ];
+      final tasks = SQLiteTaskDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: paths[0],
+      );
+      final categories = SQLiteCategoryDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: paths[1],
+      );
+      final notes = SQLiteNoteDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: paths[2],
+      );
+      final reminders = SQLiteReminderDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: paths[3],
+      );
+      final sources = <SqliteDatasourceBase>[
+        tasks,
+        categories,
+        notes,
+        reminders,
+      ];
+      final date = DateTime.utc(2025);
+      await categories.createCategory(const Category(id: 'c1', name: 'Work'));
+      await tasks.createTask(
+        Task(
+          id: 't1',
+          title: 'Task',
+          createdAt: date,
+          isCompleted: false,
+          priority: Priority.medium,
+          categoryId: 'c1',
+          repeatType: RepeatType.none,
+        ),
+      );
+      await notes.createNote(
+        Note(
+          id: 'n1',
+          title: 'Note',
+          content: 'Content',
+          createdAt: date,
+          isPinned: true,
+        ),
+      );
+      await reminders.createReminder(
+        Reminder(
+          id: 'r1',
+          title: 'Reminder',
+          scheduledAt: date,
+          relatedItemId: 't1',
+          type: ReminderType.task,
+          isActive: true,
+          createdAt: date,
+        ),
+      );
+      final original = <List<Map<String, Object?>>>[];
+      for (final source in sources) {
+        original.add(await (await source.db).query(source.tableName));
+      }
+
+      final old = await databaseFactoryFfi.openDatabase(
+        paths[4],
+        options: OpenDatabaseOptions(
+          version: 3,
+          onCreate: (db, version) async {
+            await db.execute('''
+            CREATE TABLE user_settings (
+              id INTEGER PRIMARY KEY,
+              notifications_enabled INTEGER NOT NULL,
+              language TEXT NOT NULL,
+              theme_mode TEXT NOT NULL,
+              accent_color TEXT NOT NULL
+            )
+          ''');
+            await db.insert('user_settings', {
+              'id': 1,
+              'notifications_enabled': 0,
+              'language': 'es',
+              'theme_mode': 'dark',
+              'accent_color': 'violet',
+            });
+          },
+        ),
+      );
+      await old.close();
+      final settings = SQLiteSettingsLocalDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: paths[4],
+      );
+      try {
+        expect((await settings.getSettings()).hasCompletedOnboarding, isTrue);
+        for (var index = 0; index < sources.length; index++) {
+          expect(
+            await (await sources[index].db).query(sources[index].tableName),
+            original[index],
+          );
+        }
+      } finally {
+        await (await settings.db).close();
+        for (final source in sources) {
+          await (await source.db).close();
+        }
+        for (final path in paths) {
+          await databaseFactoryFfi.deleteDatabase(path);
+        }
+        await directory.delete();
+      }
+    },
+  );
+
   test('task, reminder and completion persist across SQLite reopen', () async {
     sqfliteFfiInit();
     final directory = await Directory.systemTemp.createTemp(
@@ -351,6 +1304,304 @@ void main() {
     expect(find.byType(OnboardingScreen), findsNothing);
   });
 
+  testWidgets('restores the saved welcome page', (tester) async {
+    final settings = _SettingsRepository()
+      ..settings = const UserSettings(
+        onboardingStage: OnboardingStage.welcome,
+        onboardingWelcomePage: 2,
+      );
+    final container = _container(settings);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const MyApp()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Track your productivity'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+  });
+
+  for (final scenario in [
+    'task saved',
+    'task missing',
+    'reminder saved',
+    'reminder missing',
+  ]) {
+    testWidgets('restores $scenario from SQLite on startup', (tester) async {
+      sqfliteFfiInit();
+      late Directory directory;
+      late String settingsPath;
+      late String taskPath;
+      late String reminderPath;
+      await tester.runAsync(() async {
+        directory = await Directory.systemTemp.createTemp('onboarding_ui_');
+        settingsPath = p.join(directory.path, 'settings.db');
+        taskPath = p.join(directory.path, 'tasks.db');
+        reminderPath = p.join(directory.path, 'reminders.db');
+      });
+      final settings = SQLiteSettingsLocalDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: settingsPath,
+      );
+      final tasks = SQLiteTaskDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: taskPath,
+      );
+      final reminders = SQLiteReminderDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: reminderPath,
+      );
+      final reminderStage = scenario.startsWith('reminder');
+      final container = _container(
+        SettingsRepositoryImpl(dataSource: settings),
+        taskDataSource: tasks,
+        reminderDataSource: reminders,
+      );
+      try {
+        await tester.runAsync(() async {
+          await settings.saveSettings(
+            UserSettings(
+              onboardingStage: reminderStage
+                  ? OnboardingStage.reminder
+                  : OnboardingStage.task,
+              onboardingTaskId: 'onboarding-task',
+              onboardingReminderId: reminderStage
+                  ? 'onboarding-reminder'
+                  : null,
+            ),
+          );
+          if (scenario == 'task saved') {
+            await tasks.createTask(
+              Task(
+                id: 'onboarding-task',
+                title: 'Saved task',
+                createdAt: DateTime(2025),
+                isCompleted: false,
+                priority: Priority.medium,
+                repeatType: RepeatType.none,
+              ),
+            );
+          }
+          if (scenario == 'reminder saved') {
+            await reminders.createReminder(
+              Reminder(
+                id: 'onboarding-reminder',
+                title: 'Saved reminder',
+                scheduledAt: DateTime(2030),
+                type: ReminderType.task,
+                isActive: true,
+                createdAt: DateTime(2025),
+              ),
+            );
+          }
+          await container.read(userSettingsProvider.future);
+          await container.read(onboardingRecoveryProvider.future);
+          await container.read(activeTasksProvider.future);
+        });
+        await tester.pumpWidget(
+          UncontrolledProviderScope(container: container, child: const MyApp()),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(FirstTaskScreen),
+          scenario == 'task missing' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(FirstReminderScreen),
+          scenario == 'task missing' ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text('Your reminder is ready'),
+          scenario == 'reminder saved' ? findsOneWidget : findsNothing,
+        );
+        if (scenario == 'reminder missing') {
+          expect(find.text('Create my first reminder'), findsOneWidget);
+        }
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await tester.runAsync(() async {
+          await (await settings.db).close();
+          await (await tasks.db).close();
+          await (await reminders.db).close();
+          await databaseFactoryFfi.deleteDatabase(settingsPath);
+          await databaseFactoryFfi.deleteDatabase(taskPath);
+          await databaseFactoryFfi.deleteDatabase(reminderPath);
+          await directory.delete();
+        });
+      }
+    });
+  }
+
+  testWidgets('recovery read errors do not restart onboarding', (tester) async {
+    final settings = _SettingsRepository()
+      ..settings = const UserSettings(
+        onboardingStage: OnboardingStage.task,
+        onboardingTaskId: 'reserved-task',
+      );
+    final tasks = _TaskDataSource()..failRead = true;
+    final container = _container(settings, taskDataSource: tasks);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const MyApp()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Could not recover onboarding.'), findsOneWidget);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    expect(find.byType(AppShell), findsNothing);
+    expect(tasks.tasks, isEmpty);
+    tasks.failRead = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FirstTaskScreen), findsOneWidget);
+    expect(tasks.tasks, isEmpty);
+  });
+
+  for (final scenario in [
+    'new',
+    'legacy',
+    'completed',
+    'ambiguous legacy marker',
+    'migration failure',
+    'invalid onboarding state',
+    'unreadable database',
+  ]) {
+    testWidgets('SQLite startup routes $scenario settings correctly', (
+      tester,
+    ) async {
+      sqfliteFfiInit();
+      late Directory directory;
+      late String path;
+      await tester.runAsync(() async {
+        directory = await Directory.systemTemp.createTemp('startup_settings_');
+        path = p.join(directory.path, 'settings.db');
+        if (scenario == 'unreadable database') {
+          await File(path).writeAsString('not a SQLite database');
+        } else if (scenario == 'legacy' || scenario == 'migration failure') {
+          final old = await databaseFactoryFfi.openDatabase(
+            path,
+            options: OpenDatabaseOptions(
+              version: 3,
+              onCreate: (db, version) async {
+                await db.execute('''
+                  CREATE TABLE user_settings (
+                    id INTEGER PRIMARY KEY,
+                    notifications_enabled INTEGER NOT NULL,
+                    language TEXT NOT NULL,
+                    theme_mode TEXT NOT NULL,
+                    accent_color TEXT NOT NULL
+                  )
+                ''');
+                await db.insert('user_settings', {
+                  'id': 1,
+                  'notifications_enabled': 0,
+                  'language': 'es',
+                  'theme_mode': 'dark',
+                  'accent_color': 'violet',
+                });
+                if (scenario == 'migration failure') {
+                  await db.execute('''
+                    CREATE TRIGGER reject_update BEFORE UPDATE ON user_settings
+                    BEGIN SELECT RAISE(ABORT, 'migration failed'); END
+                  ''');
+                }
+              },
+            ),
+          );
+          await old.close();
+        } else if (scenario == 'completed' ||
+            scenario == 'ambiguous legacy marker' ||
+            scenario == 'invalid onboarding state') {
+          final old = SQLiteSettingsLocalDataSource(
+            databaseFactory: databaseFactoryFfi,
+            databasePath: path,
+          );
+          await old.saveSettings(
+            UserSettings(
+              hasCompletedOnboarding: scenario != 'ambiguous legacy marker',
+              language: 'es',
+            ),
+          );
+          if (scenario == 'ambiguous legacy marker') {
+            await (await old.db).execute(
+              'ALTER TABLE user_settings ADD COLUMN dark_mode INTEGER NOT NULL DEFAULT 0',
+            );
+          } else if (scenario == 'invalid onboarding state') {
+            await (await old.db).execute(
+              'PRAGMA ignore_check_constraints = ON',
+            );
+            await (await old.db).update('user_settings', {
+              'has_completed_onboarding': 2,
+            });
+          }
+          await (await old.db).close();
+        }
+      });
+
+      final source = SQLiteSettingsLocalDataSource(
+        databaseFactory: databaseFactoryFfi,
+        databasePath: path,
+      );
+      final container = _container(SettingsRepositoryImpl(dataSource: source));
+      try {
+        await tester.runAsync(() async {
+          if (scenario == 'migration failure' ||
+              scenario == 'invalid onboarding state' ||
+              scenario == 'unreadable database') {
+            await expectLater(
+              container.read(userSettingsProvider.future),
+              throwsA(isA<SettingsStorageException>()),
+            );
+          } else {
+            final settings = await container.read(userSettingsProvider.future);
+            if (!settings.hasCompletedOnboarding) {
+              await container.read(onboardingRecoveryProvider.future);
+            }
+          }
+        });
+        await tester.pumpWidget(
+          UncontrolledProviderScope(container: container, child: const MyApp()),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(OnboardingScreen),
+          scenario == 'new' || scenario == 'ambiguous legacy marker'
+              ? findsOneWidget
+              : findsNothing,
+        );
+        expect(
+          find.byType(AppShell),
+          scenario == 'legacy' || scenario == 'completed'
+              ? findsOneWidget
+              : findsNothing,
+        );
+        expect(
+          find.text('Could not load settings.'),
+          scenario == 'migration failure' ||
+                  scenario == 'invalid onboarding state' ||
+                  scenario == 'unreadable database'
+              ? findsOneWidget
+              : findsNothing,
+        );
+        if (scenario == 'unreadable database') {
+          await tester.runAsync(() async {
+            expect(await File(path).readAsString(), 'not a SQLite database');
+          });
+        }
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await tester.runAsync(() async {
+          if (scenario != 'migration failure' &&
+              scenario != 'unreadable database') {
+            await (await source.db).close();
+          }
+          await databaseFactoryFfi.deleteDatabase(path);
+          await directory.delete();
+        });
+      }
+    });
+  }
+
   testWidgets('read and write failures are visible and retryable', (
     tester,
   ) async {
@@ -466,7 +1717,7 @@ void main() {
   testWidgets('welcome preference save failures are visible and retryable', (
     tester,
   ) async {
-    final repository = _SettingsRepository()..failWrite = true;
+    final repository = _SettingsRepository();
     final container = _container(repository);
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -477,6 +1728,7 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
     }
+    repository.failWrite = true;
     await tester.ensureVisible(find.text('Manage my reminders'));
     await tester.tap(find.text('Manage my reminders'));
     await tester.pump();
@@ -577,6 +1829,7 @@ void main() {
     expect(tasks.tasks.single.title, 'My first task');
     expect(find.byType(FirstReminderScreen), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
+    final writesBeforeCompletion = repository.writes;
     await tester.ensureVisible(find.text('Skip reminder'));
     await tester.tap(find.text('Skip reminder'));
     await tester.pumpAndSettle();
@@ -593,7 +1846,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('My first task'), findsOneWidget);
-    expect(repository.writes, 1);
+    expect(repository.writes, writesBeforeCompletion + 1);
 
     final restarted = _container(repository, taskDataSource: tasks);
     addTearDown(restarted.dispose);
@@ -654,7 +1907,7 @@ void main() {
   testWidgets(
     'a failed completion can retry without creating another reminder',
     (tester) async {
-      final repository = _SettingsRepository()..failWrite = true;
+      final repository = _SettingsRepository();
       final tasks = _TaskDataSource();
       final reminders = _ReminderDataSource();
       final container = _container(
@@ -682,6 +1935,7 @@ void main() {
         find.byType(TextFormField).first,
         'Saved reminder',
       );
+      repository.failOnWriteNumber = repository.writes + 2;
       await tester.ensureVisible(find.byType(ElevatedButton));
       await tester.tap(find.byType(ElevatedButton));
       await tester.pumpAndSettle();
@@ -690,7 +1944,7 @@ void main() {
       expect(repository.settings.hasCompletedOnboarding, isFalse);
       expect(tasks.tasks, hasLength(1));
       expect(reminders.reminders, hasLength(1));
-      repository.failWrite = false;
+      repository.failOnWriteNumber = null;
       await tester.tap(find.text('Finish setup'));
       await tester.pumpAndSettle();
       expect(tasks.tasks, hasLength(1));
@@ -1339,8 +2593,7 @@ void main() {
     final repository = _SettingsRepository()
       ..settings = UserSettings(
         userGoal: UserGoalSelection(goal: UserGoal.manageReminders),
-      )
-      ..writeGate = Completer<void>();
+      );
     final tasks = _TaskDataSource();
     final container = _container(repository, taskDataSource: tasks);
     addTearDown(container.dispose);
@@ -1353,10 +2606,12 @@ void main() {
     await tester.tap(find.text('Skip for now'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Skip reminder'));
+    final writesBeforeCompletion = repository.writes;
+    repository.writeGate = Completer<void>();
     await tester.tap(find.text('Skip reminder'));
     await tester.tap(find.text('Skip reminder'));
     await tester.pump();
-    expect(repository.writes, 1);
+    expect(repository.writes, writesBeforeCompletion + 1);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
     repository.writeGate!.complete();
     await tester.pumpAndSettle();

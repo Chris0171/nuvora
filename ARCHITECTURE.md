@@ -18,13 +18,19 @@ presentation/    → UI screens, widgets, state management bindings
 ## Onboarding state
 
 The existing settings database stores `hasCompletedOnboarding`, defaulting to
-false for new and upgraded installations. Settings schema version 4 adds the
-column without altering other preferences. The settings controller serializes
+false for new installations. Settings schema version 4 adds the column.
+Version 7 marks installations upgrading directly from a pre-v4 Settings database
+as complete, including databases without a saved preferences row. Settings from
+versions 4–6 retain their existing flag: a false value cannot identify whether
+the installation was migrated previously or onboarding is genuinely pending.
+The settings controller serializes
 updates and exposes loading and errors through `userSettingsProvider`.
 Startup waits for settings; completing or skipping onboarding saves the flag
 before opening the app. A failed read or write can be retried. Resetting the
 flag through `updateSettings(hasCompletedOnboarding: false)` makes onboarding
-pending again. Existing installations are not marked complete automatically.
+pending again. Installations without a pre-v4 Settings database cannot be
+identified as legacy by this migration. An invalid stored onboarding flag is a
+settings read error, not evidence that onboarding is pending.
 
 Settings schema version 5 stores an optional, user-declared primary goal and
 an optional short description for "Other". It is not a productivity metric,
@@ -42,9 +48,18 @@ without permission. The existing scheduler checks permissions and Settings,
 and reports reconciliation failures without deleting saved reminders.
 Saving or skipping the reminder completes onboarding through Settings.
 Cancelling either form leaves onboarding pending. If completion fails after
-saving a reminder, the user can retry without creating another one. That retry
-state is in memory only: after a restart onboarding remains pending, while
-previously saved tasks and reminders remain available.
+saving a reminder, the user can retry without creating another one.
+
+Settings schema version 8 persists the onboarding step, welcome page and reserved
+task and reminder IDs. An ID is saved before creating its entity in the separate
+module database. On restart, the app checks the corresponding repository before
+reusing an entity or continuing. Missing entities are not recreated automatically,
+and read errors are shown rather than treated as a fresh installation. If an ID
+belongs to a logically deleted entity, an explicit creation attempt reserves a
+new ID before saving; the deleted entity is never restored or removed. Skipping
+a step clears its reservation only when its entity is missing. Archived tasks
+and inactive reminders are reused without changing their state. Unsaved form
+drafts are not persisted.
 
 Settings schema version 6 records a local calendar start date atomically with
 onboarding completion and stores dismissed first-week suggestions. The seven

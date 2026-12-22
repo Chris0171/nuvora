@@ -14,7 +14,7 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   String get databaseName => 'nuvora_settings.db';
 
   @override
-  int get databaseVersion => 6;
+  int get databaseVersion => 8;
 
   @override
   String get tableName => 'user_settings';
@@ -35,7 +35,11 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
         primary_goal TEXT,
         custom_goal TEXT,
         first_week_start_date TEXT,
-        dismissed_first_week_suggestions INTEGER NOT NULL DEFAULT 0
+        dismissed_first_week_suggestions INTEGER NOT NULL DEFAULT 0,
+        onboarding_stage TEXT NOT NULL DEFAULT 'notStarted',
+        onboarding_welcome_page INTEGER NOT NULL DEFAULT 0,
+        onboarding_task_id TEXT,
+        onboarding_reminder_id TEXT
       )
     ''');
   }
@@ -83,6 +87,38 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
         'ALTER TABLE $tableName ADD COLUMN dismissed_first_week_suggestions INTEGER NOT NULL DEFAULT 0',
       );
     }
+    if (oldVersion < 4 && newVersion >= 7) {
+      final updated = await db.update(
+        tableName,
+        {'has_completed_onboarding': 1},
+        where: 'id = ?',
+        whereArgs: [_settingsId],
+      );
+      if (updated == 0) {
+        await db.insert(tableName, {
+          'id': _settingsId,
+          'notifications_enabled': 1,
+          'language': 'en',
+          'theme_mode': 'system',
+          'accent_color': 'blue',
+          'has_completed_onboarding': 1,
+        });
+      }
+    }
+    if (oldVersion < 8) {
+      await db.execute(
+        "ALTER TABLE $tableName ADD COLUMN onboarding_stage TEXT NOT NULL DEFAULT 'notStarted'",
+      );
+      await db.execute(
+        'ALTER TABLE $tableName ADD COLUMN onboarding_welcome_page INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        'ALTER TABLE $tableName ADD COLUMN onboarding_task_id TEXT',
+      );
+      await db.execute(
+        'ALTER TABLE $tableName ADD COLUMN onboarding_reminder_id TEXT',
+      );
+    }
   }
 
   @override
@@ -96,19 +132,41 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
     if (rows.isEmpty) return const UserSettings();
 
     final row = rows.single;
+    final onboarding = row['has_completed_onboarding'];
+    if (onboarding is! int || (onboarding != 0 && onboarding != 1)) {
+      throw const FormatException('Stored onboarding state is invalid');
+    }
+    final stageName = row['onboarding_stage'];
+    final stages = OnboardingStage.values.where(
+      (stage) => stage.name == stageName,
+    );
+    final page = row['onboarding_welcome_page'];
+    final taskId = row['onboarding_task_id'];
+    final reminderId = row['onboarding_reminder_id'];
+    if (stages.isEmpty ||
+        page is! int ||
+        page < 0 ||
+        page > 2 ||
+        (taskId != null && (taskId is! String || taskId.isEmpty)) ||
+        (reminderId != null && (reminderId is! String || reminderId.isEmpty))) {
+      throw const FormatException('Stored onboarding progress is invalid');
+    }
     return UserSettings(
       themePreference: _themePreferenceFromValue(row['theme_mode'] as String?),
       accentColor: _accentColorFromValue(row['accent_color'] as String?),
       notificationsEnabled: (row['notifications_enabled'] as int? ?? 1) == 1,
       language: row['language'] as String? ?? 'en',
-      hasCompletedOnboarding:
-          (row['has_completed_onboarding'] as int? ?? 0) == 1,
+      hasCompletedOnboarding: onboarding == 1,
       userGoal: _goalFromRow(row),
       firstWeekStartDate: _firstWeekDateFromValue(
         row['first_week_start_date'] as String?,
       ),
       dismissedFirstWeekSuggestions:
           row['dismissed_first_week_suggestions'] as int? ?? 0,
+      onboardingStage: stages.single,
+      onboardingWelcomePage: page,
+      onboardingTaskId: taskId as String?,
+      onboardingReminderId: reminderId as String?,
     );
   }
 
@@ -177,6 +235,10 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
           : firstWeekDateKey(settings.firstWeekStartDate!),
       'dismissed_first_week_suggestions':
           settings.dismissedFirstWeekSuggestions,
+      'onboarding_stage': settings.onboardingStage.name,
+      'onboarding_welcome_page': settings.onboardingWelcomePage,
+      'onboarding_task_id': settings.onboardingTaskId,
+      'onboarding_reminder_id': settings.onboardingReminderId,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

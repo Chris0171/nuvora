@@ -7,14 +7,24 @@ import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
+import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 class FirstReminderScreen extends ConsumerStatefulWidget {
-  const FirstReminderScreen({super.key, required this.onFinish});
+  const FirstReminderScreen({
+    super.key,
+    required this.onFinish,
+    this.onCreate,
+    this.reminderExists,
+    this.initialReminderCreated = false,
+  });
 
   final Future<void> Function() onFinish;
+  final Future<void> Function(Reminder reminder)? onCreate;
+  final Future<bool> Function()? reminderExists;
+  final bool initialReminderCreated;
 
   @override
   ConsumerState<FirstReminderScreen> createState() =>
@@ -25,6 +35,12 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
   bool _busy = false;
   bool _reminderCreated = false;
   String? _selectedTaskId;
+
+  @override
+  void initState() {
+    super.initState();
+    _reminderCreated = widget.initialReminderCreated;
+  }
 
   Future<void> _finish() async {
     if (_busy) return;
@@ -40,6 +56,14 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
     if (_busy || _reminderCreated) return;
     setState(() => _busy = true);
     try {
+      if (widget.reminderExists != null && await widget.reminderExists!()) {
+        if (mounted) {
+          setState(() => _reminderCreated = true);
+          await widget.onFinish();
+        }
+        return;
+      }
+      if (!mounted) return;
       final tasks = ref.read(activeTasksProvider).valueOrNull ?? [];
       final relatedId = tasks.any((task) => task.id == _selectedTaskId)
           ? _selectedTaskId
@@ -49,6 +73,7 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
           builder: (_) => CreateReminderScreen(
             relatedItemId: relatedId,
             initialDate: DateTime.now().add(const Duration(days: 1)),
+            onCreate: widget.onCreate,
           ),
         ),
       );
@@ -71,6 +96,16 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
         }
       }
       if (mounted) await widget.onFinish();
+    } catch (error, stack) {
+      const AppLogger(
+        'FirstReminder',
+      ).error('Could not recover the onboarding reminder', error, stack);
+      if (mounted) {
+        AppFeedback.showSnackBar(
+          context,
+          'Could not recover the reminder. Please try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

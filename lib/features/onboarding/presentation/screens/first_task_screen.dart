@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
+import 'package:nuvora/core/utils/app_logger.dart';
+import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
+import 'package:nuvora/features/tasks/domain/entities/task.dart';
 
 class FirstTaskScreen extends StatefulWidget {
-  const FirstTaskScreen({super.key, required this.onFinish});
+  const FirstTaskScreen({
+    super.key,
+    required this.onFinish,
+    this.onCreate,
+    this.taskExists,
+  });
 
   final Future<void> Function() onFinish;
+  final Future<void> Function(Task task)? onCreate;
+  final Future<bool> Function()? taskExists;
 
   @override
   State<FirstTaskScreen> createState() => _FirstTaskScreenState();
@@ -30,11 +40,28 @@ class _FirstTaskScreenState extends State<FirstTaskScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      if (widget.taskExists != null && await widget.taskExists!()) {
+        if (mounted) await widget.onFinish();
+        return;
+      }
+      if (!mounted) return;
       final created = await Navigator.of(context).push<bool>(
-        AppPageRoute<bool>(builder: (_) => const CreateTaskScreen()),
+        AppPageRoute<bool>(
+          builder: (_) => CreateTaskScreen(onCreate: widget.onCreate),
+        ),
       );
       if (!mounted || created != true) return;
       await widget.onFinish();
+    } catch (error, stack) {
+      const AppLogger(
+        'FirstTask',
+      ).error('Could not recover the onboarding task', error, stack);
+      if (mounted) {
+        AppFeedback.showSnackBar(
+          context,
+          'Could not recover the task. Please try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -14,11 +14,13 @@ class CreateReminderScreen extends ConsumerStatefulWidget {
     this.initialReminder,
     this.relatedItemId,
     this.initialDate,
+    this.onCreate,
   });
 
   final Reminder? initialReminder;
   final String? relatedItemId;
   final DateTime? initialDate;
+  final Future<void> Function(Reminder reminder)? onCreate;
 
   @override
   ConsumerState<CreateReminderScreen> createState() =>
@@ -176,7 +178,11 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
           relatedItemId: widget.relatedItemId,
           createdAt: now,
         );
-        await ref.read(reminderControllerProvider).createReminder(reminder);
+        if (widget.onCreate != null) {
+          await widget.onCreate!(reminder);
+        } else {
+          await ref.read(reminderControllerProvider).createReminder(reminder);
+        }
       }
 
       ref.invalidate(remindersProvider);

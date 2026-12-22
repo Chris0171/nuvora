@@ -5,6 +5,7 @@ import 'package:nuvora/features/settings/data/repositories/settings_repository_i
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
+import 'package:uuid/uuid.dart';
 
 final settingsLocalDataSourceProvider = Provider<SettingsLocalDataSource>(
   (ref) => SQLiteSettingsLocalDataSource(),
@@ -51,6 +52,72 @@ class SettingsController extends AsyncNotifier<UserSettings> {
   Future<void> saveSettings(UserSettings settings) =>
       _enqueue(() => _persistSettings(settings));
 
+  Future<void> updateOnboardingProgress({
+    required OnboardingStage stage,
+    int? welcomePage,
+    String? clearMissingTaskId,
+  }) => _enqueue(() async {
+    final current = await ref.read(settingsRepositoryProvider).getSettings();
+    if (stage.index < current.onboardingStage.index) return;
+    await _persistSettings(
+      current.copyWith(
+        onboardingStage: stage,
+        onboardingWelcomePage: welcomePage,
+        clearOnboardingTaskId:
+            clearMissingTaskId != null &&
+            clearMissingTaskId == current.onboardingTaskId,
+      ),
+    );
+  });
+
+  Future<String> reserveOnboardingEntity({required bool task}) async {
+    late String id;
+    await _enqueue(() async {
+      final current = await ref.read(settingsRepositoryProvider).getSettings();
+      final existing = task
+          ? current.onboardingTaskId
+          : current.onboardingReminderId;
+      if (existing != null) {
+        id = existing;
+        return;
+      }
+      id = const Uuid().v4();
+      await _persistSettings(
+        task
+            ? current.copyWith(onboardingTaskId: id)
+            : current.copyWith(
+                onboardingStage: OnboardingStage.reminder,
+                onboardingReminderId: id,
+              ),
+      );
+    });
+    return id;
+  }
+
+  Future<String> replaceOnboardingEntityReservation({
+    required bool task,
+    required String expectedId,
+  }) async {
+    late String id;
+    await _enqueue(() async {
+      final current = await ref.read(settingsRepositoryProvider).getSettings();
+      final existing = task
+          ? current.onboardingTaskId
+          : current.onboardingReminderId;
+      if (existing != null && existing != expectedId) {
+        id = existing;
+        return;
+      }
+      id = const Uuid().v4();
+      await _persistSettings(
+        task
+            ? current.copyWith(onboardingTaskId: id)
+            : current.copyWith(onboardingReminderId: id),
+      );
+    });
+    return id;
+  }
+
   Future<void> updateUserGoal(UserGoalSelection? goal) => _enqueue(() async {
     final current = state.valueOrNull ?? await future;
     if (current.userGoal == goal) return;
@@ -59,13 +126,19 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     );
   });
 
-  Future<void> completeOnboarding({DateTime? now}) => _enqueue(() async {
-    final current = state.valueOrNull ?? await future;
+  Future<void> completeOnboarding({
+    DateTime? now,
+    String? clearMissingReminderId,
+  }) => _enqueue(() async {
+    final current = await ref.read(settingsRepositoryProvider).getSettings();
     if (current.hasCompletedOnboarding) return;
     final localNow = (now ?? DateTime.now()).toLocal();
     await _persistSettings(
       current.copyWith(
         hasCompletedOnboarding: true,
+        clearOnboardingReminderId:
+            clearMissingReminderId != null &&
+            clearMissingReminderId == current.onboardingReminderId,
         firstWeekStartDate:
             current.firstWeekStartDate ??
             DateTime.utc(localNow.year, localNow.month, localNow.day),

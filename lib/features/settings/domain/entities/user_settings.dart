@@ -2,6 +2,8 @@ import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 
 enum ThemePreference { system, light, dark }
 
+enum OnboardingStage { notStarted, welcome, task, reminder }
+
 String firstWeekDateKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-'
     '${date.month.toString().padLeft(2, '0')}-'
@@ -39,6 +41,10 @@ class UserSettings {
     this.userGoal,
     this.firstWeekStartDate,
     this.dismissedFirstWeekSuggestions = 0,
+    this.onboardingStage = OnboardingStage.notStarted,
+    this.onboardingWelcomePage = 0,
+    this.onboardingTaskId,
+    this.onboardingReminderId,
   });
 
   final ThemePreference themePreference;
@@ -50,6 +56,10 @@ class UserSettings {
   // Calendar date, not an instant; persisted values use UTC date components.
   final DateTime? firstWeekStartDate;
   final int dismissedFirstWeekSuggestions;
+  final OnboardingStage onboardingStage;
+  final int onboardingWelcomePage;
+  final String? onboardingTaskId;
+  final String? onboardingReminderId;
 
   bool hasDismissedFirstWeekSuggestion(FirstWeekSuggestion suggestion) =>
       dismissedFirstWeekSuggestions & suggestion.bit != 0;
@@ -64,6 +74,12 @@ class UserSettings {
     bool clearUserGoal = false,
     DateTime? firstWeekStartDate,
     int? dismissedFirstWeekSuggestions,
+    OnboardingStage? onboardingStage,
+    int? onboardingWelcomePage,
+    String? onboardingTaskId,
+    String? onboardingReminderId,
+    bool clearOnboardingTaskId = false,
+    bool clearOnboardingReminderId = false,
   }) {
     return UserSettings(
       themePreference: themePreference ?? this.themePreference,
@@ -76,6 +92,15 @@ class UserSettings {
       firstWeekStartDate: firstWeekStartDate ?? this.firstWeekStartDate,
       dismissedFirstWeekSuggestions:
           dismissedFirstWeekSuggestions ?? this.dismissedFirstWeekSuggestions,
+      onboardingStage: onboardingStage ?? this.onboardingStage,
+      onboardingWelcomePage:
+          onboardingWelcomePage ?? this.onboardingWelcomePage,
+      onboardingTaskId: clearOnboardingTaskId
+          ? null
+          : onboardingTaskId ?? this.onboardingTaskId,
+      onboardingReminderId: clearOnboardingReminderId
+          ? null
+          : onboardingReminderId ?? this.onboardingReminderId,
     );
   }
 }

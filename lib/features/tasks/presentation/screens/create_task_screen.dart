@@ -13,9 +13,10 @@ import 'package:nuvora/features/tasks/application/controllers/task_provider.dart
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 
 class CreateTaskScreen extends ConsumerStatefulWidget {
-  const CreateTaskScreen({super.key, this.initialDueDate});
+  const CreateTaskScreen({super.key, this.initialDueDate, this.onCreate});
 
   final DateTime? initialDueDate;
+  final Future<void> Function(Task task)? onCreate;
 
   @override
   ConsumerState<CreateTaskScreen> createState() => _CreateTaskScreenState();
@@ -271,7 +272,11 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
     );
 
     try {
-      await ref.read(taskControllerProvider).createTask(newTask);
+      if (widget.onCreate != null) {
+        await widget.onCreate!(newTask);
+      } else {
+        await ref.read(taskControllerProvider).createTask(newTask);
+      }
       ref.invalidate(tasksProvider);
       ref.invalidate(activeTasksProvider);
       ref.invalidate(archivedTasksProvider);

@@ -10,18 +10,29 @@ class OnboardingScreen extends StatefulWidget {
     super.key,
     required this.onComplete,
     required this.onSkip,
+    this.initialPage = 0,
+    this.onPageChanged,
   });
 
   final VoidCallback onComplete;
   final VoidCallback onSkip;
+  final int initialPage;
+  final void Function(int page)? onPageChanged;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  final PageController _controller = PageController();
-  int _index = 0;
+  late final PageController _controller;
+  late int _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialPage;
+    _controller = PageController(initialPage: _index);
+  }
 
   static const List<_OnboardingPageData> _pages = [
     _OnboardingPageData(
@@ -112,8 +123,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: PageView.builder(
                         controller: _controller,
                         itemCount: _pages.length,
-                        onPageChanged: (value) =>
-                            setState(() => _index = value),
+                        onPageChanged: (value) {
+                          setState(() => _index = value);
+                          widget.onPageChanged?.call(value);
+                        },
                         itemBuilder: (context, i) => _OnboardingPage(
                           data: _pages[i],
                           showPreferences: i == _pages.length - 1,
