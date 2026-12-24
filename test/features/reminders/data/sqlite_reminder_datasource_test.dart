@@ -1,3 +1,5 @@
+import '../../../support/sqlite_test_access.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/errors/app_error.dart';
@@ -10,10 +12,7 @@ int _seq = 0;
 
 SQLiteReminderDataSource _buildDS() {
   final path = 'file:reminder_test_${_dbCounter++}?mode=memory&cache=shared';
-  return SQLiteReminderDataSource(
-    databaseFactory: databaseFactoryFfi,
-    databasePath: path,
-  );
+  return SQLiteReminderDataSource(databasePath: path);
 }
 
 Reminder _reminder({
@@ -82,10 +81,7 @@ Future<SQLiteReminderDataSource> _buildMigratedDS() async {
   });
   await db.close();
 
-  return SQLiteReminderDataSource(
-    databaseFactory: databaseFactoryFfi,
-    databasePath: path,
-  );
+  return SQLiteReminderDataSource(databasePath: path);
 }
 
 void main() {
@@ -100,7 +96,10 @@ void main() {
 
   group('createReminder + getReminders', () {
     test('round-trip persists reminder', () async {
-      final reminder = _reminder(title: 'Dentist', description: 'Bring insurance');
+      final reminder = _reminder(
+        title: 'Dentist',
+        description: 'Bring insurance',
+      );
       await ds.createReminder(reminder);
 
       final reminders = await ds.getReminders();
@@ -111,9 +110,15 @@ void main() {
 
     test('returns reminders sorted by scheduled_at ASC', () async {
       final base = DateTime(2026, 8, 20, 8, 0);
-      await ds.createReminder(_reminder(id: 'c', scheduledAt: base.add(const Duration(hours: 3))));
-      await ds.createReminder(_reminder(id: 'a', scheduledAt: base.add(const Duration(hours: 1))));
-      await ds.createReminder(_reminder(id: 'b', scheduledAt: base.add(const Duration(hours: 2))));
+      await ds.createReminder(
+        _reminder(id: 'c', scheduledAt: base.add(const Duration(hours: 3))),
+      );
+      await ds.createReminder(
+        _reminder(id: 'a', scheduledAt: base.add(const Duration(hours: 1))),
+      );
+      await ds.createReminder(
+        _reminder(id: 'b', scheduledAt: base.add(const Duration(hours: 2))),
+      );
 
       final reminders = await ds.getReminders();
       expect(reminders[0].id, 'a');
@@ -157,18 +162,23 @@ void main() {
       );
     });
 
-    test('includes archived reminders and excludes deleted reminders', () async {
-      await ds.createReminder(
-        _reminder(id: 'archived', title: 'Archived target', archived: true),
-      );
-      await ds.createReminder(_reminder(id: 'deleted', title: 'Deleted target'));
-      await ds.deleteReminder('deleted');
+    test(
+      'includes archived reminders and excludes deleted reminders',
+      () async {
+        await ds.createReminder(
+          _reminder(id: 'archived', title: 'Archived target', archived: true),
+        );
+        await ds.createReminder(
+          _reminder(id: 'deleted', title: 'Deleted target'),
+        );
+        await ds.deleteReminder('deleted');
 
-      expect(
-        (await ds.searchReminders('target')).map((reminder) => reminder.id),
-        ['archived'],
-      );
-    });
+        expect(
+          (await ds.searchReminders('target')).map((reminder) => reminder.id),
+          ['archived'],
+        );
+      },
+    );
 
     test('does not query for an empty term', () async {
       await ds.createReminder(_reminder());
@@ -272,8 +282,12 @@ void main() {
     test('filters reminders by range', () async {
       final base = DateTime(2026, 8, 20, 8, 0);
       await ds.createReminder(_reminder(id: 'r1', scheduledAt: base));
-      await ds.createReminder(_reminder(id: 'r2', scheduledAt: base.add(const Duration(days: 1))));
-      await ds.createReminder(_reminder(id: 'r3', scheduledAt: base.add(const Duration(days: 2))));
+      await ds.createReminder(
+        _reminder(id: 'r2', scheduledAt: base.add(const Duration(days: 1))),
+      );
+      await ds.createReminder(
+        _reminder(id: 'r3', scheduledAt: base.add(const Duration(days: 2))),
+      );
 
       final result = await ds.getReminders(
         from: base.add(const Duration(hours: 12)),
@@ -286,7 +300,9 @@ void main() {
 
     test('excludes soft-deleted reminders from ranged query', () async {
       final scheduledAt = DateTime(2026, 8, 22, 9, 0);
-      await ds.createReminder(_reminder(id: 'range-del', scheduledAt: scheduledAt));
+      await ds.createReminder(
+        _reminder(id: 'range-del', scheduledAt: scheduledAt),
+      );
       await ds.deleteReminder('range-del');
 
       final result = await ds.getReminders(
@@ -314,17 +330,31 @@ void main() {
       expect(columnNames, contains('deleted_at'));
       expect(columnNames, contains('time_zone'));
       final notificationId = await migrated.notificationIdFor('legacy-rem', {});
-      expect((await migrated.getNotificationIds())['legacy-rem'], notificationId);
-      final occurrenceId = await migrated.occurrenceNotificationIdFor('legacy-rem', 123, {});
+      expect(
+        (await migrated.getNotificationIds())['legacy-rem'],
+        notificationId,
+      );
+      final occurrenceId = await migrated.occurrenceNotificationIdFor(
+        'legacy-rem',
+        123,
+        {},
+      );
       expect(occurrenceId, isNot(notificationId));
-      expect((await migrated.getOccurrenceNotificationIds())[('legacy-rem', 123)], occurrenceId);
+      expect(
+        (await migrated.getOccurrenceNotificationIds())[('legacy-rem', 123)],
+        occurrenceId,
+      );
       await migrated.setTimeZoneIfMissing('legacy-rem', 'Europe/Madrid');
       await migrated.setTimeZoneIfMissing('legacy-rem', 'UTC');
-      expect((await migrated.getReminderById('legacy-rem'))!.timeZone, 'Europe/Madrid');
+      expect(
+        (await migrated.getReminderById('legacy-rem'))!.timeZone,
+        'Europe/Madrid',
+      );
     });
 
     test('upgrades v3 while preserving existing notification IDs', () async {
-      final path = 'reminder_v3_migration_${DateTime.now().microsecondsSinceEpoch}_${_dbCounter++}.db';
+      final path =
+          'reminder_v3_migration_${DateTime.now().microsecondsSinceEpoch}_${_dbCounter++}.db';
       final oldDb = await databaseFactoryFfi.openDatabase(
         path,
         options: OpenDatabaseOptions(
@@ -345,24 +375,29 @@ void main() {
               )
             ''');
             await db.insert('reminder_notification_ids', {
-              'reminder_id': 'existing', 'notification_id': 1000000000,
+              'reminder_id': 'existing',
+              'notification_id': 1000000000,
             });
           },
         ),
       );
       await oldDb.close();
-      final migrated = SQLiteReminderDataSource(
-        databaseFactory: databaseFactoryFfi,
-        databasePath: path,
-      );
+      final migrated = SQLiteReminderDataSource(databasePath: path);
       addTearDown(() async {
         await (await migrated.db).close();
         await databaseFactoryFfi.deleteDatabase(path);
       });
       expect((await migrated.getNotificationIds())['existing'], 1000000000);
-      final id = await migrated.occurrenceNotificationIdFor('existing', 123, {});
+      final id = await migrated.occurrenceNotificationIdFor(
+        'existing',
+        123,
+        {},
+      );
       expect(id, 1000000001);
-      expect(await migrated.occurrenceNotificationIdFor('existing', 123, {}), id);
+      expect(
+        await migrated.occurrenceNotificationIdFor('existing', 123, {}),
+        id,
+      );
     });
   });
 
@@ -387,7 +422,10 @@ void main() {
       );
       await ds.createReminder(reminder);
 
-      final updated = reminder.copyWith(title: 'Updated', description: 'Changed');
+      final updated = reminder.copyWith(
+        title: 'Updated',
+        description: 'Changed',
+      );
       await ds.updateReminder(updated);
 
       final retrieved = await ds.getReminderById('related-2');
@@ -405,44 +443,53 @@ void main() {
       expect(taskXReminders.map((r) => r.id).toSet(), {'r1', 'r2'});
     });
 
-    test('getRemindersByRelatedItemId excludes soft-deleted reminders', () async {
-      await ds.createReminder(_reminder(id: 'r1', relatedItemId: 'task-z'));
-      await ds.createReminder(_reminder(id: 'r2', relatedItemId: 'task-z'));
-      await ds.deleteReminder('r2');
+    test(
+      'getRemindersByRelatedItemId excludes soft-deleted reminders',
+      () async {
+        await ds.createReminder(_reminder(id: 'r1', relatedItemId: 'task-z'));
+        await ds.createReminder(_reminder(id: 'r2', relatedItemId: 'task-z'));
+        await ds.deleteReminder('r2');
 
-      final taskZReminders = await ds.getRemindersByRelatedItemId('task-z');
-      expect(taskZReminders, hasLength(1));
-      expect(taskZReminders.single.id, 'r1');
-    });
+        final taskZReminders = await ds.getRemindersByRelatedItemId('task-z');
+        expect(taskZReminders, hasLength(1));
+        expect(taskZReminders.single.id, 'r1');
+      },
+    );
 
-    test('getRemindersByRelatedItemId returns empty list for unknown relatedItemId', () async {
-      await ds.createReminder(_reminder(id: 'r1', relatedItemId: 'task-1'));
+    test(
+      'getRemindersByRelatedItemId returns empty list for unknown relatedItemId',
+      () async {
+        await ds.createReminder(_reminder(id: 'r1', relatedItemId: 'task-1'));
 
-      final result = await ds.getRemindersByRelatedItemId('task-999');
-      expect(result, isEmpty);
-    });
+        final result = await ds.getRemindersByRelatedItemId('task-999');
+        expect(result, isEmpty);
+      },
+    );
 
-    test('relatedItemId survives full lifecycle (create, update, retrieve)', () async {
-      final original = _reminder(
-        id: 'lifecycle-1',
-        title: 'Initial',
-        relatedItemId: 'task-lifecycle',
-      );
-      await ds.createReminder(original);
+    test(
+      'relatedItemId survives full lifecycle (create, update, retrieve)',
+      () async {
+        final original = _reminder(
+          id: 'lifecycle-1',
+          title: 'Initial',
+          relatedItemId: 'task-lifecycle',
+        );
+        await ds.createReminder(original);
 
-      var retrieved = await ds.getReminderById('lifecycle-1');
-      expect(retrieved?.relatedItemId, 'task-lifecycle');
+        var retrieved = await ds.getReminderById('lifecycle-1');
+        expect(retrieved?.relatedItemId, 'task-lifecycle');
 
-      final updated = original.copyWith(
-        title: 'Modified',
-        description: 'New description',
-      );
-      await ds.updateReminder(updated);
+        final updated = original.copyWith(
+          title: 'Modified',
+          description: 'New description',
+        );
+        await ds.updateReminder(updated);
 
-      retrieved = await ds.getReminderById('lifecycle-1');
-      expect(retrieved?.relatedItemId, 'task-lifecycle');
-      expect(retrieved?.title, 'Modified');
-      expect(retrieved?.description, 'New description');
-    });
+        retrieved = await ds.getReminderById('lifecycle-1');
+        expect(retrieved?.relatedItemId, 'task-lifecycle');
+        expect(retrieved?.title, 'Modified');
+        expect(retrieved?.description, 'New description');
+      },
+    );
   });
 }

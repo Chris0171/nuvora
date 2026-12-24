@@ -13,11 +13,13 @@ class FirstTaskScreen extends StatefulWidget {
     required this.onFinish,
     this.onCreate,
     this.taskExists,
+    this.initialTaskCreated = false,
   });
 
   final Future<void> Function() onFinish;
   final Future<void> Function(Task task)? onCreate;
   final Future<bool> Function()? taskExists;
+  final bool initialTaskCreated;
 
   @override
   State<FirstTaskScreen> createState() => _FirstTaskScreenState();
@@ -102,8 +104,16 @@ class _FirstTaskScreenState extends State<FirstTaskScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 ElevatedButton.icon(
                   onPressed: _busy ? null : _createTask,
-                  icon: const Icon(Icons.add_task),
-                  label: const Text('Create my first task'),
+                  icon: Icon(
+                    widget.initialTaskCreated
+                        ? Icons.arrow_forward
+                        : Icons.add_task,
+                  ),
+                  label: Text(
+                    widget.initialTaskCreated
+                        ? 'Continue'
+                        : 'Create my first task',
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextButton(

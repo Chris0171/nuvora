@@ -4,7 +4,7 @@ import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
+final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
     implements SettingsLocalDataSource {
   SQLiteSettingsLocalDataSource({super.databaseFactory, super.databasePath});
 
@@ -122,8 +122,8 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   }
 
   @override
-  Future<UserSettings> getSettings() async {
-    final rows = await (await db).query(
+  Future<UserSettings> getSettings() => withDatabase((database) async {
+    final rows = await database.query(
       tableName,
       where: 'id = ?',
       whereArgs: [_settingsId],
@@ -168,7 +168,7 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
       onboardingTaskId: taskId as String?,
       onboardingReminderId: reminderId as String?,
     );
-  }
+  });
 
   DateTime? _firstWeekDateFromValue(String? value) {
     if (value == null) return null;
@@ -220,25 +220,26 @@ class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   }
 
   @override
-  Future<void> saveSettings(UserSettings settings) async {
-    await (await db).insert(tableName, {
-      'id': _settingsId,
-      'notifications_enabled': settings.notificationsEnabled ? 1 : 0,
-      'language': settings.language,
-      'theme_mode': settings.themePreference.name,
-      'accent_color': settings.accentColor.name,
-      'has_completed_onboarding': settings.hasCompletedOnboarding ? 1 : 0,
-      'primary_goal': settings.userGoal?.goal.name,
-      'custom_goal': settings.userGoal?.customDescription,
-      'first_week_start_date': settings.firstWeekStartDate == null
-          ? null
-          : firstWeekDateKey(settings.firstWeekStartDate!),
-      'dismissed_first_week_suggestions':
-          settings.dismissedFirstWeekSuggestions,
-      'onboarding_stage': settings.onboardingStage.name,
-      'onboarding_welcome_page': settings.onboardingWelcomePage,
-      'onboarding_task_id': settings.onboardingTaskId,
-      'onboarding_reminder_id': settings.onboardingReminderId,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
-  }
+  Future<void> saveSettings(UserSettings settings) =>
+      withDatabase((database) async {
+        await database.insert(tableName, {
+          'id': _settingsId,
+          'notifications_enabled': settings.notificationsEnabled ? 1 : 0,
+          'language': settings.language,
+          'theme_mode': settings.themePreference.name,
+          'accent_color': settings.accentColor.name,
+          'has_completed_onboarding': settings.hasCompletedOnboarding ? 1 : 0,
+          'primary_goal': settings.userGoal?.goal.name,
+          'custom_goal': settings.userGoal?.customDescription,
+          'first_week_start_date': settings.firstWeekStartDate == null
+              ? null
+              : firstWeekDateKey(settings.firstWeekStartDate!),
+          'dismissed_first_week_suggestions':
+              settings.dismissedFirstWeekSuggestions,
+          'onboarding_stage': settings.onboardingStage.name,
+          'onboarding_welcome_page': settings.onboardingWelcomePage,
+          'onboarding_task_id': settings.onboardingTaskId,
+          'onboarding_reminder_id': settings.onboardingReminderId,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
 }

@@ -159,6 +159,24 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _returnToFirstTask() async {
+    try {
+      await ref.read(userSettingsProvider.notifier).returnToOnboardingTask();
+      if (mounted) ref.invalidate(onboardingRecoveryProvider);
+    } catch (error, stack) {
+      const AppLogger(
+        'main',
+      ).error('Could not save onboarding progress', error, stack);
+      if (mounted) {
+        _messengerKey.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text('Could not save progress. Please try again.'),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _updateOnboardingProgress(
     OnboardingStage stage, {
     int? welcomePage,
@@ -275,6 +293,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                   : settings.onboardingStage) {
                 OnboardingStage.reminder => FirstReminderScreen(
                   onFinish: _completeOnboarding,
+                  onBack: _returnToFirstTask,
                   onCreate: ref.read(onboardingCreationProvider).createReminder,
                   reminderExists: ref
                       .read(onboardingCreationProvider)
@@ -284,10 +303,15 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                       settings.onboardingReminderId == progress.reminderId &&
                       progress.reminderExists,
                 ),
-                OnboardingStage.task => FirstTaskScreen(
+                OnboardingStage.task ||
+                OnboardingStage.taskReview => FirstTaskScreen(
                   onFinish: _finishFirstTask,
                   onCreate: ref.read(onboardingCreationProvider).createTask,
                   taskExists: ref.read(onboardingCreationProvider).taskExists,
+                  initialTaskCreated:
+                      settings.onboardingTaskId != null &&
+                      settings.onboardingTaskId == progress.taskId &&
+                      progress.taskExists,
                 ),
                 OnboardingStage.notStarted ||
                 OnboardingStage.welcome => OnboardingScreen(

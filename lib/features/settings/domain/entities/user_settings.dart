@@ -2,7 +2,7 @@ import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 
 enum ThemePreference { system, light, dark }
 
-enum OnboardingStage { notStarted, welcome, task, reminder }
+enum OnboardingStage { notStarted, welcome, task, taskReview, reminder }
 
 String firstWeekDateKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-'

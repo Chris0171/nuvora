@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nuvora/core/database/sqlite_operation_gate.dart';
 import 'package:nuvora/features/settings/data/datasources/settings_local_datasource.dart';
 import 'package:nuvora/features/settings/data/datasources/sqlite_settings_local_datasource.dart';
 import 'package:nuvora/features/settings/data/repositories/settings_repository_impl.dart';
@@ -40,7 +41,10 @@ class SettingsController extends AsyncNotifier<UserSettings> {
   }
 
   Future<void> _enqueue(Future<void> Function() operation) {
-    final result = _pendingUpdate.then((_) => operation());
+    final pending = _pendingUpdate;
+    final result = SqliteOperationGate.shared.run(
+      () => pending.then((_) => operation()),
+    );
     // Keep the queue usable after a failure; the caller still receives result.
     _pendingUpdate = result.then<void>(
       (_) {},
@@ -67,6 +71,21 @@ class SettingsController extends AsyncNotifier<UserSettings> {
             clearMissingTaskId != null &&
             clearMissingTaskId == current.onboardingTaskId,
       ),
+    );
+  });
+
+  Future<void> returnToOnboardingTask() => _enqueue(() async {
+    final current = await ref.read(settingsRepositoryProvider).getSettings();
+    if (current.hasCompletedOnboarding ||
+        current.onboardingStage == OnboardingStage.taskReview) {
+      return;
+    }
+    if (current.onboardingStage != OnboardingStage.task &&
+        current.onboardingStage != OnboardingStage.reminder) {
+      throw StateError('Cannot return to the onboarding task from this step');
+    }
+    await _persistSettings(
+      current.copyWith(onboardingStage: OnboardingStage.taskReview),
     );
   });
 

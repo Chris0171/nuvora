@@ -5,7 +5,7 @@ import 'package:nuvora/features/reminders/data/datasources/reminder_local_dataso
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class SQLiteReminderDataSource extends SqliteDatasourceBase
+final class SQLiteReminderDataSource extends SqliteDatasourceBase
     implements ReminderDataSource {
   SQLiteReminderDataSource({super.databaseFactory, super.databasePath});
 
@@ -101,17 +101,19 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
     )
   ''');
 
-  Future<Map<String, int>> getNotificationIds() async {
-    final database = await db;
-    final rows = await database.query('reminder_notification_ids');
-    return {
-      for (final row in rows)
-        row['reminder_id']! as String: row['notification_id']! as int,
-    };
-  }
+  Future<Map<String, int>> getNotificationIds() =>
+      withDatabase((database) async {
+        final rows = await database.query('reminder_notification_ids');
+        return {
+          for (final row in rows)
+            row['reminder_id']! as String: row['notification_id']! as int,
+        };
+      });
 
-  Future<int> notificationIdFor(String reminderId, Set<int> occupiedIds) async {
-    final database = await db;
+  Future<int> notificationIdFor(
+    String reminderId,
+    Set<int> occupiedIds,
+  ) => withDatabase((database) async {
     return database.transaction((txn) async {
       final existing = await txn.query(
         'reminder_notification_ids',
@@ -152,24 +154,23 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
       });
       return id;
     });
-  }
+  });
 
-  Future<Map<(String, int), int>> getOccurrenceNotificationIds() async {
-    final database = await db;
-    final rows = await database.query('reminder_notification_occurrences');
-    return {
-      for (final row in rows)
-        (row['reminder_id']! as String, row['occurrence_at']! as int):
-            row['notification_id']! as int,
-    };
-  }
+  Future<Map<(String, int), int>> getOccurrenceNotificationIds() =>
+      withDatabase((database) async {
+        final rows = await database.query('reminder_notification_occurrences');
+        return {
+          for (final row in rows)
+            (row['reminder_id']! as String, row['occurrence_at']! as int):
+                row['notification_id']! as int,
+        };
+      });
 
   Future<int> occurrenceNotificationIdFor(
     String reminderId,
     int occurrenceAt,
     Set<int> occupiedIds,
-  ) async {
-    final database = await db;
+  ) => withDatabase((database) async {
     return database.transaction((txn) async {
       final existing = await txn.query(
         'reminder_notification_occurrences',
@@ -207,17 +208,17 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
       });
       return id;
     });
-  }
+  });
 
-  Future<void> setTimeZoneIfMissing(String reminderId, String timeZone) async {
-    final database = await db;
-    await database.update(
-      tableName,
-      {'time_zone': timeZone},
-      where: 'id = ? AND time_zone IS NULL',
-      whereArgs: [reminderId],
-    );
-  }
+  Future<void> setTimeZoneIfMissing(String reminderId, String timeZone) =>
+      withDatabase((database) async {
+        await database.update(
+          tableName,
+          {'time_zone': timeZone},
+          where: 'id = ? AND time_zone IS NULL',
+          whereArgs: [reminderId],
+        );
+      });
 
   Map<String, Object?> _reminderToMap(Reminder reminder) {
     return <String, Object?>{
@@ -258,141 +259,137 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
   }
 
   @override
-  Future<List<Reminder>> getReminders({DateTime? from, DateTime? to}) async {
-    final database = await db;
-    final clauses = <String>['deleted_at IS NULL'];
-    final args = <Object?>[];
+  Future<List<Reminder>> getReminders({DateTime? from, DateTime? to}) =>
+      withDatabase((database) async {
+        final clauses = <String>['deleted_at IS NULL'];
+        final args = <Object?>[];
 
-    if (from != null) {
-      clauses.add('scheduled_at >= ?');
-      args.add(from.millisecondsSinceEpoch);
-    }
-    if (to != null) {
-      clauses.add('scheduled_at <= ?');
-      args.add(to.millisecondsSinceEpoch);
-    }
+        if (from != null) {
+          clauses.add('scheduled_at >= ?');
+          args.add(from.millisecondsSinceEpoch);
+        }
+        if (to != null) {
+          clauses.add('scheduled_at <= ?');
+          args.add(to.millisecondsSinceEpoch);
+        }
 
-    final rows = await database.query(
-      tableName,
-      where: clauses.join(' AND '),
-      whereArgs: args,
-      orderBy: 'scheduled_at ASC',
-    );
-    return rows.map(_reminderFromMap).toList(growable: false);
-  }
+        final rows = await database.query(
+          tableName,
+          where: clauses.join(' AND '),
+          whereArgs: args,
+          orderBy: 'scheduled_at ASC',
+        );
+        return rows.map(_reminderFromMap).toList(growable: false);
+      });
 
   @override
-  Future<List<Reminder>> searchReminders(String query) async {
+  Future<List<Reminder>> searchReminders(String query) {
     final cleanedQuery = query.trim();
-    if (cleanedQuery.isEmpty) return const <Reminder>[];
+    if (cleanedQuery.isEmpty) return Future.value(const <Reminder>[]);
 
-    final database = await db;
-    final pattern = '%$cleanedQuery%';
-    final rows = await database.query(
-      tableName,
-      where:
-          'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)',
-      whereArgs: <Object?>[pattern, pattern],
-      orderBy: 'scheduled_at ASC',
-    );
-    return rows.map(_reminderFromMap).toList(growable: false);
-  }
-
-  @override
-  Future<List<Reminder>> getRemindersForExport() async {
-    final database = await db;
-    final rows = await database.query(
-      tableName,
-      orderBy: 'scheduled_at ASC',
-    );
-    return rows.map(_reminderFromMap).toList(growable: false);
-  }
-
-  @override
-  Future<Reminder?> getReminderById(String reminderId) async {
-    final database = await db;
-    final rows = await database.query(
-      tableName,
-      where: 'id = ? AND deleted_at IS NULL',
-      whereArgs: <Object?>[reminderId],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    return _reminderFromMap(rows.first);
-  }
-
-  @override
-  Future<List<Reminder>> getRemindersByRelatedItemId(
-    String relatedItemId,
-  ) async {
-    final database = await db;
-    final rows = await database.query(
-      tableName,
-      where: 'related_item_id = ? AND deleted_at IS NULL',
-      whereArgs: <Object?>[relatedItemId],
-      orderBy: 'scheduled_at ASC',
-    );
-    return rows.map(_reminderFromMap).toList(growable: false);
-  }
-
-  @override
-  Future<void> createReminder(Reminder reminder) async {
-    final database = await db;
-    logger.debug('createReminder', reminder.id);
-    try {
-      await database.insert(
+    return withDatabase((database) async {
+      final pattern = '%$cleanedQuery%';
+      final rows = await database.query(
         tableName,
-        _reminderToMap(reminder),
-        conflictAlgorithm: ConflictAlgorithm.abort,
+        where:
+            'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)',
+        whereArgs: <Object?>[pattern, pattern],
+        orderBy: 'scheduled_at ASC',
       );
-    } on DatabaseException catch (e) {
-      if (e.isUniqueConstraintError()) {
-        throw ReminderAlreadyExistsException(reminder.id);
-      }
-      rethrow;
-    }
+      return rows.map(_reminderFromMap).toList(growable: false);
+    });
   }
 
   @override
-  Future<void> updateReminder(Reminder reminder) async {
-    final database = await db;
-    logger.debug('updateReminder', reminder.id);
-    final normalized = reminder.copyWith(updatedAt: DateTime.now());
-    final updated = await database.update(
-      tableName,
-      _reminderToMap(normalized),
-      where: 'id = ? AND deleted_at IS NULL',
-      whereArgs: <Object?>[reminder.id],
-    );
-
-    if (updated == 0) {
-      throw ReminderNotFoundException(reminder.id);
-    }
-  }
+  Future<List<Reminder>> getRemindersForExport() => withDatabase((
+    database,
+  ) async {
+    final rows = await database.query(tableName, orderBy: 'scheduled_at ASC');
+    return rows.map(_reminderFromMap).toList(growable: false);
+  });
 
   @override
-  Future<void> deleteReminder(String reminderId) async {
-    final database = await db;
-    logger.debug('deleteReminder (soft)', reminderId);
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final deleted = await database.update(
-      tableName,
-      <String, Object?>{'deleted_at': now, 'updated_at': now},
-      where: 'id = ? AND deleted_at IS NULL',
-      whereArgs: <Object?>[reminderId],
-    );
+  Future<Reminder?> getReminderById(String reminderId) =>
+      withDatabase((database) async {
+        final rows = await database.query(
+          tableName,
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: <Object?>[reminderId],
+          limit: 1,
+        );
+        if (rows.isEmpty) return null;
+        return _reminderFromMap(rows.first);
+      });
 
-    if (deleted == 0) {
-      throw ReminderNotFoundException(reminderId);
-    }
-  }
+  @override
+  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) =>
+      withDatabase((database) async {
+        final rows = await database.query(
+          tableName,
+          where: 'related_item_id = ? AND deleted_at IS NULL',
+          whereArgs: <Object?>[relatedItemId],
+          orderBy: 'scheduled_at ASC',
+        );
+        return rows.map(_reminderFromMap).toList(growable: false);
+      });
+
+  @override
+  Future<void> createReminder(Reminder reminder) =>
+      withDatabase((database) async {
+        logger.debug('createReminder', reminder.id);
+        try {
+          await database.insert(
+            tableName,
+            _reminderToMap(reminder),
+            conflictAlgorithm: ConflictAlgorithm.abort,
+          );
+        } on DatabaseException catch (e) {
+          if (e.isUniqueConstraintError()) {
+            throw ReminderAlreadyExistsException(reminder.id);
+          }
+          rethrow;
+        }
+      });
+
+  @override
+  Future<void> updateReminder(Reminder reminder) =>
+      withDatabase((database) async {
+        logger.debug('updateReminder', reminder.id);
+        final normalized = reminder.copyWith(updatedAt: DateTime.now());
+        final updated = await database.update(
+          tableName,
+          _reminderToMap(normalized),
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: <Object?>[reminder.id],
+        );
+
+        if (updated == 0) {
+          throw ReminderNotFoundException(reminder.id);
+        }
+      });
+
+  @override
+  Future<void> deleteReminder(String reminderId) =>
+      withDatabase((database) async {
+        logger.debug('deleteReminder (soft)', reminderId);
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final deleted = await database.update(
+          tableName,
+          <String, Object?>{'deleted_at': now, 'updated_at': now},
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: <Object?>[reminderId],
+        );
+
+        if (deleted == 0) {
+          throw ReminderNotFoundException(reminderId);
+        }
+      });
 
   @override
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,
-  }) async {
-    final database = await db;
+  }) => withDatabase((database) async {
     final updated = await database.update(
       tableName,
       <String, Object?>{
@@ -406,5 +403,5 @@ class SQLiteReminderDataSource extends SqliteDatasourceBase
     if (updated == 0) {
       throw ReminderNotFoundException(reminderId);
     }
-  }
+  });
 }

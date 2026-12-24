@@ -53,7 +53,12 @@ saving a reminder, the user can retry without creating another one.
 Settings schema version 8 persists the onboarding step, welcome page and reserved
 task and reminder IDs. An ID is saved before creating its entity in the separate
 module database. On restart, the app checks the corresponding repository before
-reusing an entity or continuing. Missing entities are not recreated automatically,
+reusing an entity or continuing. Returning from the reminder step persists a
+task-review stage in the existing stage column, distinguishing an intentional
+return from an interrupted task save. Both entity reservations are retained.
+Older app versions do not recognize this stage if the app is downgraded while
+the user is reviewing the task.
+Missing entities are not recreated automatically,
 and read errors are shown rather than treated as a fresh installation. If an ID
 belongs to a logically deleted entity, an explicit creation attempt reserves a
 new ID before saving; the deleted entity is never restored or removed. Skipping
@@ -77,6 +82,119 @@ activity. Completion dates are not available, so Home does not claim a task
 was completed today. Suggestions are contextual, dismissible, and acknowledged
 when opened; they do not modify tasks or reminders. Existing Insights snapshots
 are point-in-time state and are not treated as an activity log.
+
+---
+
+## Data export and restoration
+
+SQLite datasource operations share an isolate-local operation gate. An
+exclusive maintenance lease waits for active operations and blocks newly
+submitted datasource operations until released. The shared maintenance
+coordinator requests this lease without a gate-level timeout: its own optional
+timeout reports failure but keeps the original drain and gate in place.
+Explicit recovery waits for that drain; after an operation failure an explicit
+repair callback runs with the gate still held. The caller must repair any
+inconsistent data before reporting success. Failed maintenance cannot be
+released. Transactions are held for their complete
+callback, including batches. Settings also holds the gate across its queued
+read/modify/write operations.
+
+The datasource connection is private. `withDatabase` supplies a scoped SQL
+capability rather than a sqflite connection or transaction; outstanding SQL
+and transactions drain before the scope ends, and later calls on escaped
+capabilities fail. Datasources cannot select another gate or inject an
+arbitrary database factory; the test factory override accepts only the FFI
+singleton. A test-only fixture opens raw FFI connections for setup and inspection.
+
+Maintenance uses `SqliteMaintenanceCoordinator.shared`: `enter`, `run`,
+and `exit`. A `run` callback receives a temporary session that supplies scoped
+SQL access only to datasource connections already open; it never opens or
+closes a connection. Initialize every needed datasource before entering.
+Normal datasource operations called from the maintenance context are rejected,
+and sessions cannot be used from an unrelated asynchronous context. Pending
+authorized SQL drains before the session expires. SQL errors,
+including errors in started but unawaited SQL, leave maintenance failed.
+Nested session database callbacks are rejected to avoid cross-connection
+deadlocks; run separate callbacks sequentially and use the provided transaction
+capability for transactional SQL. Maintenance scopes reject raw SQL, so
+transaction control cannot bypass that capability; use the structured query,
+insert, update, delete, batch, and transaction operations instead. These
+capabilities assume trusted in-process callers, not hostile SQL fragments.
+
+This gate is not an exclusive database lock: code that independently opens the
+same SQLite file can bypass it. A source-level check guards the current
+production code against direct factory use, but is not a security boundary
+against arbitrary code or other isolates. Cross-datasource workflows, including
+notification reconciliation and Analytics capture, are not tracked as single
+operations. Therefore this infrastructure must not yet be used to close,
+replace, or restore databases. A future restore must coordinate those
+workflows, notification side effects, and recovery separately.
+
+The JSON export uses format `nuvora-data-export`, version 2. It includes
+tasks, categories, notes, reminders, all persisted settings and onboarding
+progress, and historical Insights snapshots; archived and logically deleted
+records are included. Metadata identifies the backup, installed app version,
+creation time, SQLite schema versions and record counts (settings counts as
+one logical record). Categories currently store only an ID and a name.
+Analytics period dates and first-week dates are civil dates, while event
+timestamps are UTC. Modules are read sequentially, not as a single
+cross-database snapshot: concurrent changes may yield an inconsistent
+export, which validation rejects when an invalid reference is detected.
+
+The central validator checks the format, required fields and datasets, size
+(20 MiB), counts (100,000 records per dataset), supported schema versions,
+types, timestamps, enum values, IDs and cross-dataset references. Reserved
+onboarding IDs may legitimately reference entities not yet created. A reminder
+link may identify either a task or a note: the current UI permits its type to
+differ from the linked entity, and the scheduler resolves both. The
+format has no checksum or authenticity signature; structural validation does
+not detect all valid-looking modifications. Notification ID mapping tables
+are device-specific and are deliberately not exported.
+
+Version 1 has five datasets and omits Analytics and detailed onboarding
+progress. Validation identifies these omissions without inventing values.
+A future restore must explicitly warn that v1 replaces Analytics with an
+empty history and request a decision about the missing onboarding progress.
+
+`BackupRestoreStagingService` builds the six current schemas in a private,
+uniquely named directory without opening or modifying the active databases.
+It uses the existing FFI SQLite factory for isolated staging, not the native
+sqflite connections used by the app. Each database is checked against the
+current datasource schema, `integrity_check`, and the backup records. The
+original validated JSON is retained in the private staging metadata for later
+revalidation and is removed with the staging. The FFI adapter documents
+Android and iOS support; Android staging has been exercised on an emulator,
+while iOS has not been validated.
+
+Staging rejects sub-millisecond timestamps. Like export validation and reminder
+navigation, it accepts a linked task or note regardless of the reminder type,
+while rejecting missing targets and preserving both fields unchanged. V1
+uses the current schema's mandatory onboarding defaults only as placeholders;
+metadata marks them unknown and requires a subsequent explicit decision.
+`withStaging` provides a temporary, read-only session rather than paths or
+database handles. It permits one dataset read at a time, waits for started
+reads before releasing its lease, and rejects use after the callback ends.
+A callback or read failure retains the lease; uncertain connection or file
+ownership retains the files. Stale leases and uncertain remnants are not
+automatically removed; a future recovery protocol must resolve them. As with
+other in-process APIs, code that independently accesses private filesystem
+paths bypasses these protections. This is not a restore or a cross-database
+journal.
+
+Nuvora cannot restore this JSON. In particular, sequential writes to the
+separate Tasks, Categories, Notes, Reminders, and Settings databases could
+leave a partially restored installation after a failure or interruption.
+The SQLite datasource caches open connections and currently provides no
+cross-module restore coordinator or startup recovery. A safe implementation
+must validate all records and relationships first, coordinate existing
+connections and writers, and prove crash recovery across all affected
+databases before exposing replacement. Notification reconciliation also
+requires explicit handling. Staging and individually replacing database files
+alone is insufficient: interruption between replacements requires a durable
+recovery protocol before any datasource opens. A multi-database SQLite
+transaction would need its journal mode, platform behavior, and concurrent
+writers verified. The current export is not a reliable rollback snapshot, so
+neither rollback nor an automatic pre-restore backup is currently provided.
 
 ---
 

@@ -3,7 +3,7 @@ import 'package:nuvora/features/insights/data/datasources/analytics_snapshot_dat
 import 'package:nuvora/features/insights/domain/entities/insights_snapshot.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class SQLiteAnalyticsSnapshotDataSource extends SqliteDatasourceBase
+final class SQLiteAnalyticsSnapshotDataSource extends SqliteDatasourceBase
     implements AnalyticsSnapshotDataSource {
   SQLiteAnalyticsSnapshotDataSource({
     super.databaseFactory,
@@ -53,31 +53,33 @@ class SQLiteAnalyticsSnapshotDataSource extends SqliteDatasourceBase
   ) async {}
 
   @override
-  Future<bool> insertIfAbsent(InsightsSnapshot snapshot) async {
-    final insertedRowId = await (await db).insert(
-      tableName,
-      _toMap(snapshot),
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
-    return insertedRowId != 0;
-  }
+  Future<bool> insertIfAbsent(InsightsSnapshot snapshot) =>
+      withDatabase((database) async {
+        final insertedRowId = await database.insert(
+          tableName,
+          _toMap(snapshot),
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+        return insertedRowId != 0;
+      });
 
   @override
-  Future<InsightsSnapshot?> getForPeriodDate(String periodDate) async {
-    final rows = await (await db).query(
-      tableName,
-      where: 'period_date = ?',
-      whereArgs: [periodDate],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : _fromMap(rows.first);
-  }
+  Future<InsightsSnapshot?> getForPeriodDate(String periodDate) =>
+      withDatabase((database) async {
+        final rows = await database.query(
+          tableName,
+          where: 'period_date = ?',
+          whereArgs: [periodDate],
+          limit: 1,
+        );
+        return rows.isEmpty ? null : _fromMap(rows.first);
+      });
 
   @override
   Future<List<InsightsSnapshot>> getHistory({
     String? fromPeriodDate,
     String? toPeriodDate,
-  }) async {
+  }) => withDatabase((database) async {
     final clauses = <String>[];
     final arguments = <Object?>[];
     if (fromPeriodDate != null) {
@@ -88,14 +90,14 @@ class SQLiteAnalyticsSnapshotDataSource extends SqliteDatasourceBase
       clauses.add('period_date <= ?');
       arguments.add(toPeriodDate);
     }
-    final rows = await (await db).query(
+    final rows = await database.query(
       tableName,
       where: clauses.isEmpty ? null : clauses.join(' AND '),
       whereArgs: clauses.isEmpty ? null : arguments,
       orderBy: 'period_date ASC',
     );
     return rows.map(_fromMap).toList(growable: false);
-  }
+  });
 
   Map<String, Object?> _toMap(InsightsSnapshot snapshot) {
     return {

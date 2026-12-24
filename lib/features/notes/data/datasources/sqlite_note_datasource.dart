@@ -4,12 +4,9 @@ import 'package:nuvora/features/notes/data/datasources/note_local_datasource.dar
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class SQLiteNoteDataSource extends SqliteDatasourceBase
+final class SQLiteNoteDataSource extends SqliteDatasourceBase
     implements NoteDataSource {
-  SQLiteNoteDataSource({
-    super.databaseFactory,
-    super.databasePath,
-  });
+  SQLiteNoteDataSource({super.databaseFactory, super.databasePath});
 
   @override
   String get databaseName => 'nuvora_notes.db';
@@ -49,9 +46,7 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
       await db.execute(
         'ALTER TABLE $tableName ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
       );
-      await db.execute(
-        'ALTER TABLE $tableName ADD COLUMN deleted_at INTEGER',
-      );
+      await db.execute('ALTER TABLE $tableName ADD COLUMN deleted_at INTEGER');
       await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_notes_active_updated ON $tableName(updated_at DESC) WHERE deleted_at IS NULL',
       );
@@ -87,54 +82,48 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
   }
 
   @override
-  Future<List<Note>> getNotes() async {
-    final database = await db;
+  Future<List<Note>> getNotes() => withDatabase((database) async {
     final rows = await database.query(
       tableName,
       where: 'deleted_at IS NULL',
       orderBy: 'updated_at DESC',
     );
     return rows.map(_noteFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Note>> getNotesForExport() async {
-    final database = await db;
-    final rows = await database.query(
-      tableName,
-      orderBy: 'updated_at DESC',
-    );
+  Future<List<Note>> getNotesForExport() => withDatabase((database) async {
+    final rows = await database.query(tableName, orderBy: 'updated_at DESC');
     return rows.map(_noteFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Note>> getActiveNotes() async {
-    final database = await db;
+  Future<List<Note>> getActiveNotes() => withDatabase((database) async {
     final rows = await database.query(
       tableName,
       where: 'deleted_at IS NULL AND archived = 0',
       orderBy: 'updated_at DESC',
     );
     return rows.map(_noteFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Note>> getArchivedNotes() async {
-    final database = await db;
+  Future<List<Note>> getArchivedNotes() => withDatabase((database) async {
     final rows = await database.query(
       tableName,
       where: 'deleted_at IS NULL AND archived = 1',
       orderBy: 'updated_at DESC',
     );
     return rows.map(_noteFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Note>> searchNotes(String query) async {
+  Future<List<Note>> searchNotes(String query) => withDatabase((
+    database,
+  ) async {
     final String cleanedQuery = query.trim();
     if (cleanedQuery.isEmpty) return getActiveNotes();
 
-    final database = await db;
     final String pattern = '%$cleanedQuery%';
     final rows = await database.query(
       tableName,
@@ -144,28 +133,28 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
       orderBy: 'updated_at DESC',
     );
     return rows.map(_noteFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Note>> searchAllNotes(String query) async {
+  Future<List<Note>> searchAllNotes(String query) {
     final String cleanedQuery = query.trim();
-    if (cleanedQuery.isEmpty) return const <Note>[];
+    if (cleanedQuery.isEmpty) return Future.value(const <Note>[]);
 
-    final database = await db;
-    final String pattern = '%$cleanedQuery%';
-    final rows = await database.query(
-      tableName,
-      where:
-          'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR content LIKE ? COLLATE NOCASE)',
-      whereArgs: <Object?>[pattern, pattern],
-      orderBy: 'updated_at DESC',
-    );
-    return rows.map(_noteFromMap).toList(growable: false);
+    return withDatabase((database) async {
+      final String pattern = '%$cleanedQuery%';
+      final rows = await database.query(
+        tableName,
+        where:
+            'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR content LIKE ? COLLATE NOCASE)',
+        whereArgs: <Object?>[pattern, pattern],
+        orderBy: 'updated_at DESC',
+      );
+      return rows.map(_noteFromMap).toList(growable: false);
+    });
   }
 
   @override
-  Future<void> createNote(Note note) async {
-    final database = await db;
+  Future<void> createNote(Note note) => withDatabase((database) async {
     logger.debug('createNote', note.id);
     try {
       await database.insert(
@@ -179,11 +168,10 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
       }
       rethrow;
     }
-  }
+  });
 
   @override
-  Future<void> updateNote(Note note) async {
-    final database = await db;
+  Future<void> updateNote(Note note) => withDatabase((database) async {
     logger.debug('updateNote', note.id);
     final Note noteToUpdate = note.copyWith(updatedAt: DateTime.now());
 
@@ -195,11 +183,10 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
     );
 
     if (updated == 0) throw NoteNotFoundException(note.id);
-  }
+  });
 
   @override
-  Future<void> deleteNote(String noteId) async {
-    final database = await db;
+  Future<void> deleteNote(String noteId) => withDatabase((database) async {
     logger.debug('deleteNote (soft)', noteId);
 
     final int deleted = await database.update(
@@ -213,5 +200,5 @@ class SQLiteNoteDataSource extends SqliteDatasourceBase
     );
 
     if (deleted == 0) throw NoteNotFoundException(noteId);
-  }
+  });
 }

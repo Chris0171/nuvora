@@ -1,15 +1,20 @@
 import 'dart:convert';
 
+import 'package:nuvora/features/insights/data/datasources/analytics_snapshot_datasource.dart';
+import 'package:nuvora/features/insights/domain/entities/insights_snapshot.dart';
 import 'package:nuvora/features/notes/data/datasources/note_local_datasource.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/reminders/data/datasources/reminder_local_datasource.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/settings/data/datasources/settings_local_datasource.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/features/settings/application/backup_document.dart';
 import 'package:nuvora/features/tasks/data/datasources/category_datasource.dart';
 import 'package:nuvora/features/tasks/data/datasources/task_datasource.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:uuid/uuid.dart';
 
 class UserDataExport {
   const UserDataExport({
@@ -34,21 +39,36 @@ class DataExportService implements UserDataExportService {
     required this.notes,
     required this.reminders,
     required this.settings,
+    required this.analytics,
     required Map<String, int> schemaVersions,
     DateTime Function()? clock,
+    Future<String> Function()? appVersion,
+    String Function()? backupId,
   }) : _schemaVersions = Map.unmodifiable(schemaVersions),
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _appVersion = appVersion ?? _installedAppVersion,
+       _backupId = backupId ?? const Uuid().v4;
 
-  static const formatVersion = 1;
-  static const appVersion = '1.0.0+1';
+  static const formatVersion = 2;
 
   final TaskDataSource tasks;
   final CategoryDataSource categories;
   final NoteDataSource notes;
   final ReminderDataSource reminders;
   final SettingsLocalDataSource settings;
+  final AnalyticsSnapshotDataSource analytics;
   final Map<String, int> _schemaVersions;
   final DateTime Function() _clock;
+  final Future<String> Function() _appVersion;
+  final String Function() _backupId;
+
+  static Future<String> _installedAppVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    if (info.version.isEmpty || info.buildNumber.isEmpty) {
+      throw StateError('Installed app version is unavailable');
+    }
+    return '${info.version}+${info.buildNumber}';
+  }
 
   @override
   Future<UserDataExport> createExport() async {
@@ -57,6 +77,7 @@ class DataExportService implements UserDataExportService {
     final notes = await this.notes.getNotesForExport();
     final reminders = await this.reminders.getRemindersForExport();
     final settings = await this.settings.getSettings();
+    final snapshots = await analytics.getHistory();
     final exportedAt = _clock().toUtc();
     final timestamp = exportedAt
         .toIso8601String()
@@ -67,9 +88,18 @@ class DataExportService implements UserDataExportService {
       'format': 'nuvora-data-export',
       'formatVersion': formatVersion,
       'metadata': {
-        'appVersion': appVersion,
+        'appVersion': await _appVersion(),
+        'backupId': _backupId(),
         'exportedAt': exportedAt.toIso8601String(),
         'schemaVersions': _schemaVersions,
+        'recordCounts': {
+          'tasks': tasks.length,
+          'categories': categories.length,
+          'notes': notes.length,
+          'reminders': reminders.length,
+          'settings': 1,
+          'analytics': snapshots.length,
+        },
       },
       'data': {
         'tasks': tasks.map(_taskToJson).toList(growable: false),
@@ -77,12 +107,18 @@ class DataExportService implements UserDataExportService {
         'notes': notes.map(_noteToJson).toList(growable: false),
         'reminders': reminders.map(_reminderToJson).toList(growable: false),
         'settings': _settingsToJson(settings),
+        'analytics': snapshots.map(_snapshotToJson).toList(growable: false),
       },
     };
+    final content = const JsonEncoder.withIndent('  ').convert(document);
+    final validation = const BackupValidator().validate(content);
+    if (validation.status != BackupStatus.validV2) {
+      throw validation.error ?? StateError('Export validation failed');
+    }
 
     return UserDataExport(
       fileName: 'nuvora-export-$timestamp.json',
-      content: const JsonEncoder.withIndent('  ').convert(document),
+      content: content,
       exportedAt: exportedAt,
     );
   }
@@ -145,6 +181,29 @@ class DataExportService implements UserDataExportService {
         ? null
         : firstWeekDateKey(settings.firstWeekStartDate!),
     'dismissedFirstWeekSuggestions': settings.dismissedFirstWeekSuggestions,
+    'onboardingStage': settings.onboardingStage.name,
+    'onboardingWelcomePage': settings.onboardingWelcomePage,
+    'onboardingTaskId': settings.onboardingTaskId,
+    'onboardingReminderId': settings.onboardingReminderId,
+  };
+
+  Map<String, Object?> _snapshotToJson(InsightsSnapshot snapshot) => {
+    'id': snapshot.id,
+    'periodDate': snapshot.periodDate,
+    'capturedAt': _dateToJson(snapshot.capturedAt),
+    'metricsSchemaVersion': snapshot.metricsSchemaVersion,
+    'totalTasks': snapshot.totalTasks,
+    'completedTasks': snapshot.completedTasks,
+    'pendingTasks': snapshot.pendingTasks,
+    'completionRate': snapshot.completionRate,
+    'productivityScore': snapshot.productivityScore,
+    'completedThisWeek': snapshot.completedThisWeek,
+    'createdNotesThisWeek': snapshot.createdNotesThisWeek,
+    'weeklyProductivity': snapshot.weeklyProductivity,
+    'totalNotes': snapshot.totalNotes,
+    'totalReminders': snapshot.totalReminders,
+    'activeReminders': snapshot.activeReminders,
+    'inactiveReminders': snapshot.inactiveReminders,
   };
 
   String? _dateToJson(DateTime? value) => value?.toUtc().toIso8601String();

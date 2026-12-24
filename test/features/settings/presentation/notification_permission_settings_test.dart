@@ -108,27 +108,30 @@ void main() {
     _FakeDataExportShareService? shareService,
     MediaQueryData? mediaQueryData,
   }) async {
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        permissionServiceProvider.overrideWithValue(service),
-        tasksProvider.overrideWith((ref) async => []),
-        notesProvider.overrideWith((ref) async => []),
-        settingsRepositoryProvider.overrideWithValue(
-          settingsRepository ?? _MemorySettingsRepository(const UserSettings()),
-        ),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          permissionServiceProvider.overrideWithValue(service),
+          tasksProvider.overrideWith((ref) async => []),
+          notesProvider.overrideWith((ref) async => []),
+          settingsRepositoryProvider.overrideWithValue(
+            settingsRepository ??
+                _MemorySettingsRepository(const UserSettings()),
+          ),
           dataExportServiceProvider.overrideWithValue(
             exportService ?? _FakeDataExportService(),
           ),
           dataExportShareServiceProvider.overrideWithValue(
             shareService ?? _FakeDataExportShareService(),
           ),
-      ],
-      child: MaterialApp(
-        home: mediaQueryData == null
-            ? const SettingsScreen()
-            : MediaQuery(data: mediaQueryData, child: const SettingsScreen()),
+        ],
+        child: MaterialApp(
+          home: mediaQueryData == null
+              ? const SettingsScreen()
+              : MediaQuery(data: mediaQueryData, child: const SettingsScreen()),
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await _ensureVisibleAfterScrolling(tester, find.text('Notifications'));
     await tester.pumpAndSettle();
@@ -174,7 +177,9 @@ void main() {
     expect(find.text('es'), findsOneWidget);
   });
 
-  testWidgets('changing accent color persists and updates its selection', (tester) async {
+  testWidgets('changing accent color persists and updates its selection', (
+    tester,
+  ) async {
     final settingsRepository = _MemorySettingsRepository(const UserSettings());
     await showSettings(
       tester,
@@ -193,7 +198,9 @@ void main() {
     expect(tester.widget<ChoiceChip>(accentOption).selected, isTrue);
   });
 
-  testWidgets('changing theme persists and updates the selected option', (tester) async {
+  testWidgets('changing theme persists and updates the selected option', (
+    tester,
+  ) async {
     final settingsRepository = _MemorySettingsRepository(const UserSettings());
     await showSettings(
       tester,
@@ -212,14 +219,14 @@ void main() {
 
     expect(settingsRepository.settings.themePreference, ThemePreference.dark);
     expect(
-      tester
-          .widget<SegmentedButton<ThemePreference>>(selectorFinder)
-          .selected,
+      tester.widget<SegmentedButton<ThemePreference>>(selectorFinder).selected,
       {ThemePreference.dark},
     );
   });
 
-  testWidgets('offers retry when saved preferences fail to load', (tester) async {
+  testWidgets('offers retry when saved preferences fail to load', (
+    tester,
+  ) async {
     final settingsRepository = _MemorySettingsRepository(const UserSettings())
       ..loadError = StateError('offline');
     await showSettings(
@@ -240,41 +247,60 @@ void main() {
     expect(find.text('Light'), findsOneWidget);
   });
 
-  testWidgets('shows granted permission without a request action', (tester) async {
-    await showSettings(tester, _FakePermissionService(NotificationPermissionStatus.granted));
+  testWidgets('shows granted permission without a request action', (
+    tester,
+  ) async {
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+    );
     expect(find.text('Granted'), findsOneWidget);
     expect(find.text('Request permission'), findsNothing);
   });
 
-  testWidgets('shows disabled and offers a request when denied', (tester) async {
-    await showSettings(tester, _FakePermissionService(NotificationPermissionStatus.denied));
+  testWidgets('shows disabled and offers a request when denied', (
+    tester,
+  ) async {
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.denied),
+    );
     expect(find.text('Denied'), findsOneWidget);
     expect(find.text('Request permission'), findsOneWidget);
   });
 
-  testWidgets('global notifications preference is separate from device permission', (tester) async {
-    final settingsRepository = _MemorySettingsRepository(const UserSettings());
-    await showSettings(
-      tester,
-      _FakePermissionService(NotificationPermissionStatus.denied),
-      settingsRepository: settingsRepository,
+  testWidgets(
+    'global notifications preference is separate from device permission',
+    (tester) async {
+      final settingsRepository = _MemorySettingsRepository(
+        const UserSettings(),
+      );
+      await showSettings(
+        tester,
+        _FakePermissionService(NotificationPermissionStatus.denied),
+        settingsRepository: settingsRepository,
+      );
+      final toggle = find.byKey(
+        const ValueKey('settings-notifications-enabled'),
+      );
+
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(find.text('Denied'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+
+      expect(settingsRepository.settings.notificationsEnabled, isFalse);
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(find.text('Denied'), findsOneWidget);
+    },
+  );
+
+  testWidgets('canceling the explanation never requests permission', (
+    tester,
+  ) async {
+    final service = _FakePermissionService(
+      NotificationPermissionStatus.notDetermined,
     );
-    final toggle = find.byKey(
-      const ValueKey('settings-notifications-enabled'),
-    );
-
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-    expect(find.text('Denied'), findsOneWidget);
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-
-    expect(settingsRepository.settings.notificationsEnabled, isFalse);
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
-    expect(find.text('Denied'), findsOneWidget);
-  });
-
-  testWidgets('canceling the explanation never requests permission', (tester) async {
-    final service = _FakePermissionService(NotificationPermissionStatus.notDetermined);
     await showSettings(tester, service);
     expect(find.text('Not requested'), findsOneWidget);
     await tester.tap(find.text('Enable'));
@@ -286,8 +312,9 @@ void main() {
   });
 
   testWidgets('accepted request updates the displayed status', (tester) async {
-    final service = _FakePermissionService(NotificationPermissionStatus.notDetermined)
-      ..requestResult = NotificationPermissionStatus.granted;
+    final service = _FakePermissionService(
+      NotificationPermissionStatus.notDetermined,
+    )..requestResult = NotificationPermissionStatus.granted;
     await showSettings(tester, service);
     await tester.tap(find.text('Enable'));
     await tester.pumpAndSettle();
@@ -298,9 +325,12 @@ void main() {
     expect(find.text('Device permission granted.'), findsOneWidget);
   });
 
-  testWidgets('a rejected request leaves the app usable and offers retry', (tester) async {
-    final service = _FakePermissionService(NotificationPermissionStatus.notDetermined)
-      ..requestResult = NotificationPermissionStatus.denied;
+  testWidgets('a rejected request leaves the app usable and offers retry', (
+    tester,
+  ) async {
+    final service = _FakePermissionService(
+      NotificationPermissionStatus.notDetermined,
+    )..requestResult = NotificationPermissionStatus.denied;
     await showSettings(tester, service);
     await tester.tap(find.text('Enable'));
     await tester.pumpAndSettle();
@@ -308,11 +338,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Denied'), findsOneWidget);
     expect(find.text('Request permission'), findsOneWidget);
-    expect(find.text('Device permission not granted. You can try again later.'), findsOneWidget);
+    expect(
+      find.text('Device permission not granted. You can try again later.'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('restricted and unsupported statuses do not offer a request', (tester) async {
-    final service = _FakePermissionService(NotificationPermissionStatus.restricted);
+  testWidgets('restricted and unsupported statuses do not offer a request', (
+    tester,
+  ) async {
+    final service = _FakePermissionService(
+      NotificationPermissionStatus.restricted,
+    );
     await showSettings(tester, service);
     expect(find.text('Restricted'), findsOneWidget);
     expect(find.text('Request permission'), findsNothing);
@@ -322,8 +359,12 @@ void main() {
     expect(find.text('Unavailable on this device'), findsOneWidget);
   });
 
-  testWidgets('opens settings after explanation and refreshes on resume', (tester) async {
-    final service = _FakePermissionService(NotificationPermissionStatus.permanentlyDenied);
+  testWidgets('opens settings after explanation and refreshes on resume', (
+    tester,
+  ) async {
+    final service = _FakePermissionService(
+      NotificationPermissionStatus.permanentlyDenied,
+    );
     await showSettings(tester, service);
     expect(find.text('Blocked'), findsOneWidget);
     await tester.tap(find.text('Open settings'));
@@ -338,7 +379,9 @@ void main() {
     expect(find.text('Granted'), findsOneWidget);
   });
 
-  testWidgets('exports data and opens the platform share sheet', (tester) async {
+  testWidgets('exports data and opens the platform share sheet', (
+    tester,
+  ) async {
     final exportService = _FakeDataExportService();
     final shareService = _FakeDataExportShareService();
     await showSettings(
@@ -350,6 +393,14 @@ void main() {
     final button = find.byKey(const ValueKey('settings-export-data'));
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Export tasks, categories, notes, reminders, preferences, and Analytics as JSON. '
+        'Includes archived and soft-deleted items. '
+        'JSON exports cannot currently be restored in Nuvora.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(button);
     await tester.pumpAndSettle();
 
@@ -362,7 +413,9 @@ void main() {
     );
   });
 
-  testWidgets('reports export failures without opening the share sheet', (tester) async {
+  testWidgets('reports export failures without opening the share sheet', (
+    tester,
+  ) async {
     final exportService = _FakeDataExportService()
       ..error = StateError('database unavailable');
     final shareService = _FakeDataExportShareService();
@@ -385,7 +438,9 @@ void main() {
     );
   });
 
-  testWidgets('reports a dismissed share sheet as a canceled export', (tester) async {
+  testWidgets('reports a dismissed share sheet as a canceled export', (
+    tester,
+  ) async {
     final exportService = _FakeDataExportService();
     final shareService = _FakeDataExportShareService()
       ..outcome = DataExportShareOutcome.dismissed;

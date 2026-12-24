@@ -6,12 +6,9 @@ import 'package:nuvora/features/tasks/data/datasources/task_datasource.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class SQLiteTaskDataSource extends SqliteDatasourceBase
+final class SQLiteTaskDataSource extends SqliteDatasourceBase
     implements TaskDataSource {
-  SQLiteTaskDataSource({
-    super.databaseFactory,
-    super.databasePath,
-  });
+  SQLiteTaskDataSource({super.databaseFactory, super.databasePath});
 
   @override
   String get databaseName => 'nuvora_tasks.db';
@@ -58,15 +55,11 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
     int newVersion,
   ) async {
     if (oldVersion < 2) {
-      await db.execute(
-        'ALTER TABLE $tableName ADD COLUMN updated_at INTEGER',
-      );
+      await db.execute('ALTER TABLE $tableName ADD COLUMN updated_at INTEGER');
       await db.execute(
         'ALTER TABLE $tableName ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
       );
-      await db.execute(
-        'ALTER TABLE $tableName ADD COLUMN deleted_at INTEGER',
-      );
+      await db.execute('ALTER TABLE $tableName ADD COLUMN deleted_at INTEGER');
       await db.execute(
         'UPDATE $tableName SET updated_at = created_at WHERE updated_at IS NULL',
       );
@@ -105,7 +98,7 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
       title: map['title']! as String,
       description: map['description'] as String?,
       createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at']! as int),
-        updatedAt: map['updated_at'] == null
+      updatedAt: map['updated_at'] == null
           ? DateTime.fromMillisecondsSinceEpoch(map['created_at']! as int)
           : DateTime.fromMillisecondsSinceEpoch(map['updated_at']! as int),
       dueDate: map['due_date'] == null
@@ -115,76 +108,69 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
       priority: Priority.values.byName(map['priority']! as String),
       categoryId: map['category_id'] as String?,
       repeatType: RepeatType.values.byName(map['repeat_type']! as String),
-        archived: (map['archived'] as int? ?? 0) == 1,
-        deletedAt: map['deleted_at'] == null
+      archived: (map['archived'] as int? ?? 0) == 1,
+      deletedAt: map['deleted_at'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(map['deleted_at']! as int),
     );
   }
 
   @override
-  Future<List<Task>> getTasks() async {
-    final database = await db;
+  Future<List<Task>> getTasks() => withDatabase((database) async {
     final rows = await database.query(
       tableName,
       where: 'deleted_at IS NULL',
       orderBy: 'created_at DESC',
     );
     return rows.map(_taskFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Task>> getTasksForExport() async {
-    final database = await db;
-    final rows = await database.query(
-      tableName,
-      orderBy: 'created_at ASC',
-    );
+  Future<List<Task>> getTasksForExport() => withDatabase((database) async {
+    final rows = await database.query(tableName, orderBy: 'created_at ASC');
     return rows.map(_taskFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Task>> getActiveTasks() async {
-    final database = await db;
+  Future<List<Task>> getActiveTasks() => withDatabase((database) async {
     final rows = await database.query(
       tableName,
       where: 'deleted_at IS NULL AND archived = 0',
       orderBy: 'created_at DESC',
     );
     return rows.map(_taskFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Task>> getArchivedTasks() async {
-    final database = await db;
+  Future<List<Task>> getArchivedTasks() => withDatabase((database) async {
     final rows = await database.query(
       tableName,
       where: 'deleted_at IS NULL AND archived = 1',
       orderBy: 'created_at DESC',
     );
     return rows.map(_taskFromMap).toList(growable: false);
-  }
+  });
 
   @override
-  Future<List<Task>> searchTasks(String query) async {
+  Future<List<Task>> searchTasks(String query) {
     final cleanedQuery = query.trim();
-    if (cleanedQuery.isEmpty) return const <Task>[];
+    if (cleanedQuery.isEmpty) return Future.value(const <Task>[]);
 
-    final database = await db;
-    final pattern = '%$cleanedQuery%';
-    final rows = await database.query(
-      tableName,
-      where:
-          'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)',
-      whereArgs: <Object?>[pattern, pattern],
-      orderBy: 'updated_at DESC',
-    );
-    return rows.map(_taskFromMap).toList(growable: false);
+    return withDatabase((database) async {
+      final pattern = '%$cleanedQuery%';
+      final rows = await database.query(
+        tableName,
+        where:
+            'deleted_at IS NULL AND (title LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)',
+        whereArgs: <Object?>[pattern, pattern],
+        orderBy: 'updated_at DESC',
+      );
+      return rows.map(_taskFromMap).toList(growable: false);
+    });
   }
 
   @override
-  Future<void> createTask(Task task) async {
-    final database = await db;
+  Future<void> createTask(Task task) => withDatabase((database) async {
     logger.debug('createTask', task.id);
     try {
       await database.insert(
@@ -198,11 +184,10 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
       }
       rethrow;
     }
-  }
+  });
 
   @override
-  Future<void> updateTask(Task task) async {
-    final database = await db;
+  Future<void> updateTask(Task task) => withDatabase((database) async {
     logger.debug('updateTask', task.id);
     final taskToUpdate = task.copyWith(updatedAt: DateTime.now());
     final updated = await database.update(
@@ -215,14 +200,13 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
     if (updated == 0) {
       throw TaskNotFoundException(task.id);
     }
-  }
+  });
 
   @override
   Future<void> updateTaskCompletion({
     required String taskId,
     required bool isCompleted,
-  }) async {
-    final database = await db;
+  }) => withDatabase((database) async {
     final updated = await database.update(
       tableName,
       <String, Object?>{
@@ -236,11 +220,10 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
     if (updated == 0) {
       throw TaskNotFoundException(taskId);
     }
-  }
+  });
 
   @override
-  Future<void> deleteTask(String taskId) async {
-    final database = await db;
+  Future<void> deleteTask(String taskId) => withDatabase((database) async {
     logger.debug('deleteTask (soft)', taskId);
     final deleted = await database.update(
       tableName,
@@ -255,5 +238,5 @@ class SQLiteTaskDataSource extends SqliteDatasourceBase
     if (deleted == 0) {
       throw TaskNotFoundException(taskId);
     }
-  }
+  });
 }

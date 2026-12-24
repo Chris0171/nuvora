@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../../../support/sqlite_test_access.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/features/settings/data/datasources/sqlite_settings_local_datasource.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
@@ -11,7 +13,6 @@ var _databaseSequence = 0;
 
 SQLiteSettingsLocalDataSource _inMemoryDataSource() =>
     SQLiteSettingsLocalDataSource(
-      databaseFactory: databaseFactoryFfi,
       databasePath:
           'file:settings_test_${_databaseSequence++}?mode=memory&cache=shared',
     );
@@ -157,10 +158,7 @@ void main() {
       'nuvora_settings_test_',
     );
     final databasePath = p.join(directory.path, 'settings.db');
-    final first = SQLiteSettingsLocalDataSource(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
+    final first = SQLiteSettingsLocalDataSource(databasePath: databasePath);
 
     try {
       await first.saveSettings(
@@ -181,7 +179,6 @@ void main() {
       await (await first.db).close();
 
       final reopened = SQLiteSettingsLocalDataSource(
-        databaseFactory: databaseFactoryFfi,
         databasePath: databasePath,
       );
       final restored = await reopened.getSettings();
@@ -230,10 +227,7 @@ void main() {
     );
     await oldDatabase.close();
 
-    final migrated = SQLiteSettingsLocalDataSource(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
+    final migrated = SQLiteSettingsLocalDataSource(databasePath: databasePath);
     try {
       final settings = await migrated.getSettings();
       expect(settings.themePreference, ThemePreference.dark);
@@ -272,10 +266,7 @@ void main() {
     );
     await oldDatabase.close();
 
-    final migrated = SQLiteSettingsLocalDataSource(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
+    final migrated = SQLiteSettingsLocalDataSource(databasePath: databasePath);
     try {
       expect(
         (await migrated.getSettings()).themePreference,
@@ -322,10 +313,7 @@ void main() {
     );
     await oldDatabase.close();
 
-    final migrated = SQLiteSettingsLocalDataSource(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
+    final migrated = SQLiteSettingsLocalDataSource(databasePath: databasePath);
     try {
       final settings = await migrated.getSettings();
       expect(settings.themePreference, ThemePreference.dark);
@@ -371,10 +359,7 @@ void main() {
     );
     await oldDatabase.close();
 
-    final migrated = SQLiteSettingsLocalDataSource(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
+    final migrated = SQLiteSettingsLocalDataSource(databasePath: databasePath);
     try {
       final settings = await migrated.getSettings();
       expect(settings.hasCompletedOnboarding, isTrue);
@@ -439,10 +424,7 @@ void main() {
         ),
       );
       await old.close();
-      final source = SQLiteSettingsLocalDataSource(
-        databaseFactory: databaseFactoryFfi,
-        databasePath: path,
-      );
+      final source = SQLiteSettingsLocalDataSource(databasePath: path);
       try {
         final settings = await source.getSettings();
         expect(settings.hasCompletedOnboarding, isTrue);
@@ -493,10 +475,7 @@ void main() {
         ),
       );
       await old.close();
-      final source = SQLiteSettingsLocalDataSource(
-        databaseFactory: databaseFactoryFfi,
-        databasePath: path,
-      );
+      final source = SQLiteSettingsLocalDataSource(databasePath: path);
       try {
         final settings = await source.getSettings();
         expect(settings.userGoal, isNull);
@@ -546,10 +525,7 @@ void main() {
       );
       await old.close();
 
-      final first = SQLiteSettingsLocalDataSource(
-        databaseFactory: databaseFactoryFfi,
-        databasePath: path,
-      );
+      final first = SQLiteSettingsLocalDataSource(databasePath: path);
       final settings = await first.getSettings();
       expect(settings.hasCompletedOnboarding, isTrue);
       expect(settings.language, 'en');
@@ -557,10 +533,7 @@ void main() {
       expect(await (await first.db).query('user_settings'), hasLength(1));
       await (await first.db).close();
 
-      final reopened = SQLiteSettingsLocalDataSource(
-        databaseFactory: databaseFactoryFfi,
-        databasePath: path,
-      );
+      final reopened = SQLiteSettingsLocalDataSource(databasePath: path);
       try {
         expect((await reopened.getSettings()).hasCompletedOnboarding, isTrue);
         expect(await (await reopened.db).query('user_settings'), hasLength(1));
@@ -602,10 +575,7 @@ void main() {
         );
         await old.close();
 
-        final source = SQLiteSettingsLocalDataSource(
-          databaseFactory: databaseFactoryFfi,
-          databasePath: path,
-        );
+        final source = SQLiteSettingsLocalDataSource(databasePath: path);
         try {
           expect(
             (await source.getSettings()).hasCompletedOnboarding,
@@ -660,10 +630,7 @@ void main() {
         final original = (await oldDb.query('user_settings')).single;
         await oldDb.close();
 
-        final migrated = SQLiteSettingsLocalDataSource(
-          databaseFactory: databaseFactoryFfi,
-          databasePath: path,
-        );
+        final migrated = SQLiteSettingsLocalDataSource(databasePath: path);
         try {
           final settings = await migrated.getSettings();
           expect(settings.hasCompletedOnboarding, completed);
@@ -733,10 +700,7 @@ void main() {
             final original = (await old.query('user_settings')).single;
             await old.close();
 
-            final source = SQLiteSettingsLocalDataSource(
-              databaseFactory: databaseFactoryFfi,
-              databasePath: path,
-            );
+            final source = SQLiteSettingsLocalDataSource(databasePath: path);
             try {
               final settings = await source.getSettings();
               expect(settings.hasCompletedOnboarding, completed);
@@ -803,10 +767,7 @@ void main() {
         );
         final original = (await old.query('user_settings')).single;
         await old.close();
-        final source = SQLiteSettingsLocalDataSource(
-          databaseFactory: databaseFactoryFfi,
-          databasePath: path,
-        );
+        final source = SQLiteSettingsLocalDataSource(databasePath: path);
         try {
           final settings = await source.getSettings();
           expect(settings.hasCompletedOnboarding, completed);
@@ -853,10 +814,7 @@ void main() {
       );
       final original = await old.query('user_settings');
       await old.close();
-      final source = SQLiteSettingsLocalDataSource(
-        databaseFactory: databaseFactoryFfi,
-        databasePath: path,
-      );
+      final source = SQLiteSettingsLocalDataSource(databasePath: path);
       try {
         await expectLater(source.getSettings(), throwsFormatException);
         expect(await (await source.db).query('user_settings'), original);
@@ -902,10 +860,7 @@ void main() {
     final original = await old.query('user_settings');
     await old.close();
 
-    final migrated = SQLiteSettingsLocalDataSource(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: path,
-    );
+    final migrated = SQLiteSettingsLocalDataSource(databasePath: path);
     await expectLater(
       migrated.getSettings(),
       throwsA(isA<DatabaseException>()),

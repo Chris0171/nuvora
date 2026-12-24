@@ -19,12 +19,14 @@ class OnboardingRecovery {
     required this.stage,
     this.taskId,
     this.reminderId,
+    this.taskExists = false,
     this.reminderExists = false,
   });
 
   final OnboardingStage stage;
   final String? taskId;
   final String? reminderId;
+  final bool taskExists;
   final bool reminderExists;
 }
 
@@ -33,14 +35,18 @@ final onboardingRecoveryProvider = FutureProvider<OnboardingRecovery>((
 ) async {
   final settings = await _currentSettings(ref);
   var stage = settings.onboardingStage;
-  if (stage == OnboardingStage.task && settings.onboardingTaskId != null) {
+  var taskExists = false;
+  if ((stage == OnboardingStage.task || stage == OnboardingStage.taskReview) &&
+      settings.onboardingTaskId != null) {
     final tasks = await ref.read(taskControllerProvider).loadTasks();
-    if (tasks.any((task) => task.id == settings.onboardingTaskId)) {
+    taskExists = tasks.any((task) => task.id == settings.onboardingTaskId);
+    if (stage == OnboardingStage.task && taskExists) {
       stage = OnboardingStage.reminder;
     }
   }
   var reminderExists = false;
-  if (stage == OnboardingStage.reminder &&
+  if ((stage == OnboardingStage.reminder ||
+          stage == OnboardingStage.taskReview) &&
       settings.onboardingReminderId != null) {
     reminderExists =
         await ref
@@ -52,6 +58,7 @@ final onboardingRecoveryProvider = FutureProvider<OnboardingRecovery>((
     stage: stage,
     taskId: settings.onboardingTaskId,
     reminderId: settings.onboardingReminderId,
+    taskExists: taskExists,
     reminderExists: reminderExists,
   );
 });

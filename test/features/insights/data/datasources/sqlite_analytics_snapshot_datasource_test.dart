@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../../../../support/sqlite_test_access.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/features/insights/data/datasources/sqlite_analytics_snapshot_datasource.dart';
 import 'package:nuvora/features/insights/domain/entities/insights_snapshot.dart';
@@ -10,7 +12,6 @@ var _databaseSequence = 0;
 
 SQLiteAnalyticsSnapshotDataSource _inMemoryDataSource() {
   return SQLiteAnalyticsSnapshotDataSource(
-    databaseFactory: databaseFactoryFfi,
     databasePath:
         'file:analytics_snapshot_test_${_databaseSequence++}?mode=memory&cache=shared',
   );
@@ -66,10 +67,7 @@ void main() {
       'nuvora_analytics_snapshot_test_',
     );
     final databasePath = p.join(directory.path, 'analytics.db');
-    final first = SQLiteAnalyticsSnapshotDataSource(
-      databaseFactory: databaseFactoryFfi,
-      databasePath: databasePath,
-    );
+    final first = SQLiteAnalyticsSnapshotDataSource(databasePath: databasePath);
 
     try {
       final snapshot = _snapshot(DateTime(2026, 1, 1, 23, 59));
@@ -77,7 +75,6 @@ void main() {
       await (await first.db).close();
 
       final reopened = SQLiteAnalyticsSnapshotDataSource(
-        databaseFactory: databaseFactoryFfi,
         databasePath: databasePath,
       );
       final restored = await reopened.getForPeriodDate('2026-01-01');

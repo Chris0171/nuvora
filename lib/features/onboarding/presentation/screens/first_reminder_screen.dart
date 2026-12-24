@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
@@ -16,12 +18,14 @@ class FirstReminderScreen extends ConsumerStatefulWidget {
   const FirstReminderScreen({
     super.key,
     required this.onFinish,
+    this.onBack,
     this.onCreate,
     this.reminderExists,
     this.initialReminderCreated = false,
   });
 
   final Future<void> Function() onFinish;
+  final Future<void> Function()? onBack;
   final Future<void> Function(Reminder reminder)? onCreate;
   final Future<bool> Function()? reminderExists;
   final bool initialReminderCreated;
@@ -47,6 +51,16 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
     setState(() => _busy = true);
     try {
       await widget.onFinish();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _goBack() async {
+    if (_busy || widget.onBack == null) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onBack!();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -153,6 +167,21 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.onBack != null)
+                  PopScope(
+                    canPop: false,
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (!didPop) unawaited(_goBack());
+                    },
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: IconButton(
+                        onPressed: _busy ? null : _goBack,
+                        tooltip: 'Back to first task',
+                        icon: const Icon(Icons.arrow_back),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: AppSpacing.xl),
                 Icon(
                   Icons.notifications_active_outlined,

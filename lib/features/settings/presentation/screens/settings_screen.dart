@@ -31,7 +31,8 @@ class SettingsScreen extends ConsumerWidget {
     final notes = ref
         .watch(notesProvider)
         .maybeWhen(data: (items) => items, orElse: () => <Note>[]);
-    final completionRate = const TaskMetricsCalculator().calculateCompletionRate(tasks);
+    final completionRate = const TaskMetricsCalculator()
+        .calculateCompletionRate(tasks);
     final completionPercentage = (completionRate * 100).round();
     final pendingTasks = tasks.where((task) => !task.isCompleted).length;
 
@@ -246,7 +247,9 @@ class _DataManagementSectionState
     return _SettingsGroup(
       title: 'Data Management',
       subtitle:
-          'Export tasks, categories, notes, reminders, and preferences as JSON. Includes archived and soft-deleted items.',
+          'Export tasks, categories, notes, reminders, preferences, and Analytics as JSON. '
+          'Includes archived and soft-deleted items. '
+          'JSON exports cannot currently be restored in Nuvora.',
       items: const [],
       child: SizedBox(
         width: double.infinity,
@@ -758,10 +761,7 @@ class _SettingsRow extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
               ],
               if (item.enabled)
-                Icon(
-                  Icons.chevron_right,
-                  color: context.appTextTertiary,
-                ),
+                Icon(Icons.chevron_right, color: context.appTextTertiary),
             ],
           ),
         );
