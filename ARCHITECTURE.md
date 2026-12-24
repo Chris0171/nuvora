@@ -130,6 +130,18 @@ operations. Therefore this infrastructure must not yet be used to close,
 replace, or restore databases. A future restore must coordinate those
 workflows, notification side effects, and recovery separately.
 
+Recovery bootstrap remains blocked on exclusion across isolates and processes.
+An isolate has its own `SqliteOperationGate.shared`, and an independently opened
+connection can bypass the gate. On Android the notifications plugin can start
+a separate Flutter engine; channels registered only by `MainActivity` do not
+establish coordination for that engine. The current background notification
+callback only logs, but this is not a general exclusion mechanism. Dart file
+locks alone are also insufficient: their documented Linux and macOS semantics
+are process-scoped, so isolates in one process can acquire the same lock.
+Any future recovery capability must fail closed until all normal SQLite access
+is coordinated, including after an interrupted process; no such capability or
+startup recovery currently exists.
+
 The JSON export uses format `nuvora-data-export`, version 2. It includes
 tasks, categories, notes, reminders, all persisted settings and onboarding
 progress, and historical Insights snapshots; archived and logically deleted
