@@ -4,6 +4,7 @@ import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
+import 'package:nuvora/features/insights/application/controllers/insights_provider.dart';
 import 'package:nuvora/features/insights/domain/entities/insights_snapshot.dart';
 import 'package:nuvora/features/insights/domain/repositories/insights_snapshot_repository.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
@@ -14,6 +15,42 @@ import 'package:nuvora/features/tasks/application/controllers/task_provider.dart
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 
 void main() {
+  test(
+    'snapshot reloads cached empty inputs before calculating metrics',
+    () async {
+      final repository = _MemorySnapshotRepository();
+      final now = DateTime.now();
+      var tasks = <Task>[];
+      final container = ProviderContainer(
+        overrides: [
+          tasksProvider.overrideWith((ref) async => tasks),
+          unfilteredActiveNotesProvider.overrideWith((ref) async => <Note>[]),
+          remindersProvider.overrideWith((ref) async => <Reminder>[]),
+          insightsSnapshotRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      expect(
+        (await container.read(insightsMetricsProvider.future)).totalTasks,
+        0,
+      );
+      tasks = [
+        Task(
+          id: 'new',
+          title: 'New',
+          createdAt: now,
+          isCompleted: false,
+          priority: Priority.medium,
+          repeatType: RepeatType.none,
+        ),
+      ];
+      await container
+          .read(insightsSnapshotControllerProvider)
+          .captureDailySnapshot(capturedAt: now);
+      expect(repository.snapshots.single.totalTasks, 1);
+    },
+  );
+
   test(
     'uses the existing Tasks, Notes and Reminders insights metrics',
     () async {
@@ -107,7 +144,13 @@ class _MemorySnapshotRepository implements InsightsSnapshotRepository {
   final List<InsightsSnapshot> snapshots = [];
 
   @override
-  Future<bool> saveIfAbsent(InsightsSnapshot snapshot) async {
+  Future<int> getDataGeneration() async => 0;
+
+  @override
+  Future<bool> saveIfAbsent(
+    InsightsSnapshot snapshot, {
+    int dataGeneration = 0,
+  }) async {
     if (snapshots.any((saved) => saved.periodDate == snapshot.periodDate)) {
       return false;
     }

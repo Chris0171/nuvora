@@ -23,14 +23,20 @@ class _FakeReminderDataSource implements ReminderDataSource {
   Object? throwOnActivation;
 
   @override
-  Future<void> createReminder(Reminder reminder) async {
+  Future<void> createReminder(
+    Reminder reminder, {
+    int? expectedDataGeneration,
+  }) async {
     if (throwOnCreate != null) throw throwOnCreate!;
     lastCreated = reminder;
     stored.add(reminder);
   }
 
   @override
-  Future<void> deleteReminder(String reminderId) async {
+  Future<void> deleteReminder(
+    String reminderId, {
+    int dataGeneration = 0,
+  }) async {
     if (throwOnDelete != null) throw throwOnDelete!;
     lastDeletedId = reminderId;
   }
@@ -61,6 +67,7 @@ class _FakeReminderDataSource implements ReminderDataSource {
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,
+    int dataGeneration = 0,
   }) async {
     if (throwOnActivation != null) throw throwOnActivation!;
     lastActivation = (reminderId: reminderId, isActive: isActive);
@@ -73,7 +80,9 @@ class _FakeReminderDataSource implements ReminderDataSource {
   }
 
   @override
-  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+  Future<List<Reminder>> getRemindersByRelatedItemId(
+    String relatedItemId,
+  ) async {
     if (throwOnLoad != null) throw throwOnLoad!;
     return stored.where((r) => r.relatedItemId == relatedItemId).toList();
   }
@@ -156,7 +165,18 @@ void main() {
     final original = _reminder(id: 'u1');
     await repo.updateReminder(original);
     expect(ds.lastUpdated, isNotNull);
-    expect(ds.lastUpdated!.updatedAt.isAtSameMomentAs(original.updatedAt), isFalse);
+    expect(
+      ds.lastUpdated!.updatedAt.isAtSameMomentAs(original.updatedAt),
+      isFalse,
+    );
+  });
+
+  test('updateReminder preserves stale-data errors', () async {
+    ds.throwOnUpdate = const StaleDataException(0, 1);
+    await expectLater(
+      repo.updateReminder(_reminder()),
+      throwsA(isA<StaleDataException>()),
+    );
   });
 
   test('deleteReminder delegates id', () async {

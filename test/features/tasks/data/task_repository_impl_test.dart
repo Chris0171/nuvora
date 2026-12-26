@@ -35,7 +35,8 @@ class _FakeTaskDataSource implements TaskDataSource {
       List.unmodifiable(stored);
 
   @override
-  Future<void> createTask(Task task) async => stored.add(task);
+  Future<void> createTask(Task task, {int? expectedDataGeneration}) async =>
+      stored.add(task);
 
   @override
   Future<void> updateTask(Task task) async {
@@ -46,12 +47,13 @@ class _FakeTaskDataSource implements TaskDataSource {
   Future<void> updateTaskCompletion({
     required String taskId,
     required bool isCompleted,
+    int dataGeneration = 0,
   }) async {
     lastCompletion = (taskId: taskId, isCompleted: isCompleted);
   }
 
   @override
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {int dataGeneration = 0}) async {
     lastDeleted = taskId;
   }
 }
@@ -60,13 +62,13 @@ class _FakeTaskDataSource implements TaskDataSource {
 // Helpers
 // ---------------------------------------------------------------------------
 Task _makeTask({String id = 'uuid-abc', String title = 'Task'}) => Task(
-      id: id,
-      title: title,
-      createdAt: DateTime(2026, 6, 14),
-      isCompleted: false,
-      priority: Priority.medium,
-      repeatType: RepeatType.none,
-    );
+  id: id,
+  title: title,
+  createdAt: DateTime(2026, 6, 14),
+  isCompleted: false,
+  priority: Priority.medium,
+  repeatType: RepeatType.none,
+);
 
 // UUID v4 regex
 final _uuidRegex = RegExp(
@@ -179,10 +181,9 @@ void main() {
     });
 
     test('persists archived true without forcing deletedAt', () async {
-      final task = _makeTask(id: 'arch-1').copyWith(
-        archived: true,
-        deletedAt: null,
-      );
+      final task = _makeTask(
+        id: 'arch-1',
+      ).copyWith(archived: true, deletedAt: null);
 
       await repo.updateTask(task);
 
@@ -193,10 +194,9 @@ void main() {
 
     test('persists archived false and keeps deletedAt untouched', () async {
       final deletedAt = DateTime(2026, 8, 20);
-      final task = _makeTask(id: 'arch-2').copyWith(
-        archived: false,
-        deletedAt: deletedAt,
-      );
+      final task = _makeTask(
+        id: 'arch-2',
+      ).copyWith(archived: false, deletedAt: deletedAt);
 
       await repo.updateTask(task);
 

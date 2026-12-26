@@ -26,12 +26,26 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
-  FlutterLocalNotificationsPlugin get plugin => _flutterLocalNotificationsPlugin;
+  FlutterLocalNotificationsPlugin get plugin =>
+      _flutterLocalNotificationsPlugin;
 
   bool _isInitialized = false;
 
   /// Returns true if the notification service has been initialized.
   bool get isInitialized => _isInitialized;
+
+  /// Whether pending requests prove durable operating-system alarm state.
+  ///
+  /// Android's plugin reads a SharedPreferences cache, not AlarmManager.
+  /// No equivalent durability guarantee has been established on iOS.
+  bool get supportsDurablePendingVerification => false;
+
+  /// Confirms requests against durable operating-system state, if available.
+  Future<bool> verifyDurablePendingNotifications({
+    required List<PendingNotificationRequest> desired,
+    required Set<int> absentIds,
+  }) async => false;
+
   static bool _timeZonesInitialized = false;
 
   static tz.Location resolveTimeZone(String name) {
@@ -42,13 +56,18 @@ class NotificationService {
     try {
       return tz.getLocation(name);
     } on tz.LocationNotFoundException {
-      final match = RegExp(r'^(?:GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?$').firstMatch(name);
+      final match = RegExp(
+        r'^(?:GMT|UTC)([+-])(\d{1,2})(?::?(\d{2}))?$',
+      ).firstMatch(name);
       if (match == null) rethrow;
       final hours = int.parse(match[2]!);
       final minutes = int.parse(match[3] ?? '0');
       if (hours > 23 || minutes > 59) rethrow;
-      final offset = (hours * 60 + minutes) * 60000 * (match[1] == '-' ? -1 : 1);
-      return tz.Location(name, [], [], [tz.TimeZone(offset, isDst: false, abbreviation: name)]);
+      final offset =
+          (hours * 60 + minutes) * 60000 * (match[1] == '-' ? -1 : 1);
+      return tz.Location(name, [], [], [
+        tz.TimeZone(offset, isDst: false, abbreviation: name),
+      ]);
     }
   }
 
@@ -58,9 +77,13 @@ class NotificationService {
             defaultTargetPlatform != TargetPlatform.iOS)) {
       return null;
     }
-    final name = await const MethodChannel('nuvora/timezone').invokeMethod<String>('current');
+    final name = await const MethodChannel(
+      'nuvora/timezone',
+    ).invokeMethod<String>('current');
     if (name == null || name.isEmpty) {
-      throw const NotificationOperationException('Could not determine the device time zone');
+      throw const NotificationOperationException(
+        'Could not determine the device time zone',
+      );
     }
     resolveTimeZone(name);
     return name;
@@ -101,7 +124,8 @@ class NotificationService {
       await _flutterLocalNotificationsPlugin.initialize(
         initializationSettings,
         onDidReceiveNotificationResponse: _handleNotificationTap,
-        onDidReceiveBackgroundNotificationResponse: _handleBackgroundNotificationTap,
+        onDidReceiveBackgroundNotificationResponse:
+            _handleBackgroundNotificationTap,
       );
 
       // Setup Android notification channel
@@ -125,7 +149,8 @@ class NotificationService {
     try {
       final androidPlugin = _flutterLocalNotificationsPlugin
           .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
+            AndroidFlutterLocalNotificationsPlugin
+          >();
 
       if (androidPlugin == null) {
         _log.debug('AndroidFlutterLocalNotificationsPlugin not available');
@@ -144,7 +169,11 @@ class NotificationService {
       await androidPlugin.createNotificationChannel(channel);
       _log.info('Android notification channel created: ${channel.id}');
     } catch (e, stackTrace) {
-      _log.warning('Failed to setup Android notification channel', e, stackTrace);
+      _log.warning(
+        'Failed to setup Android notification channel',
+        e,
+        stackTrace,
+      );
       // Don't throw - channel setup failure should not prevent initialization
     }
   }
@@ -200,9 +229,7 @@ class NotificationService {
       _log.info('Notification shown successfully', {'id': id});
     } catch (e, stackTrace) {
       _log.error('Failed to show notification', e, stackTrace);
-      throw NotificationOperationException(
-        'Failed to show notification: $e',
-      );
+      throw NotificationOperationException('Failed to show notification: $e');
     }
   }
 
@@ -237,31 +264,48 @@ class NotificationService {
       if (kIsWeb ||
           (defaultTargetPlatform != TargetPlatform.android &&
               defaultTargetPlatform != TargetPlatform.iOS)) {
-        throw const NotificationOperationException('Scheduling is unavailable on this platform');
+        throw const NotificationOperationException(
+          'Scheduling is unavailable on this platform',
+        );
       }
       if (!scheduledDateTime.isAfter(DateTime.now())) {
-        throw const NotificationOperationException('Cannot schedule a notification in the past');
+        throw const NotificationOperationException(
+          'Cannot schedule a notification in the past',
+        );
       }
       var scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
       if (defaultTargetPlatform == TargetPlatform.android) {
         final android = _flutterLocalNotificationsPlugin
-            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >();
         if (android == null) {
-          throw const NotificationOperationException('Android notification plugin unavailable');
+          throw const NotificationOperationException(
+            'Android notification plugin unavailable',
+          );
         }
         final exactAllowed = await android.canScheduleExactNotifications();
         if (exactAllowed == null) {
-          throw const NotificationOperationException('Could not check exact alarm access');
+          throw const NotificationOperationException(
+            'Could not check exact alarm access',
+          );
         }
         if (exactAllowed) {
           scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
         } else {
-          _log.warning('Exact alarms unavailable; notification may be delayed', id);
+          _log.warning(
+            'Exact alarms unavailable; notification may be delayed',
+            id,
+          );
         }
       } else if (_flutterLocalNotificationsPlugin
-              .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>() ==
+              .resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin
+              >() ==
           null) {
-        throw const NotificationOperationException('iOS notification plugin unavailable');
+        throw const NotificationOperationException(
+          'iOS notification plugin unavailable',
+        );
       }
       const details = NotificationDetails(
         android: AndroidNotificationDetails(
@@ -273,12 +317,20 @@ class NotificationService {
           enableVibration: true,
           enableLights: true,
         ),
-        iOS: DarwinNotificationDetails(presentAlert: true, presentBadge: true, presentSound: true),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
       );
       final date = tz.TZDateTime.from(scheduledDateTime, tz.UTC);
       Future<void> schedule(AndroidScheduleMode mode) =>
           _flutterLocalNotificationsPlugin.zonedSchedule(
-            id, title, body, date, details,
+            id,
+            title,
+            body,
+            date,
+            details,
             androidScheduleMode: mode,
             uiLocalNotificationDateInterpretation:
                 UILocalNotificationDateInterpretation.absoluteTime,
@@ -291,7 +343,10 @@ class NotificationService {
             error.code != 'exact_alarms_not_permitted') {
           rethrow;
         }
-        _log.warning('Exact alarm access was revoked; using inexact scheduling', error);
+        _log.warning(
+          'Exact alarm access was revoked; using inexact scheduling',
+          error,
+        );
         await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
       }
     } catch (e, stackTrace) {
@@ -319,9 +374,7 @@ class NotificationService {
       _log.info('Notification canceled', {'id': id});
     } catch (e, stackTrace) {
       _log.error('Failed to cancel notification', e, stackTrace);
-      throw NotificationOperationException(
-        'Failed to cancel notification: $e',
-      );
+      throw NotificationOperationException('Failed to cancel notification: $e');
     }
   }
 
@@ -354,7 +407,8 @@ class NotificationService {
 
     try {
       _log.debug('Fetching pending notifications');
-      return await _flutterLocalNotificationsPlugin.pendingNotificationRequests();
+      return await _flutterLocalNotificationsPlugin
+          .pendingNotificationRequests();
     } catch (e, stackTrace) {
       _log.error('Failed to get pending notifications', e, stackTrace);
       throw NotificationOperationException(

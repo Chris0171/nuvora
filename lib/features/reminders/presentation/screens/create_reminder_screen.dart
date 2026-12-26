@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
@@ -13,12 +14,14 @@ class CreateReminderScreen extends ConsumerStatefulWidget {
     super.key,
     this.initialReminder,
     this.relatedItemId,
+    this.relatedItemGeneration,
     this.initialDate,
     this.onCreate,
   });
 
   final Reminder? initialReminder;
   final String? relatedItemId;
+  final int? relatedItemGeneration;
   final DateTime? initialDate;
   final Future<void> Function(Reminder reminder)? onCreate;
 
@@ -176,6 +179,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
           type: _selectedType,
           isActive: _isActive,
           relatedItemId: widget.relatedItemId,
+          dataGeneration: widget.relatedItemGeneration ?? 0,
           createdAt: now,
         );
         if (widget.onCreate != null) {
@@ -187,6 +191,15 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
 
       ref.invalidate(remindersProvider);
       if (mounted) Navigator.of(context).pop(true);
+    } on StaleDataException {
+      ref.invalidate(remindersProvider);
+      if (mounted) {
+        AppFeedback.showSnackBar(
+          context,
+          'Data changed. Open the reminder again.',
+        );
+        Navigator.of(context).pop(false);
+      }
     } catch (_) {
       if (mounted) {
         AppFeedback.showSnackBar(
@@ -231,7 +244,10 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
     try {
       await ref
           .read(reminderControllerProvider)
-          .deleteReminder(widget.initialReminder!.id);
+          .deleteReminder(
+            widget.initialReminder!.id,
+            dataGeneration: widget.initialReminder!.dataGeneration,
+          );
       ref.invalidate(remindersProvider);
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {

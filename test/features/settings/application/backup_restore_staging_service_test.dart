@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/database/sqlite_datasource_base.dart';
 import 'package:nuvora/features/insights/data/datasources/sqlite_analytics_snapshot_datasource.dart';
@@ -14,37 +15,55 @@ import 'package:nuvora/features/tasks/data/datasources/sqlite_category_datasourc
 import 'package:nuvora/features/tasks/data/datasources/sqlite_task_datasource.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+// ignore: implementation_imports
+import 'package:sqflite_common_ffi/src/database_factory_ffi_io.dart'
+    as ffi_internal;
 
-import '../../../support/sqlite_test_access.dart';
 import 'backup_document_test.dart' as fixtures;
+import 'restore_process_recovery_case.dart' as recovery;
 
 BackupDocument _document(Map<String, dynamic> input) =>
     const BackupValidator().validate(jsonEncode(input)).document!;
 
+final class _FailingDatabaseFactory extends Fake implements DatabaseFactory {
+  @override
+  Future<Database> openDatabase(String path, {OpenDatabaseOptions? options}) {
+    throw StateError('The global FFI factory was used');
+  }
+}
+
 void main() {
-  setUpAll(sqfliteFfiInit);
+  recovery.registerRestoreProcessRecoveryTests();
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    sqfliteFfiInit();
+  });
 
   late Directory root;
   late Directory stagingRoot;
+  late NuvoraDatabase activeDatabase;
   late List<SqliteDatasourceBase> active;
   late List<List<Map<String, Object?>>> baseline;
   late List<List<int>> baselineBytes;
 
   setUp(() async {
+    await DatabaseFactoryResolver.stagingPath();
     root = await Directory.systemTemp.createTemp('nuvora_staging_test_');
     final activeRoot = Directory(p.join(root.path, 'active'));
     await activeRoot.create();
     stagingRoot = Directory(p.join(root.path, 'staging'));
     String path(String name) => p.join(activeRoot.path, name);
+    activeDatabase = NuvoraDatabase.forTesting(
+      databaseFactory: databaseFactoryFfi,
+      databasePath: path(NuvoraDatabase.filename),
+    );
     active = [
-      SQLiteTaskDataSource(databasePath: path('nuvora_tasks.db')),
-      SQLiteCategoryDataSource(databasePath: path('nuvora_categories.db')),
-      SQLiteNoteDataSource(databasePath: path('nuvora_notes.db')),
-      SQLiteReminderDataSource(databasePath: path('nuvora_reminders.db')),
-      SQLiteSettingsLocalDataSource(databasePath: path('nuvora_settings.db')),
-      SQLiteAnalyticsSnapshotDataSource(
-        databasePath: path('nuvora_analytics.db'),
-      ),
+      SQLiteTaskDataSource(sharedDatabase: activeDatabase),
+      SQLiteCategoryDataSource(sharedDatabase: activeDatabase),
+      SQLiteNoteDataSource(sharedDatabase: activeDatabase),
+      SQLiteReminderDataSource(sharedDatabase: activeDatabase),
+      SQLiteSettingsLocalDataSource(sharedDatabase: activeDatabase),
+      SQLiteAnalyticsSnapshotDataSource(sharedDatabase: activeDatabase),
     ];
     final rows = <Map<String, Object?>>[
       {
@@ -122,14 +141,363 @@ void main() {
     }
   }
 
-  String stagePath(String id, BackupDatasetName name) =>
-      p.join(stagingRoot.path, id, active[name.index].databaseName);
+  String stagePath(String id, BackupDatasetName name) => p.join(
+    stagingRoot.path,
+    id,
+    'staging_${active[name.index].tableName}.db',
+  );
 
   tearDown(() async {
-    for (final source in active) {
-      await (await source.db).close();
-    }
+    await activeDatabase.close();
     await root.delete(recursive: true);
+  });
+
+  test('the production constructor accepts no database factory or root', () {
+    expect(
+      () => Function.apply(BackupRestoreStagingService.new, const [], {
+        #databaseFactory: databaseFactoryFfi,
+      }),
+      throwsNoSuchMethodError,
+    );
+    expect(
+      () => Function.apply(BackupRestoreStagingService.new, const [], {
+        #root: stagingRoot,
+      }),
+      throwsNoSuchMethodError,
+    );
+    expect(
+      () => Function.apply(BackupRestoreStagingService.new, const [], {
+        #databasePath: active.first.debugInjectedDatabasePath,
+      }),
+      throwsNoSuchMethodError,
+    );
+  });
+
+  test('staging does not use a replaced global FFI factory', () async {
+    final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
+    final original = ffi_internal.databaseFactoryFfiImpl;
+    ffi_internal.databaseFactoryFfiImpl = _FailingDatabaseFactory();
+    try {
+      final result = await service.prepare(_document(fixtures.fixture()));
+      await service.withStaging(result.id, (session) async {
+        expect(
+          await session.readDataset(BackupDatasetName.tasks),
+          hasLength(1),
+        );
+      });
+      await service.delete(result.id);
+    } finally {
+      ffi_internal.databaseFactoryFfiImpl = original;
+    }
+    await checkActive();
+  });
+
+  test('native staging root ignores mutable sqflite database paths', () async {
+    const channel = MethodChannel('com.tekartik.sqflite');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final previous = await databaseFactoryFfi.getDatabasesPath();
+    final nativeRoot = Directory(p.join(root.path, 'native'));
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'getDatabasesPath');
+      calls++;
+      return nativeRoot.path;
+    });
+    final service = BackupRestoreStagingService.forTesting(
+      root: stagingRoot,
+      useNativeRoot: true,
+    );
+    try {
+      await databaseFactoryFfi.setDatabasesPath(p.join(root.path, 'other'));
+      final result = await service.prepare(_document(fixtures.fixture()));
+      final expected = Directory(
+        p.join(nativeRoot.path, 'nuvora_restore_staging', result.id),
+      );
+      expect(await expected.exists(), isTrue);
+      expect(await stagingRoot.exists(), isFalse);
+      await databaseFactoryFfi.setDatabasesPath(p.join(root.path, 'another'));
+      await service.withStaging(result.id, (session) async {
+        expect(
+          await session.readDataset(BackupDatasetName.tasks),
+          hasLength(1),
+        );
+      });
+      await service.delete(result.id);
+      expect(calls, greaterThan(1));
+      await checkActive();
+    } finally {
+      messenger.setMockMethodCallHandler(channel, null);
+      await databaseFactoryFfi.setDatabasesPath(previous);
+    }
+  });
+
+  test('invalid native database paths fail closed', () async {
+    const channel = MethodChannel('com.tekartik.sqflite');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final service = BackupRestoreStagingService.forTesting(
+      root: stagingRoot,
+      useNativeRoot: true,
+    );
+    try {
+      for (final path in <String?>[null, '', p.join('relative', 'database')]) {
+        messenger.setMockMethodCallHandler(channel, (_) async => path);
+        await expectLater(
+          service.prepare(_document(fixtures.fixture())),
+          throwsA(isA<BackupStagingException>()),
+        );
+      }
+      expect(await stagingRoot.exists(), isFalse);
+      await checkActive();
+    } finally {
+      messenger.setMockMethodCallHandler(channel, null);
+    }
+  });
+
+  test('default staging directory does not expose active databases', () async {
+    final previous = await databaseFactoryFfi.getDatabasesPath();
+    await databaseFactoryFfi.setDatabasesPath(root.path);
+    try {
+      final service = BackupRestoreStagingService();
+      final result = await service.prepare(_document(fixtures.fixture()));
+      final directory = Directory(
+        p.join(root.path, 'nuvora_restore_staging', result.id),
+      );
+      expect(await directory.exists(), isTrue);
+      await service.withStaging(result.id, (session) async {
+        expect(
+          await session.readDataset(BackupDatasetName.tasks),
+          hasLength(1),
+        );
+      });
+      for (final id in [
+        p.join('..', 'active'),
+        active.first.debugInjectedDatabasePath!,
+      ]) {
+        await expectLater(
+          service.inspect(id),
+          throwsA(isA<BackupStagingException>()),
+        );
+      }
+      await service.delete(result.id);
+      await checkActive();
+    } finally {
+      await databaseFactoryFfi.setDatabasesPath(previous);
+    }
+  });
+
+  test('backup metadata cannot select a staging database path', () async {
+    final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
+    final input = fixtures.fixture();
+    input['metadata']['databasePath'] = active.first.debugInjectedDatabasePath;
+    input['metadata']['backupId'] = p.join('..', 'active', 'nuvora.db');
+    final result = await service.prepare(_document(input));
+    await service.withStaging(result.id, (session) async {
+      expect(
+        (await session.readDataset(BackupDatasetName.tasks)).single['id'],
+        't1',
+      );
+    });
+
+    final owner = File(p.join(stagingRoot.path, result.id, 'owner.json'));
+    final original = await owner.readAsString();
+    final altered = jsonDecode(original) as Map<String, dynamic>;
+    altered['id'] = active.first.debugInjectedDatabasePath;
+    await owner.writeAsString(jsonEncode(altered));
+    await expectLater(
+      service.inspect(result.id),
+      throwsA(isA<BackupStagingException>()),
+    );
+    await expectLater(
+      service.delete(result.id),
+      throwsA(isA<BackupStagingException>()),
+    );
+    await owner.writeAsString(original);
+    await service.delete(result.id);
+    await checkActive();
+  });
+
+  test('relative, traversal and active paths cannot be staging IDs', () async {
+    final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
+    final result = await service.prepare(_document(fixtures.fixture()));
+    for (final id in [
+      '.',
+      '..',
+      p.join('staging-fake', '..', 'active'),
+      r'staging-fake\..\active',
+      'staging-fake/../active',
+      active.first.debugInjectedDatabasePath!,
+    ]) {
+      await expectLater(
+        service.inspect(id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await expectLater(
+        service.delete(id),
+        throwsA(isA<BackupStagingException>()),
+      );
+    }
+    await service.delete(result.id);
+    await checkActive();
+  });
+
+  test('a symlinked staging root is rejected', () async {
+    final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
+    final result = await service.prepare(_document(fixtures.fixture()));
+    final moved = await stagingRoot.rename(p.join(root.path, 'moved-staging'));
+    Link? link;
+    try {
+      try {
+        link = await Link(stagingRoot.path).create(moved.path);
+      } on FileSystemException {
+        markTestSkipped('Creating directory links is unavailable on this host');
+        return;
+      }
+      await expectLater(
+        service.inspect(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await expectLater(
+        service.delete(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await expectLater(
+        service.discover(),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await checkActive();
+    } finally {
+      await link?.delete();
+      await moved.rename(stagingRoot.path);
+    }
+    await service.delete(result.id);
+  });
+
+  test(
+    'rejects symlinked staging databases without deleting targets',
+    () async {
+      final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
+      final result = await service.prepare(_document(fixtures.fixture()));
+      final path = stagePath(result.id, BackupDatasetName.tasks);
+      final target = active.first.debugInjectedDatabasePath!;
+      final linkProbe = Link(p.join(root.path, 'link-probe'));
+      try {
+        await linkProbe.create(target);
+      } on FileSystemException {
+        await service.delete(result.id);
+        markTestSkipped('Creating symbolic links is unavailable on this host');
+        return;
+      }
+      await linkProbe.delete();
+      await File(path).delete();
+      final link = await Link(path).create(target);
+      await expectLater(
+        service.inspect(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await expectLater(
+        service.delete(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await checkActive();
+      await link.delete();
+      final sidecar = await Link('$path-wal').create(target);
+      await expectLater(
+        service.inspect(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await expectLater(
+        service.delete(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await sidecar.delete();
+      await service.delete(result.id);
+
+      final duringCreate = BackupRestoreStagingService.forTesting(
+        root: stagingRoot,
+        hook: (phase, directory) async {
+          if (phase == 'created:tasks') {
+            final path = p.join(directory.path, 'staging_tasks.db');
+            await File(path).delete();
+            await Link(path).create(target);
+          }
+        },
+      );
+      await expectLater(
+        duringCreate.prepare(_document(fixtures.fixture())),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await checkActive();
+    },
+  );
+
+  test('rejects hard links to active files before FFI opens them', () async {
+    final target = active.first.debugInjectedDatabasePath!;
+    Future<bool> createHardLink(String path) async {
+      final result = Platform.isWindows
+          ? await Process.run('fsutil.exe', [
+              'hardlink',
+              'create',
+              path,
+              target,
+            ])
+          : await Process.run('ln', [target, path]);
+      return result.exitCode == 0;
+    }
+
+    final probe = p.join(root.path, 'hardlink-probe');
+    if (!await createHardLink(probe)) {
+      markTestSkipped('Creating hard links is unavailable on this host');
+      return;
+    }
+    expect(await FileSystemEntity.identical(probe, target), isTrue);
+    await File(probe).delete();
+
+    final previous = await databaseFactoryFfi.getDatabasesPath();
+    await databaseFactoryFfi.setDatabasesPath(p.dirname(target));
+    try {
+      final service = BackupRestoreStagingService.forTesting(
+        root: stagingRoot,
+        hook: (phase, directory) async {
+          if (phase == 'created:tasks') {
+            final path = p.join(directory.path, 'staging_tasks.db');
+            await File(path).delete();
+            expect(await createHardLink(path), isTrue);
+          }
+        },
+      );
+      await expectLater(
+        service.prepare(_document(fixtures.fixture())),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await checkActive();
+
+      final normal = BackupRestoreStagingService.forTesting(root: stagingRoot);
+      final result = await normal.prepare(_document(fixtures.fixture()));
+      final path = stagePath(result.id, BackupDatasetName.tasks);
+      await File(path).delete();
+      expect(await createHardLink(path), isTrue);
+      await expectLater(
+        normal.inspect(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await normal.delete(result.id);
+      await checkActive();
+
+      final sidecarResult = await normal.prepare(_document(fixtures.fixture()));
+      final sidecarPath =
+          '${stagePath(sidecarResult.id, BackupDatasetName.tasks)}-wal';
+      expect(await createHardLink(sidecarPath), isTrue);
+      await expectLater(
+        normal.inspect(sidecarResult.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      await normal.delete(sidecarResult.id);
+      await checkActive();
+    } finally {
+      await databaseFactoryFfi.setDatabasesPath(previous);
+    }
   });
 
   test(
@@ -144,8 +512,12 @@ void main() {
       expect(result.integrity.values, everyElement(isTrue));
       expect(result.relationshipsValid, isTrue);
       expect(result.requiresOnboardingDecision, isFalse);
+      expect(result.notificationMappingsAbsent, isTrue);
       await checkActive();
       await service.withStaging(result.id, (stage) async {
+        final mappings = await stage.readNotificationMappings();
+        expect(mappings.reminders, isEmpty);
+        expect(mappings.occurrences, isEmpty);
         final task = (await stage.readDataset(BackupDatasetName.tasks)).single;
         expect(task['id'], 't1');
         expect(task['category_id'], 'c1');
@@ -174,6 +546,41 @@ void main() {
     },
   );
 
+  test('staging revalidation detects modified notification mappings', () async {
+    final input = fixtures.fixture();
+    (input['data'] as Map<String, dynamic>)['notificationMappings'] = {
+      'reminders': [
+        {'reminderId': 'r1', 'notificationId': 1000000000},
+      ],
+      'occurrences': [
+        {
+          'reminderId': 'r1',
+          'occurrenceAtMillis': 1743298200000,
+          'notificationId': 1000000001,
+        },
+      ],
+    };
+    final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
+    final result = await service.prepare(_document(input));
+    final staged = await databaseFactoryFfi.openDatabase(
+      stagePath(result.id, BackupDatasetName.reminders),
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    try {
+      await staged.update('reminder_notification_occurrences', {
+        'notification_id': 123,
+      });
+    } finally {
+      await staged.close();
+    }
+    await expectLater(
+      service.inspect(result.id),
+      throwsA(isA<BackupStagingException>()),
+    );
+    await service.delete(result.id);
+    await checkActive();
+  });
+
   test('v1 records unknown onboarding and creates empty analytics', () async {
     final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
     final result = await service.prepare(_document(fixtures.v1Fixture()));
@@ -182,7 +589,8 @@ void main() {
     expect(result.onboardingProgressUnknown, isTrue);
     expect(result.analyticsAbsentInBackup, isTrue);
     expect(result.recordCounts[BackupDatasetName.analytics], 0);
-    expect(result.warnings, hasLength(2));
+    expect(result.warnings, hasLength(3));
+    expect(result.notificationMappingsAbsent, isTrue);
     await service.withStaging(result.id, (stage) async {
       final row = (await stage.readDataset(BackupDatasetName.settings)).single;
       expect(row['onboarding_stage'], 'notStarted');
@@ -337,7 +745,7 @@ void main() {
               ).exists(),
               isTrue,
             );
-            foreign = File(p.join(directory.path, 'nuvora_notes.db'));
+            foreign = File(p.join(directory.path, 'staging_notes.db'));
             await foreign!.writeAsString('foreign data');
           }
         },
@@ -437,7 +845,7 @@ void main() {
       expect(result.recordCounts.length, 6);
       await service.delete(result.id);
     } finally {
-      coordinator.exit();
+      await coordinator.exit();
     }
     await checkActive();
   });
@@ -505,7 +913,7 @@ void main() {
       final service = BackupRestoreStagingService.forTesting(
         root: stagingRoot,
         hook: (phase, _) async {
-          if (phase == 'read:tasks') {
+          if (phase == 'read:tasks' && !started.isCompleted) {
             started.complete();
             await releaseRead.future;
           }
@@ -543,6 +951,84 @@ void main() {
         () => escaped.readDataset(BackupDatasetName.tasks),
         throwsStateError,
       );
+      await service.delete(result.id);
+      final next = await service.prepare(_document(fixtures.fixture()));
+      await service.withStaging(next.id, (session) async {
+        expect(
+          () => escaped.readDataset(BackupDatasetName.tasks),
+          throwsStateError,
+        );
+        expect(
+          await session.readDataset(BackupDatasetName.tasks),
+          hasLength(1),
+        );
+      });
+      await service.delete(next.id);
+      await checkActive();
+    },
+  );
+
+  test('an active staging session rejects an unrelated zone', () async {
+    final service = BackupRestoreStagingService.forTesting(root: stagingRoot);
+    final result = await service.prepare(_document(fixtures.fixture()));
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    late BackupStagingSession escaped;
+    final running = service.withStaging(result.id, (session) async {
+      escaped = session;
+      started.complete();
+      await finish.future;
+      expect(await session.readDataset(BackupDatasetName.tasks), hasLength(1));
+    });
+    await started.future;
+    expect(
+      () => escaped.readDataset(BackupDatasetName.tasks),
+      throwsStateError,
+    );
+    expect(() => escaped.readNotificationMappings(), throwsStateError);
+    finish.complete();
+    await running;
+    await checkActive();
+    await service.delete(result.id);
+  });
+
+  test(
+    'notification mapping reads drain and expire with their session',
+    () async {
+      final started = Completer<void>();
+      final releaseRead = Completer<void>();
+      final returned = Completer<void>();
+      final service = BackupRestoreStagingService.forTesting(
+        root: stagingRoot,
+        hook: (phase, _) async {
+          if (phase == 'read:notificationMappings') {
+            started.complete();
+            await releaseRead.future;
+          }
+        },
+      );
+      final result = await service.prepare(_document(fixtures.fixture()));
+      late BackupStagingSession escaped;
+      var finished = false;
+      final running = service
+          .withStaging(result.id, (session) async {
+            escaped = session;
+            unawaited(session.readNotificationMappings());
+            await started.future;
+            expect(() => session.readNotificationMappings(), throwsStateError);
+            returned.complete();
+          })
+          .then((_) => finished = true);
+      await returned.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(finished, isFalse);
+      await expectLater(
+        service.delete(result.id),
+        throwsA(isA<BackupStagingException>()),
+      );
+      releaseRead.complete();
+      await running;
+      expect(() => escaped.readNotificationMappings(), throwsStateError);
       await service.delete(result.id);
       await checkActive();
     },
@@ -600,7 +1086,7 @@ void main() {
       final marker = File(p.join(directory.path, 'connection-pending.json'));
       expect(await marker.exists(), isTrue);
       final database = await databaseFactoryFfi.openDatabase(
-        p.join(directory.path, 'nuvora_tasks.db'),
+        p.join(directory.path, 'staging_tasks.db'),
         options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
       );
       try {
@@ -625,7 +1111,7 @@ void main() {
       final service = BackupRestoreStagingService.forTesting(
         root: stagingRoot,
         hook: (phase, _) async {
-          if (fail && phase == 'delete:nuvora_notes.db') {
+          if (fail && phase == 'delete:staging_notes.db') {
             throw StateError('injected cleanup failure');
           }
         },
@@ -673,7 +1159,7 @@ void main() {
       'validate:tasks',
       'publish',
       'published',
-      'delete:nuvora_notes.db',
+      'delete:staging_notes.db',
     ]) {
       final crashRoot = Directory(
         p.join(root.path, 'crash-${phase.replaceAll(':', '-')}'),

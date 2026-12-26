@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/features/notes/application/controllers/note_controller.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
@@ -12,6 +13,7 @@ import 'package:nuvora/features/notes/presentation/screens/create_note_screen.da
 class _FakeRepo implements NoteRepository {
   bool throwCreate;
   bool throwUpdate;
+  bool throwStale;
   Note? lastCreated;
   Note? lastUpdated;
   Completer<void>? createCompleter;
@@ -19,6 +21,7 @@ class _FakeRepo implements NoteRepository {
   _FakeRepo({
     this.throwCreate = false,
     this.throwUpdate = false,
+    this.throwStale = false,
     this.createCompleter,
   });
 
@@ -30,7 +33,7 @@ class _FakeRepo implements NoteRepository {
   }
 
   @override
-  Future<void> deleteNote(String noteId) async {}
+  Future<void> deleteNote(String noteId, {int dataGeneration = 0}) async {}
 
   @override
   Future<List<Note>> getNotes() async => [];
@@ -49,6 +52,7 @@ class _FakeRepo implements NoteRepository {
 
   @override
   Future<void> updateNote(Note note) async {
+    if (throwStale) throw const StaleDataException(0, 1);
     if (throwUpdate) throw Exception('update fail');
     lastUpdated = note;
   }
@@ -213,6 +217,25 @@ void main() {
 
     expect(find.text('Could not update note'), findsOneWidget);
     expect(find.byType(CreateNoteScreen), findsOneWidget);
+  });
+
+  testWidgets('stale edit closes and asks the user to reopen the note', (
+    tester,
+  ) async {
+    final initial = Note(
+      id: 'n3',
+      title: 'Existing',
+      content: 'Existing content',
+      createdAt: DateTime(2026, 6, 15),
+      isPinned: false,
+    );
+    final c = NoteController(repository: _FakeRepo(throwStale: true));
+    await tester.pumpWidget(_app(c, initial: initial));
+    await _open(tester);
+    await tester.tap(find.text('Update Note'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateNoteScreen), findsNothing);
+    expect(find.text('Data changed. Open the note again.'), findsOneWidget);
   });
 
   testWidgets('disables button while save is in progress', (tester) async {

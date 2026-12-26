@@ -114,7 +114,13 @@ class _MemorySnapshotRepository implements InsightsSnapshotRepository {
   List<InsightsSnapshot> get snapshots => _snapshots.values.toList();
 
   @override
-  Future<bool> saveIfAbsent(InsightsSnapshot snapshot) async {
+  Future<int> getDataGeneration() async => 0;
+
+  @override
+  Future<bool> saveIfAbsent(
+    InsightsSnapshot snapshot, {
+    int dataGeneration = 0,
+  }) async {
     final error = saveError;
     if (error != null) throw error;
     if (_snapshots.containsKey(snapshot.periodDate)) return false;

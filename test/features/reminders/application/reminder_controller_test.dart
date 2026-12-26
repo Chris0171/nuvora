@@ -24,13 +24,19 @@ class _FakeReminderRepository implements ReminderRepository {
   Exception? throwOnLookup;
 
   @override
-  Future<void> createReminder(Reminder reminder) async {
+  Future<void> createReminder(
+    Reminder reminder, {
+    int? expectedDataGeneration,
+  }) async {
     if (throwOnCreate != null) throw throwOnCreate!;
     lastCreated = reminder;
   }
 
   @override
-  Future<void> deleteReminder(String reminderId) async {
+  Future<void> deleteReminder(
+    String reminderId, {
+    int dataGeneration = 0,
+  }) async {
     if (throwOnDelete != null) throw throwOnDelete!;
     lastDeletedId = reminderId;
   }
@@ -68,6 +74,7 @@ class _FakeReminderRepository implements ReminderRepository {
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,
+    int dataGeneration = 0,
   }) async {
     if (throwOnActivation != null) throw throwOnActivation!;
     lastActivation = (reminderId: reminderId, isActive: isActive);
@@ -80,7 +87,9 @@ class _FakeReminderRepository implements ReminderRepository {
   }
 
   @override
-  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+  Future<List<Reminder>> getRemindersByRelatedItemId(
+    String relatedItemId,
+  ) async {
     if (throwOnLoad != null) throw throwOnLoad!;
     return reminders.where((r) => r.relatedItemId == relatedItemId).toList();
   }
@@ -147,22 +156,27 @@ void main() {
     sync.complete();
   });
 
-  test('saves the device time zone and preserves CRUD on lookup failure', () async {
-    controller = ReminderController(
-      repository: repo,
-      currentTimeZone: () async => 'Europe/Madrid',
-    );
-    await controller.createReminder(_reminder());
-    expect(repo.lastCreated!.timeZone, 'Europe/Madrid');
+  test(
+    'saves the device time zone and preserves CRUD on lookup failure',
+    () async {
+      controller = ReminderController(
+        repository: repo,
+        currentTimeZone: () async => 'Europe/Madrid',
+      );
+      await controller.createReminder(_reminder());
+      expect(repo.lastCreated!.timeZone, 'Europe/Madrid');
 
-    controller = ReminderController(
-      repository: repo,
-      currentTimeZone: () async => throw StateError('timezone unavailable'),
-    );
-    await controller.updateReminder(_reminder().copyWith(timeZone: 'Europe/Madrid'));
-    expect(repo.lastUpdated, isNotNull);
-    expect(repo.lastUpdated!.timeZone, isNull);
-  });
+      controller = ReminderController(
+        repository: repo,
+        currentTimeZone: () async => throw StateError('timezone unavailable'),
+      );
+      await controller.updateReminder(
+        _reminder().copyWith(timeZone: 'Europe/Madrid'),
+      );
+      expect(repo.lastUpdated, isNotNull);
+      expect(repo.lastUpdated!.timeZone, isNull);
+    },
+  );
 
   test('updateReminder delegates', () async {
     final reminder = _reminder(id: 'u1');

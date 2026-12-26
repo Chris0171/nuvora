@@ -18,11 +18,12 @@ class InsightsSnapshotController {
       return false;
     }
 
+    final generation = await repository.getDataGeneration();
     final metrics = await loadMetrics();
     final snapshot = InsightsSnapshot.fromMetrics(
       capturedAt: captureTime,
       metrics: metrics,
     );
-    return repository.saveIfAbsent(snapshot);
+    return repository.saveIfAbsent(snapshot, dataGeneration: generation);
   }
 }

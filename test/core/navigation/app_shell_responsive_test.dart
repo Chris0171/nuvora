@@ -41,7 +41,13 @@ class _MemoryInsightsSnapshotRepository implements InsightsSnapshotRepository {
   int historyQueries = 0;
 
   @override
-  Future<bool> saveIfAbsent(InsightsSnapshot snapshot) async => true;
+  Future<int> getDataGeneration() async => 0;
+
+  @override
+  Future<bool> saveIfAbsent(
+    InsightsSnapshot snapshot, {
+    int dataGeneration = 0,
+  }) async => true;
 
   @override
   Future<InsightsSnapshot?> getForPeriodDate(String periodDate) async => null;

@@ -26,6 +26,52 @@ import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+final class _CapturingSchemaDataSource extends SqliteDatasourceBase {
+  _CapturingSchemaDataSource({this.failOnCreate = false})
+    : super(
+        databasePath: failOnCreate
+            ? 'file:scoped_schema_failure?mode=memory&cache=shared'
+            : 'file:scoped_schema?mode=memory&cache=shared',
+      );
+
+  final bool failOnCreate;
+  final started = Completer<void>();
+  final finish = Completer<void>();
+  late SqliteSchemaExecutor schema;
+
+  @override
+  String get databaseName => 'scoped_schema.db';
+
+  @override
+  int get databaseVersion => 1;
+
+  @override
+  String get tableName => 'items';
+
+  @override
+  Future<void> onCreateSchema(SqliteSchemaExecutor db, int version) async {
+    schema = db;
+    await db.execute('CREATE TABLE items (id INTEGER PRIMARY KEY)');
+    if (failOnCreate) {
+      unawaited(
+        db
+            .execute('INSERT INTO missing_table (id) VALUES (1)')
+            .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+      );
+      return;
+    }
+    started.complete();
+    await finish.future;
+  }
+
+  @override
+  Future<void> onUpgradeSchema(
+    SqliteSchemaExecutor db,
+    int oldVersion,
+    int newVersion,
+  ) async {}
+}
+
 void main() {
   setUpAll(sqfliteFfiInit);
 
@@ -60,11 +106,11 @@ void main() {
       expect(gate.state, SqliteGateState.maintenance);
       expect(gate.activeOperations, 0);
       expect(ran, isFalse);
-      lease.release();
+      await lease.release();
       await queued;
       expect(ran, isTrue);
       expect(gate.state, SqliteGateState.idle);
-      expect(() => lease.release(), throwsStateError);
+      await expectLater(lease.release(), throwsStateError);
     },
   );
 
@@ -94,7 +140,7 @@ void main() {
       expect(gate.activeOperations, 0);
       final lease = await pending;
       expect(ran, isFalse);
-      lease.release();
+      await lease.release();
       await queued;
       expect(ran, isTrue);
     },
@@ -117,7 +163,7 @@ void main() {
       expect(await operation, 42);
       final lease = await maintenance;
       expect(gate.activeOperations, 0);
-      lease.release();
+      await lease.release();
 
       await expectLater(
         gate.run<void>(() async => throw StateError('operation failed')),
@@ -129,7 +175,169 @@ void main() {
         throwsStateError,
       );
       final second = await gate.enterMaintenance();
-      second.release();
+      await second.release();
+    },
+  );
+
+  test('parent remains leased until a detached descendant finishes', () async {
+    final gate = SqliteOperationGate.forTesting();
+    final started = Completer<void>();
+    final startNested = Completer<void>();
+    final nestedStarted = Completer<void>();
+    final finish = Completer<void>();
+    var parentCompleted = false;
+    final parent = gate
+        .run(() async {
+          unawaited(
+            gate.run(() async {
+              started.complete();
+              await startNested.future;
+              await gate.run(() async {
+                nestedStarted.complete();
+                await finish.future;
+              });
+            }),
+          );
+        })
+        .then((_) => parentCompleted = true);
+    await started.future;
+    final maintenance = gate.enterMaintenance();
+    expect(gate.activeOperations, 2);
+    expect(parentCompleted, isFalse);
+    expect(gate.state, SqliteGateState.enteringMaintenance);
+    startNested.complete();
+    await nestedStarted.future;
+    expect(gate.activeOperations, 3);
+    finish.complete();
+    await parent;
+    final lease = await maintenance;
+    expect(parentCompleted, isTrue);
+    expect(gate.activeOperations, 0);
+    await lease.release();
+  });
+
+  test('a failed parent still drains its active descendant', () async {
+    final gate = SqliteOperationGate.forTesting();
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    var parentCompleted = false;
+    final parent = gate.run<void>(() async {
+      unawaited(
+        gate.run(() async {
+          started.complete();
+          await finish.future;
+        }),
+      );
+      throw StateError('parent interrupted');
+    });
+    final failure = expectLater(parent, throwsStateError).then((_) {
+      parentCompleted = true;
+    });
+    await started.future;
+    final maintenance = gate.enterMaintenance();
+    expect(parentCompleted, isFalse);
+    expect(gate.activeOperations, 2);
+    finish.complete();
+    await failure;
+    final lease = await maintenance;
+    expect(gate.activeOperations, 0);
+    await lease.release();
+  });
+
+  test(
+    'a failing descendant drains without releasing its parent early',
+    () async {
+      final gate = SqliteOperationGate.forTesting();
+      final started = Completer<void>();
+      final finish = Completer<void>();
+      late Future<void> child;
+      final parent = gate.run(() async {
+        child = gate.run(() async {
+          started.complete();
+          await finish.future;
+          throw StateError('child failed');
+        });
+        unawaited(
+          child.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+        );
+      });
+      await started.future;
+      final maintenance = gate.enterMaintenance();
+      expect(gate.activeOperations, 2);
+      finish.complete();
+      await expectLater(child, throwsStateError);
+      await parent;
+      final lease = await maintenance;
+      expect(gate.activeOperations, 0);
+      await lease.release();
+    },
+  );
+
+  test('maintenance release drains execution and expires the lease', () async {
+    final gate = SqliteOperationGate.forTesting();
+    final lease = await gate.enterMaintenance();
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    final operation = lease.runExclusive(() async {
+      started.complete();
+      await finish.future;
+    });
+    await started.future;
+    final release = lease.release();
+    expect(gate.state, SqliteGateState.maintenance);
+    await expectLater(lease.release(), throwsStateError);
+    await expectLater(lease.runExclusive(() async {}), throwsStateError);
+    var ran = false;
+    final queued = gate.run(() async => ran = true);
+    expect(ran, isFalse);
+    finish.complete();
+    await operation;
+    await release;
+    await queued;
+    expect(ran, isTrue);
+    await expectLater(lease.release(), throwsStateError);
+    await expectLater(lease.runExclusive(() async {}), throwsStateError);
+  });
+
+  test('maintenance cannot release itself from its own callback', () async {
+    final gate = SqliteOperationGate.forTesting();
+    final lease = await gate.enterMaintenance();
+    await lease.runExclusive(() async {
+      await expectLater(lease.release(), throwsStateError);
+    });
+    await lease.release();
+  });
+
+  test(
+    'unregistered child is not tracked but later gate entry waits',
+    () async {
+      final gate = SqliteOperationGate.forTesting();
+      final childStarted = Completer<void>();
+      final continueChild = Completer<void>();
+      final reachedGate = Completer<void>();
+      final childFinished = Completer<void>();
+      var protectedOperationRan = false;
+      await gate.run(() async {
+        unawaited(() async {
+          childStarted.complete();
+          await continueChild.future;
+          reachedGate.complete();
+          await gate.run(() async => protectedOperationRan = true);
+          childFinished.complete();
+        }());
+        await childStarted.future;
+      });
+
+      expect(gate.activeOperations, 0);
+      expect(childFinished.isCompleted, isFalse);
+      final lease = await gate.enterMaintenance();
+      continueChild.complete();
+      await reachedGate.future;
+      expect(protectedOperationRan, isFalse);
+      expect(childFinished.isCompleted, isFalse);
+      await lease.release();
+      await childFinished.future;
+      expect(protectedOperationRan, isTrue);
     },
   );
 
@@ -150,7 +358,7 @@ void main() {
       trigger.complete();
       await Future<void>.delayed(Duration.zero);
       expect(ran, isFalse);
-      lease.release();
+      await lease.release();
       await callbackDone.future;
       expect(ran, isTrue);
     },
@@ -177,7 +385,7 @@ void main() {
     await parent;
     final lease = await maintenance;
     expect(gate.activeOperations, 0);
-    lease.release();
+    await lease.release();
   });
 
   test(
@@ -283,7 +491,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(completed, 0);
       expect(gate.activeOperations, 0);
-      lease.release();
+      await lease.release();
       await Future.wait(operations);
       expect(completed, 12);
       expect((await tasks.getTasks()).single.id, 't');
@@ -336,7 +544,7 @@ void main() {
     await transaction;
     final lease = await maintenance;
     expect(gate.state, SqliteGateState.maintenance);
-    lease.release();
+    await lease.release();
     expect((await read).single.id, 'batch-task');
 
     await expectLater(
@@ -371,10 +579,55 @@ void main() {
     final second = controller.saveSettings(const UserSettings(language: 'es'));
     await Future<void>.delayed(Duration.zero);
     expect(gate.activeOperations, 0);
-    lease.release();
+    await lease.release();
     await Future.wait([first, second]);
     expect((await source.getSettings()).language, 'es');
     expect(gate.activeOperations, 0);
+  });
+
+  test('Settings listeners run after the settings lease ends', () async {
+    final gate = SqliteOperationGate.shared;
+    final source = SQLiteSettingsLocalDataSource(
+      databasePath: 'file:gate_settings_listener?mode=memory&cache=shared',
+    );
+    final container = ProviderContainer(
+      overrides: [settingsLocalDataSourceProvider.overrideWithValue(source)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await (await source.db).close();
+    });
+    await container.read(settingsControllerProvider.future);
+    final started = Completer<void>();
+    final resume = Completer<void>();
+    final reachingDatabase = Completer<void>();
+    final finished = Completer<void>();
+    var startedInsideGate = false;
+    container.listen(settingsControllerProvider, (previous, next) {
+      if (previous?.valueOrNull?.notificationsEnabled == true &&
+          next.valueOrNull?.notificationsEnabled == false) {
+        startedInsideGate = gate.activeOperations != 0;
+        unawaited(() async {
+          started.complete();
+          await resume.future;
+          reachingDatabase.complete();
+          await source.getSettings();
+          finished.complete();
+        }());
+      }
+    });
+    await container
+        .read(settingsControllerProvider.notifier)
+        .saveSettings(const UserSettings(notificationsEnabled: false));
+    await started.future;
+    expect(startedInsideGate, isFalse);
+    expect(gate.activeOperations, 0);
+    final lease = await gate.enterMaintenance();
+    resume.complete();
+    await reachingDatabase.future;
+    expect(finished.isCompleted, isFalse);
+    await lease.release();
+    await finished.future;
   });
 
   test('escaped operation and transaction capabilities expire', () async {
@@ -404,8 +657,113 @@ void main() {
     expect(() => escapedBatch.insert('tasks', {}), throwsStateError);
     await expectLater(escapedBatch.commit(), throwsStateError);
     expect(gate.activeOperations, 0);
-    lease.release();
+    await lease.release();
   });
+
+  test('active SQL capabilities reject use from an unrelated zone', () async {
+    final gate = SqliteOperationGate.shared;
+    final source = SQLiteTaskDataSource(
+      databasePath: 'file:gate_foreign_sql_zone?mode=memory&cache=shared',
+    );
+    addTearDown(() async => (await source.db).close());
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    late SqliteScopedDatabase escapedDatabase;
+    late SqliteScopedTransaction escapedTransaction;
+    late SqliteScopedBatch escapedBatch;
+    final operation = source.withDatabase((database) async {
+      escapedDatabase = database;
+      await database.transaction((transaction) async {
+        escapedTransaction = transaction;
+        escapedBatch = transaction.batch();
+        started.complete();
+        await finish.future;
+        expect(await transaction.query('tasks'), isEmpty);
+      });
+    });
+    await started.future;
+    await expectLater(escapedDatabase.query('tasks'), throwsStateError);
+    await expectLater(escapedTransaction.query('tasks'), throwsStateError);
+    expect(() => escapedBatch.insert('tasks', {}), throwsStateError);
+    await expectLater(escapedBatch.commit(), throwsStateError);
+
+    final maintenance = gate.enterMaintenance();
+    expect(gate.state, SqliteGateState.enteringMaintenance);
+    finish.complete();
+    await operation;
+    final lease = await maintenance;
+    await lease.release();
+  });
+
+  test('active maintenance SQL scope rejects an unrelated zone', () async {
+    final coordinator = SqliteMaintenanceCoordinator.shared;
+    final source = SQLiteTaskDataSource(
+      databasePath:
+          'file:maintenance_foreign_sql_zone?mode=memory&cache=shared',
+    );
+    addTearDown(() async => (await source.db).close());
+    await source.getTasks();
+    await coordinator.enter();
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    late SqliteScopedDatabase escaped;
+    final maintenance = coordinator.run((session) async {
+      await session.withDatabase(source, (database) async {
+        escaped = database;
+        started.complete();
+        await finish.future;
+        expect(await database.query('tasks'), isEmpty);
+      });
+    });
+    await started.future;
+    await expectLater(escaped.query('tasks'), throwsStateError);
+    finish.complete();
+    await maintenance;
+    await coordinator.exit();
+  });
+
+  test(
+    'schema capabilities are scoped and expire before maintenance',
+    () async {
+      final gate = SqliteOperationGate.shared;
+      final source = _CapturingSchemaDataSource();
+      addTearDown(() async => (await source.db).close());
+      final operation = source.withDatabase(
+        (database) => database.query('items'),
+      );
+      await source.started.future;
+      expect(source.schema, isNot(isA<DatabaseExecutor>()));
+      await expectLater(
+        source.schema.execute('INSERT INTO items (id) VALUES (1)'),
+        throwsStateError,
+      );
+      final maintenance = gate.enterMaintenance();
+      expect(gate.state, SqliteGateState.enteringMaintenance);
+      source.finish.complete();
+      expect(await operation, isEmpty);
+      final lease = await maintenance;
+      await expectLater(
+        source.schema.execute('INSERT INTO items (id) VALUES (1)'),
+        throwsStateError,
+      );
+      await lease.release();
+    },
+  );
+
+  test(
+    'unawaited schema SQL errors fail opening and release the gate',
+    () async {
+      final gate = SqliteOperationGate.shared;
+      final source = _CapturingSchemaDataSource(failOnCreate: true);
+      await expectLater(
+        source.withDatabase((database) => database.query('items')),
+        throwsA(isA<DatabaseException>()),
+      );
+      expect(gate.activeOperations, 0);
+      final lease = await gate.enterMaintenance();
+      await lease.release();
+    },
+  );
 
   test('unawaited transaction drains before maintenance is granted', () async {
     final gate = SqliteOperationGate.shared;
@@ -444,7 +802,7 @@ void main() {
     await operation;
     final lease = await maintenance;
     expect(gate.activeOperations, 0);
-    lease.release();
+    await lease.release();
     expect((await source.getTasks()).single.id, 'detached');
   });
 
@@ -482,7 +840,7 @@ void main() {
     trigger.complete();
     expect(await result.future, isA<StateError>());
     expect(gate.activeOperations, 0);
-    lease.release();
+    await lease.release();
     expect((await source.getTasks()).single.id, 'preserved');
   });
 
@@ -516,7 +874,7 @@ void main() {
       });
       expect(gate.activeOperations, 0);
     } finally {
-      lease.release();
+      await lease.release();
     }
     expect((await source.getTasks()).single.id, 'outside');
   });
@@ -534,7 +892,7 @@ void main() {
       SQLiteAnalyticsSnapshotDataSource(databasePath: memory('analytics')),
     ];
     for (final source in sources) {
-      await source.withDatabase((db) => db.rawQuery('SELECT 1'));
+      await source.withDatabase((db) => db.query(source.tableName, limit: 1));
     }
     addTearDown(() async {
       for (final source in sources) {
@@ -547,7 +905,9 @@ void main() {
     final active = sources.first.withDatabase((db) async {
       started.complete();
       await proceed.future;
-      await SqliteOperationGate.shared.run(() => db.rawQuery('SELECT 1'));
+      await SqliteOperationGate.shared.run(
+        () => db.query(sources.first.tableName, limit: 1),
+      );
     });
     await started.future;
     final entering = coordinator.enter();
@@ -557,7 +917,9 @@ void main() {
     final queued = <Future<void>>[];
     for (final source in sources) {
       queued.add(
-        source.withDatabase((db) => db.rawQuery('SELECT 1')).then((_) {
+        source.withDatabase((db) => db.query(source.tableName, limit: 1)).then((
+          _,
+        ) {
           completed++;
         }),
       );
@@ -585,8 +947,8 @@ void main() {
       }
     });
     expect(completed, 0);
-    coordinator.exit();
-    expect(() => coordinator.exit(), throwsStateError);
+    await coordinator.exit();
+    await expectLater(coordinator.exit(), throwsStateError);
     await Future.wait(queued);
     expect(completed, 12);
     expect(coordinator.state, SqliteMaintenanceState.idle);
@@ -613,7 +975,7 @@ void main() {
       await expectLater(enter, throwsA(isA<TimeoutException>()));
       expect(coordinator.state, SqliteMaintenanceState.failed);
       expect(gate.state, SqliteGateState.enteringMaintenance);
-      expect(() => coordinator.exit(), throwsStateError);
+      await expectLater(coordinator.exit(), throwsStateError);
       await Future<void>.delayed(Duration.zero);
       expect(ran, isFalse);
       proceed.complete();
@@ -624,9 +986,45 @@ void main() {
       await coordinator.recover();
       expect(coordinator.state, SqliteMaintenanceState.maintenance);
       expect(ran, isFalse);
-      coordinator.exit();
+      await coordinator.exit();
       await queued;
       expect(ran, isTrue);
+    },
+  );
+
+  test(
+    'timeout keeps maintenance blocked while a descendant remains',
+    () async {
+      final gate = SqliteOperationGate.shared;
+      final coordinator = SqliteMaintenanceCoordinator.shared;
+      final started = Completer<void>();
+      final finish = Completer<void>();
+      final parent = gate.run(() async {
+        unawaited(
+          gate.run(() async {
+            started.complete();
+            await finish.future;
+          }),
+        );
+      });
+      await started.future;
+      final entering = coordinator.enter(timeout: Duration.zero);
+      final queuedStarted = Completer<void>();
+      final queued = gate.run(() async => queuedStarted.complete());
+      await expectLater(entering, throwsA(isA<TimeoutException>()));
+      expect(gate.activeOperations, 2);
+      expect(gate.state, SqliteGateState.enteringMaintenance);
+      expect(queuedStarted.isCompleted, isFalse);
+      final recovering = coordinator.recover();
+      expect(coordinator.state, SqliteMaintenanceState.enteringMaintenance);
+      finish.complete();
+      await parent;
+      await recovering;
+      expect(gate.activeOperations, 0);
+      expect(queuedStarted.isCompleted, isFalse);
+      await coordinator.exit();
+      await queued;
+      expect(queuedStarted.isCompleted, isTrue);
     },
   );
 
@@ -671,7 +1069,7 @@ void main() {
       );
       expect(coordinator.state, SqliteMaintenanceState.failed);
       expect(coordinator.failure, isA<StateError>());
-      expect(() => coordinator.exit(), throwsStateError);
+      await expectLater(coordinator.exit(), throwsStateError);
       var ran = false;
       final queued = source.getTasks().then((value) {
         ran = true;
@@ -692,7 +1090,7 @@ void main() {
         (session) => session.withDatabase(source, (db) => db.query('tasks')),
       );
       expect(rows.single['id'], 'maintenance');
-      coordinator.exit();
+      await coordinator.exit();
       expect((await queued).single.id, 'maintenance');
     },
   );
@@ -732,20 +1130,47 @@ void main() {
     });
     await started.future;
     await Future<void>.delayed(Duration.zero);
-    expect(() => coordinator.exit(), throwsStateError);
+    final exiting = coordinator.exit();
+    expect(coordinator.state, SqliteMaintenanceState.maintenance);
+    await expectLater(coordinator.exit(), throwsStateError);
+    await expectLater(coordinator.run((_) async {}), throwsStateError);
     expect(
       () => escapedSession.withDatabase(source, (db) async {}),
       throwsStateError,
     );
-    await expectLater(escapedDatabase.rawQuery('SELECT 1'), throwsStateError);
+    await expectLater(escapedDatabase.query('tasks'), throwsStateError);
     proceed.complete();
     await operation;
-    await expectLater(
-      escapedTransaction.rawQuery('SELECT 1'),
-      throwsStateError,
-    );
+    await expectLater(escapedTransaction.query('tasks'), throwsStateError);
     expect(() => escapedBatch.insert('tasks', {}), throwsStateError);
-    coordinator.exit();
+    await exiting;
+  });
+
+  test('failed maintenance does not release a pending exit', () async {
+    final coordinator = SqliteMaintenanceCoordinator.shared;
+    await coordinator.enter();
+    final started = Completer<void>();
+    final interrupted = Completer<void>();
+    final operation = coordinator.run((_) async {
+      await expectLater(coordinator.exit(), throwsStateError);
+      started.complete();
+      await interrupted.future;
+    });
+    final operationFailure = expectLater(operation, throwsStateError);
+    await started.future;
+    final exit = coordinator.exit();
+    final exitFailure = expectLater(exit, throwsStateError);
+    var ran = false;
+    final queued = SqliteOperationGate.shared.run(() async => ran = true);
+    interrupted.completeError(StateError('interrupted'));
+    await operationFailure;
+    await exitFailure;
+    expect(coordinator.state, SqliteMaintenanceState.failed);
+    expect(ran, isFalse);
+    await coordinator.repair((_) async {});
+    await coordinator.exit();
+    await queued;
+    expect(ran, isTrue);
   });
 
   test('detached SQL errors fail maintenance even when not awaited', () async {
@@ -765,33 +1190,41 @@ void main() {
       throwsA(isA<DatabaseException>()),
     );
     expect(coordinator.state, SqliteMaintenanceState.failed);
-    expect(() => coordinator.exit(), throwsStateError);
+    await expectLater(coordinator.exit(), throwsStateError);
     await coordinator.repair((_) async {});
-    coordinator.exit();
+    await coordinator.exit();
   });
 
-  test('maintenance rejects raw transaction control', () async {
-    final coordinator = SqliteMaintenanceCoordinator.shared;
-    final source = SQLiteTaskDataSource(
-      databasePath: 'file:maintenance_raw_sql?mode=memory&cache=shared',
-    );
-    await source.getTasks();
-    addTearDown(() async => (await source.db).close());
-    await coordinator.enter();
-    await expectLater(
-      coordinator.run(
-        (session) => session.withDatabase(
-          source,
-          (db) => db.rawQuery('BEGIN TRANSACTION'),
+  test(
+    'normal and maintenance scopes do not expose raw transaction control',
+    () async {
+      final coordinator = SqliteMaintenanceCoordinator.shared;
+      final source = SQLiteTaskDataSource(
+        databasePath: 'file:maintenance_raw_sql?mode=memory&cache=shared',
+      );
+      await source.getTasks();
+      addTearDown(() async => (await source.db).close());
+      await source.withDatabase((db) async {
+        expect(
+          () => (db as dynamic).rawQuery('BEGIN TRANSACTION'),
+          throwsNoSuchMethodError,
+        );
+      });
+      await coordinator.enter();
+      await expectLater(
+        coordinator.run(
+          (session) => session.withDatabase(source, (db) async {
+            (db as dynamic).rawQuery('BEGIN TRANSACTION');
+          }),
         ),
-      ),
-      throwsStateError,
-    );
-    expect(coordinator.state, SqliteMaintenanceState.failed);
-    await coordinator.repair((_) async {});
-    coordinator.exit();
-    expect(await source.getTasks(), isEmpty);
-  });
+        throwsNoSuchMethodError,
+      );
+      expect(coordinator.state, SqliteMaintenanceState.failed);
+      await coordinator.repair((_) async {});
+      await coordinator.exit();
+      expect(await source.getTasks(), isEmpty);
+    },
+  );
 
   test('a session cannot be used from an unrelated zone', () async {
     final coordinator = SqliteMaintenanceCoordinator.shared;
@@ -814,7 +1247,7 @@ void main() {
     );
     expect(coordinator.state, SqliteMaintenanceState.failed);
     await coordinator.repair((_) async {});
-    coordinator.exit();
+    await coordinator.exit();
   });
 
   test('maintenance rejects normal and nested database access', () async {
@@ -845,7 +1278,7 @@ void main() {
     );
     expect(coordinator.state, SqliteMaintenanceState.failed);
     await coordinator.repair((_) async {});
-    coordinator.exit();
+    await coordinator.exit();
     expect(await source.getTasks(), isEmpty);
   });
 
@@ -867,7 +1300,7 @@ void main() {
       expect(coordinator.state, SqliteMaintenanceState.failed);
       expect(await file.exists(), isFalse);
       await coordinator.repair((_) async {});
-      coordinator.exit();
+      await coordinator.exit();
     },
   );
 
@@ -895,6 +1328,7 @@ void main() {
       p.normalize(
         p.join('lib', 'core', 'database', 'database_factory_resolver.dart'),
       ),
+      p.normalize(p.join('lib', 'core', 'database', 'nuvora_database.dart')),
       p.normalize(
         p.join(
           'lib',
@@ -906,7 +1340,7 @@ void main() {
       ),
     };
     final directFactory = RegExp(
-      r'\b(?:openDatabase|openReadOnlyDatabase|databaseFactory|databaseFactoryFfi)\b',
+      r'\b(?:openDatabase|openReadOnlyDatabase|databaseFactory|databaseFactoryFfi|sqlite3|sqfliteFfiInit)\b',
     );
     final offenders = <String>[];
     for (final entry in Directory('lib').listSync(recursive: true)) {

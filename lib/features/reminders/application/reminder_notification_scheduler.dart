@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/notes/domain/repositories/note_repository.dart';
 import 'package:nuvora/features/reminders/data/datasources/sqlite_reminder_datasource.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/domain/repositories/reminder_repository.dart';
+import 'package:nuvora/features/reminders/application/restore_notification_reconciliation.dart';
 import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 import 'package:nuvora/features/tasks/domain/services/task_recurrence_calculator.dart';
 import 'package:nuvora/services/notification_service.dart';
@@ -15,6 +18,11 @@ import 'package:nuvora/services/permission_service.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 typedef _OccurrenceKey = (String, int?);
+
+final class _StartupReconciliationExpired implements Exception {
+  @override
+  String toString() => 'Notification startup reconciliation timed out';
+}
 
 class _Occurrence {
   const _Occurrence(this.reminder, this.at, this.recurring);
@@ -35,6 +43,7 @@ class ReminderNotificationScheduler {
     this.tasks,
     this.notes,
     this.isNotificationsEnabled,
+    this.restoreReconciliation,
     TargetPlatform? platform,
     DateTime Function()? clock,
   }) : platform = platform ?? defaultTargetPlatform,
@@ -47,6 +56,7 @@ class ReminderNotificationScheduler {
   final TaskRepository? tasks;
   final NoteRepository? notes;
   final Future<bool> Function()? isNotificationsEnabled;
+  final RestoreNotificationReconciliation? restoreReconciliation;
   final TargetPlatform platform;
   final DateTime Function() _clock;
   final AppLogger _log = const AppLogger('ReminderNotifications');
@@ -59,37 +69,142 @@ class ReminderNotificationScheduler {
   Future<void> synchronizeReportingFailures() =>
       _enqueue(false, reportFailures: true);
 
-  Future<void> _enqueue(bool forceReschedule, {required bool reportFailures}) {
-    final operation = _tail.then(
-      (_) => _reconcile(forceReschedule, reportFailures: reportFailures),
-    );
-    _tail = operation.then<void>(
+  Future<T> runSerialized<T>(Future<T> Function() operation) {
+    final result = _tail.then((_) => operation());
+    _tail = result.then<void>(
       (_) {},
       onError: (Object error, StackTrace stack) {
-        _log.error('Reminder reconciliation failed', error, stack);
+        _log.error('Reminder operation failed', error, stack);
       },
     );
-    return operation;
+    return result;
+  }
+
+  Future<void> initializeForStartup({
+    Duration timeout = const Duration(
+      seconds: int.fromEnvironment(
+        'NUVORA_NOTIFICATION_STARTUP_TIMEOUT_SECONDS',
+        defaultValue: 8,
+      ),
+    ),
+  }) {
+    if (timeout <= Duration.zero) {
+      throw ArgumentError.value(timeout, 'timeout', 'Must be positive');
+    }
+    var expired = false;
+    void checkExpired() {
+      if (expired) throw _StartupReconciliationExpired();
+    }
+
+    final operation = runSerialized(() async {
+      checkExpired();
+      await notifications.initialize();
+      checkExpired();
+      final marker = await restoreReconciliation?.pending();
+      checkExpired();
+      if (marker != null) {
+        await _reconcile(
+          false,
+          reportFailures: true,
+          restoreMarker: marker,
+          checkActive: checkExpired,
+        );
+        checkExpired();
+        _requireDurableVerification();
+      }
+    });
+    // Completion is deferred to the next serialized synchronization so a
+    // timed-out startup operation can never clear the marker afterward.
+    return operation.timeout(
+      timeout,
+      onTimeout: () {
+        expired = true;
+        throw TimeoutException('Notification startup timed out', timeout);
+      },
+    );
+  }
+
+  Future<void> reconcilePendingRestore() => runSerialized(() async {
+    final marker = await restoreReconciliation?.pending();
+    if (marker == null) return;
+    await _reconcile(false, reportFailures: true, restoreMarker: marker);
+    _requireDurableVerification();
+    await restoreReconciliation!.complete(marker);
+  });
+
+  Future<void> _enqueue(bool forceReschedule, {required bool reportFailures}) {
+    return runSerialized(() async {
+      final marker = await restoreReconciliation?.pending();
+      await _reconcile(
+        marker == null && forceReschedule,
+        reportFailures: reportFailures || marker != null,
+        restoreMarker: marker,
+      );
+      if (marker != null) {
+        _requireDurableVerification();
+        await restoreReconciliation!.complete(marker);
+      }
+    });
+  }
+
+  void _requireDurableVerification() {
+    if (!notifications.supportsDurablePendingVerification) {
+      throw StateError(
+        'The notification platform cannot verify durable pending alarms',
+      );
+    }
   }
 
   Future<void> _reconcile(
     bool forceReschedule, {
     required bool reportFailures,
+    PendingRestoreNotifications? restoreMarker,
+    void Function()? checkActive,
   }) async {
+    checkActive?.call();
     if (kIsWeb ||
-        (platform != TargetPlatform.android && platform != TargetPlatform.iOS)) {
+        (platform != TargetPlatform.android &&
+            platform != TargetPlatform.iOS)) {
+      if (restoreMarker != null) {
+        throw UnsupportedError('Restore notifications are unsupported');
+      }
       return;
     }
     final enabled = await isNotificationsEnabled?.call() ?? true;
     final permission = enabled ? await permissions.status() : null;
-    if (permission == NotificationPermissionStatus.unsupported) return;
+    checkActive?.call();
+    if (permission == NotificationPermissionStatus.unsupported) {
+      if (restoreMarker != null) {
+        throw UnsupportedError('Restore notifications are unsupported');
+      }
+      return;
+    }
     await notifications.initialize();
+    checkActive?.call();
 
     final reminders = await repository.getReminders();
     final legacyIds = await dataSource.getNotificationIds();
     final occurrenceIds = await dataSource.getOccurrenceNotificationIds();
+    checkActive?.call();
     final pending = await notifications.getPendingNotifications();
+    checkActive?.call();
+    if (restoreMarker != null) {
+      _requireDurableVerification();
+    }
     final byId = {for (final item in pending) item.id: item};
+    final previousOwned = <int>{};
+    if (restoreMarker != null) {
+      for (final entry in restoreMarker.previous.entries) {
+        final request = byId[entry.key];
+        if (_owner(request?.payload) != entry.value.reminderId ||
+            (entry.value.occurrenceAt != null &&
+                _occurrenceTime(request?.payload) !=
+                    entry.value.occurrenceAt)) {
+          continue;
+        }
+        previousOwned.add(entry.key);
+      }
+    }
     final owned = <int, _OccurrenceKey>{};
     for (final entry in legacyIds.entries) {
       if (_owner(byId[entry.value]?.payload) == entry.key) {
@@ -103,8 +218,11 @@ class ReminderNotificationScheduler {
         owned[entry.value] = entry.key;
       }
     }
-    final foreignIds = pending
-        .where((item) => !owned.containsKey(item.id))
+    final foreignIds = byId.values
+        .where(
+          (item) =>
+              !owned.containsKey(item.id) && !previousOwned.contains(item.id),
+        )
         .map((item) => item.id)
         .toSet();
     final limit = platform == TargetPlatform.iOS ? 64 : 500;
@@ -122,7 +240,8 @@ class ReminderNotificationScheduler {
       final taskList = needsTasks ? await tasks!.getTasks() : null;
       final tasksById = {for (final task in taskList ?? []) task.id: task};
       final needsNotes = reminders.any(
-        (r) => r.relatedItemId != null && !tasksById.containsKey(r.relatedItemId),
+        (r) =>
+            r.relatedItemId != null && !tasksById.containsKey(r.relatedItemId),
       );
       if (needsNotes && notes == null) {
         throw StateError('Note repository is required for unresolved links');
@@ -151,21 +270,32 @@ class ReminderNotificationScheduler {
           continue;
         }
         try {
+          checkActive?.call();
           var zoneName = reminder.timeZone;
           if (zoneName == null) {
             zoneName = await notifications.currentTimeZone();
+            checkActive?.call();
             if (zoneName == null) {
               throw StateError('Cannot determine reminder time zone');
             }
           }
           final location = NotificationService.resolveTimeZone(zoneName);
           if (reminder.timeZone == null) {
-            await dataSource.setTimeZoneIfMissing(reminder.id, zoneName);
+            await dataSource.setTimeZoneIfMissing(
+              reminder.id,
+              zoneName,
+              dataGeneration: reminder.dataGeneration,
+            );
+            checkActive?.call();
           }
           desired.addAll(
             _nextOccurrences(reminder, repeat, location, now, capacity),
           );
         } catch (error, stack) {
+          if (error is _StartupReconciliationExpired ||
+              error is StaleDataException) {
+            rethrow;
+          }
           failedOwners.add(reminder.id);
           _log.error('Could not calculate reminder occurrences', error, stack);
         }
@@ -184,7 +314,25 @@ class ReminderNotificationScheduler {
     final desiredByKey = {
       for (final occurrence in selected) occurrence.key: occurrence,
     };
+    final canceled = <int>{};
+    final expected = <int, _Occurrence>{};
+    for (final id in previousOwned) {
+      checkActive?.call();
+      final key = owned[id];
+      final occurrence = key == null ? null : desiredByKey[key];
+      if (!forceReschedule &&
+          occurrence != null &&
+          _matches(byId[id]!, occurrence)) {
+        continue;
+      }
+      await notifications.cancelNotification(id);
+      checkActive?.call();
+      canceled.add(id);
+      byId.remove(id);
+      owned.remove(id);
+    }
     for (final entry in owned.entries) {
+      checkActive?.call();
       final occurrence = desiredByKey[entry.value];
       final current = byId[entry.key]!;
       if (!forceReschedule &&
@@ -194,14 +342,18 @@ class ReminderNotificationScheduler {
       }
       try {
         await notifications.cancelNotification(entry.key);
+        checkActive?.call();
+        canceled.add(entry.key);
         byId.remove(entry.key);
       } catch (error, stack) {
+        if (error is _StartupReconciliationExpired) rethrow;
         failedOwners.add(entry.value.$1);
         _log.error('Could not cancel reminder notification', error, stack);
       }
     }
     final newlyScheduled = <String, List<int>>{};
     for (final occurrence in selected) {
+      checkActive?.call();
       final reminder = occurrence.reminder;
       if (failedOwners.contains(reminder.id)) continue;
       try {
@@ -210,10 +362,19 @@ class ReminderNotificationScheduler {
                 reminder.id,
                 occurrence.at.millisecondsSinceEpoch,
                 foreignIds,
+                dataGeneration: reminder.dataGeneration,
               )
-            : await dataSource.notificationIdFor(reminder.id, foreignIds);
+            : await dataSource.notificationIdFor(
+                reminder.id,
+                foreignIds,
+                dataGeneration: reminder.dataGeneration,
+              );
+        checkActive?.call();
         final current = byId[id];
-        if (current != null && _matches(current, occurrence)) continue;
+        if (current != null && _matches(current, occurrence)) {
+          expected[id] = occurrence;
+          continue;
+        }
         if (!occurrence.at.isAfter(_clock())) continue;
         if (byId.length >= limit) {
           _log.warning('No notification slots are available', reminder.id);
@@ -226,14 +387,20 @@ class ReminderNotificationScheduler {
           scheduledDateTime: occurrence.at,
           payload: _payload(occurrence),
         );
+        checkActive?.call();
         byId[id] = PendingNotificationRequest(
           id,
           reminder.title,
           reminder.description ?? '',
           _payload(occurrence),
         );
+        expected[id] = occurrence;
         newlyScheduled.putIfAbsent(reminder.id, () => []).add(id);
       } catch (error, stack) {
+        if (error is _StartupReconciliationExpired ||
+            error is StaleDataException) {
+          rethrow;
+        }
         failedOwners.add(reminder.id);
         _log.error('Could not schedule reminder notification', error, stack);
         for (final id in newlyScheduled[reminder.id] ?? <int>[]) {
@@ -254,6 +421,48 @@ class ReminderNotificationScheduler {
       throw StateError(
         'Could not synchronize notifications for ${failedOwners.length} reminders',
       );
+    }
+    if (restoreMarker != null) {
+      if (selected.length < desired.length ||
+          (capacity == 0 &&
+              enabled &&
+              permission == NotificationPermissionStatus.granted &&
+              reminders.any(
+                (r) => r.isActive && !r.archived && r.deletedAt == null,
+              ))) {
+        throw StateError('Insufficient notification capacity for restore');
+      }
+      checkActive?.call();
+      final observed = await notifications.getPendingNotifications();
+      checkActive?.call();
+      final observedById = {for (final item in observed) item.id: item};
+      if (observedById.length != observed.length ||
+          expected.entries.any(
+            (entry) =>
+                observedById[entry.key] == null ||
+                !_matches(observedById[entry.key]!, entry.value),
+          ) ||
+          canceled.any(
+            (id) => !expected.containsKey(id) && observedById.containsKey(id),
+          )) {
+        throw StateError('Pending notifications differ after reconciliation');
+      }
+      final verified = await notifications.verifyDurablePendingNotifications(
+        desired: [
+          for (final entry in expected.entries)
+            PendingNotificationRequest(
+              entry.key,
+              entry.value.reminder.title,
+              entry.value.reminder.description ?? '',
+              _payload(entry.value),
+            ),
+        ],
+        absentIds: canceled.difference(expected.keys.toSet()),
+      );
+      checkActive?.call();
+      if (!verified) {
+        throw StateError('Durable notification state could not be verified');
+      }
     }
   }
 
@@ -281,7 +490,10 @@ class ReminderNotificationScheduler {
     final result = <_Occurrence>[];
     final lastTransitionYear = location.transitionAt.isEmpty
         ? null
-        : DateTime.fromMillisecondsSinceEpoch(location.transitionAt.last, isUtc: true).year;
+        : DateTime.fromMillisecondsSinceEpoch(
+            location.transitionAt.last,
+            isUtc: true,
+          ).year;
     while (result.length < capacity) {
       final isStart =
           date.year == start.year &&

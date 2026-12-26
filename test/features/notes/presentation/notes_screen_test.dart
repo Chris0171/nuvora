@@ -21,7 +21,7 @@ class _FakeRepo implements NoteRepository {
   Future<void> createNote(Note note) async {}
 
   @override
-  Future<void> deleteNote(String noteId) async {
+  Future<void> deleteNote(String noteId, {int dataGeneration = 0}) async {
     if (throwDelete) throw Exception('delete fail');
     lastDeleted = noteId;
   }
@@ -43,7 +43,7 @@ class _FakeRepo implements NoteRepository {
     return notes
         .where(
           (n) =>
-            n.title.toLowerCase().contains(query.toLowerCase()) ||
+              n.title.toLowerCase().contains(query.toLowerCase()) ||
               n.content.toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
@@ -84,14 +84,14 @@ Note _note({
 }) {
   final created = createdAt ?? DateTime(2026, 6, 15);
   return Note(
-      id: id,
-      title: title,
-      content: content,
+    id: id,
+    title: title,
+    content: content,
     createdAt: created,
     updatedAt: updatedAt ?? created,
     isPinned: isPinned,
     archived: archived,
-    );
+  );
 }
 
 Widget _app({required NoteController controller, required List<Note> notes}) {
@@ -220,19 +220,19 @@ void main() {
       final repo = _FakeRepo([
         _note(id: 'edit-1', title: 'Alpha', content: 'Body'),
       ]);
-    final controller = NoteController(repository: repo);
+      final controller = NoteController(repository: repo);
 
-    await tester.pumpWidget(_appLive(controller: controller));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_appLive(controller: controller));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Alpha'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Alpha'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(CreateNoteScreen), findsOneWidget);
-    expect(find.text('Edit Note'), findsOneWidget);
-    expect(find.text('Update Note'), findsOneWidget);
-    expect(find.text('Alpha'), findsOneWidget);
-    expect(find.text('Body'), findsOneWidget);
+      expect(find.byType(CreateNoteScreen), findsOneWidget);
+      expect(find.text('Edit Note'), findsOneWidget);
+      expect(find.text('Update Note'), findsOneWidget);
+      expect(find.text('Alpha'), findsOneWidget);
+      expect(find.text('Body'), findsOneWidget);
     },
   );
 
@@ -357,19 +357,19 @@ void main() {
   testWidgets(
     'shows empty state for Archived tab when no archived notes exist',
     (tester) async {
-    final active = _note(id: 'act-1', title: 'Active Note');
-    final repo = _FakeRepo([active]);
-    final controller = NoteController(repository: repo);
+      final active = _note(id: 'act-1', title: 'Active Note');
+      final repo = _FakeRepo([active]);
+      final controller = NoteController(repository: repo);
 
-    await tester.pumpWidget(_appLive(controller: controller));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_appLive(controller: controller));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('notes-filter-archived')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('notes-filter-archived')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('No archived notes'), findsOneWidget);
-    expect(find.text('No archived notes yet'), findsOneWidget);
-    expect(find.text('Create your first note'), findsNothing);
+      expect(find.text('No archived notes'), findsOneWidget);
+      expect(find.text('No archived notes yet'), findsOneWidget);
+      expect(find.text('Create your first note'), findsNothing);
     },
   );
 
@@ -466,25 +466,25 @@ void main() {
   testWidgets(
     'search with no matching notes shows empty state with clear search button',
     (tester) async {
-    final notes = [_note(id: '1', title: 'Work items')];
-    final controller = NoteController(repository: _FakeRepo(notes));
+      final notes = [_note(id: '1', title: 'Work items')];
+      final controller = NoteController(repository: _FakeRepo(notes));
 
-    await tester.pumpWidget(_appLive(controller: controller));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_appLive(controller: controller));
+      await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'NonexistentQuery');
-    await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'NonexistentQuery');
+      await tester.pumpAndSettle();
 
-    expect(find.text('No notes found'), findsOneWidget);
-    expect(find.text('Try adjusting your search'), findsOneWidget);
-    expect(find.text('Clear search'), findsOneWidget);
+      expect(find.text('No notes found'), findsOneWidget);
+      expect(find.text('Try adjusting your search'), findsOneWidget);
+      expect(find.text('Clear search'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Clear search'));
       await tester.pumpAndSettle();
-    await tester.tap(find.text('Clear search'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear search'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Work items'), findsOneWidget);
+      expect(find.text('Work items'), findsOneWidget);
     },
   );
 

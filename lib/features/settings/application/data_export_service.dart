@@ -78,6 +78,11 @@ class DataExportService implements UserDataExportService {
     final reminders = await this.reminders.getRemindersForExport();
     final settings = await this.settings.getSettings();
     final snapshots = await analytics.getHistory();
+    final Object mappingSource = this.reminders;
+    if (mappingSource is! ReminderNotificationMappingSource) {
+      throw StateError('Notification mappings are unavailable for export');
+    }
+    final mappings = await mappingSource.getNotificationMappings();
     final exportedAt = _clock().toUtc();
     final timestamp = exportedAt
         .toIso8601String()
@@ -108,6 +113,20 @@ class DataExportService implements UserDataExportService {
         'reminders': reminders.map(_reminderToJson).toList(growable: false),
         'settings': _settingsToJson(settings),
         'analytics': snapshots.map(_snapshotToJson).toList(growable: false),
+        'notificationMappings': {
+          'reminders': [
+            for (final entry in mappings.reminders.entries)
+              {'reminderId': entry.key, 'notificationId': entry.value},
+          ],
+          'occurrences': [
+            for (final entry in mappings.occurrences.entries)
+              {
+                'reminderId': entry.key.$1,
+                'occurrenceAtMillis': entry.key.$2,
+                'notificationId': entry.value,
+              },
+          ],
+        },
       },
     };
     final content = const JsonEncoder.withIndent('  ').convert(document);

@@ -51,7 +51,8 @@ class _TaskRepository extends Fake implements TaskRepository {
   Future<List<Task>> getArchivedTasks() async => [];
 
   @override
-  Future<void> createTask(Task task) async => tasks.add(task);
+  Future<void> createTask(Task task, {int? expectedDataGeneration}) async =>
+      tasks.add(task);
 }
 
 void main() {

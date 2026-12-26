@@ -6,11 +6,15 @@ import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final class SQLiteReminderDataSource extends SqliteDatasourceBase
-    implements ReminderDataSource {
-  SQLiteReminderDataSource({super.databaseFactory, super.databasePath});
+    implements ReminderDataSource, ReminderNotificationMappingSource {
+  SQLiteReminderDataSource({
+    super.databaseFactory,
+    super.databasePath,
+    super.sharedDatabase,
+  });
 
   @override
-  String get databaseName => 'nuvora_reminders.db';
+  String get databaseName => NuvoraDatabase.filename;
 
   @override
   int get databaseVersion => 4;
@@ -19,7 +23,7 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
   String get tableName => 'reminders';
 
   @override
-  Future<void> onCreateSchema(Database db, int version) async {
+  Future<void> onCreateSchema(SqliteSchemaExecutor db, int version) async {
     await db.execute('''
       CREATE TABLE $tableName (
         id TEXT PRIMARY KEY,
@@ -54,7 +58,7 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
 
   @override
   Future<void> onUpgradeSchema(
-    Database db,
+    SqliteSchemaExecutor db,
     int oldVersion,
     int newVersion,
   ) async {
@@ -85,14 +89,16 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
     }
   }
 
-  Future<void> _createNotificationIdsTable(Database db) => db.execute('''
+  Future<void> _createNotificationIdsTable(SqliteSchemaExecutor db) =>
+      db.execute('''
     CREATE TABLE reminder_notification_ids (
       reminder_id TEXT PRIMARY KEY,
       notification_id INTEGER NOT NULL UNIQUE
     )
   ''');
 
-  Future<void> _createOccurrenceIdsTable(Database db) => db.execute('''
+  Future<void> _createOccurrenceIdsTable(SqliteSchemaExecutor db) =>
+      db.execute('''
     CREATE TABLE reminder_notification_occurrences (
       reminder_id TEXT NOT NULL,
       occurrence_at INTEGER NOT NULL,
@@ -110,50 +116,72 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
         };
       });
 
+  @override
+  Future<ReminderNotificationMappings> getNotificationMappings() =>
+      withDatabase(
+        (database) => database.transaction((txn) async {
+          final reminders = await txn.query('reminder_notification_ids');
+          final occurrences = await txn.query(
+            'reminder_notification_occurrences',
+          );
+          return (
+            reminders: {
+              for (final row in reminders)
+                row['reminder_id']! as String: row['notification_id']! as int,
+            },
+            occurrences: {
+              for (final row in occurrences)
+                (row['reminder_id']! as String, row['occurrence_at']! as int):
+                    row['notification_id']! as int,
+            },
+          );
+        }),
+      );
+
   Future<int> notificationIdFor(
     String reminderId,
-    Set<int> occupiedIds,
-  ) => withDatabase((database) async {
-    return database.transaction((txn) async {
-      final existing = await txn.query(
+    Set<int> occupiedIds, {
+    int dataGeneration = 0,
+  }) => withGenerationWrite(dataGeneration, (txn) async {
+    final existing = await txn.query(
+      'reminder_notification_ids',
+      columns: ['notification_id'],
+      where: 'reminder_id = ?',
+      whereArgs: [reminderId],
+    );
+    if (existing.isNotEmpty) {
+      final id = existing.single['notification_id']! as int;
+      if (!occupiedIds.contains(id)) return id;
+      await txn.delete(
         'reminder_notification_ids',
-        columns: ['notification_id'],
         where: 'reminder_id = ?',
         whereArgs: [reminderId],
       );
-      if (existing.isNotEmpty) {
-        final id = existing.single['notification_id']! as int;
-        if (!occupiedIds.contains(id)) return id;
-        await txn.delete(
-          'reminder_notification_ids',
-          where: 'reminder_id = ?',
-          whereArgs: [reminderId],
-        );
-      }
-      final maximum = await txn.rawQuery(
-        'SELECT MAX(notification_id) AS maximum FROM reminder_notification_ids',
-      );
-      var id = ((maximum.single['maximum'] as int?) ?? 999999999) + 1;
-      final occurrenceIds = await txn.query(
-        'reminder_notification_occurrences',
-        columns: ['notification_id'],
-      );
-      final reserved = occurrenceIds
-          .map((row) => row['notification_id']! as int)
-          .toSet();
-      while (occupiedIds.contains(id) || reserved.contains(id)) {
-        id++;
-      }
+    }
+    final maximum = await txn.query(
+      'reminder_notification_ids',
+      columns: ['MAX(notification_id) AS maximum'],
+    );
+    var id = ((maximum.single['maximum'] as int?) ?? 999999999) + 1;
+    final occurrenceIds = await txn.query(
+      'reminder_notification_occurrences',
+      columns: ['notification_id'],
+    );
+    final reserved = occurrenceIds
+        .map((row) => row['notification_id']! as int)
+        .toSet();
+    while (occupiedIds.contains(id) || reserved.contains(id)) {
+      id++;
+    }
 
-      if (id > 2147483647) {
-        throw StateError('No reminder notification IDs are available');
-      }
-      await txn.insert('reminder_notification_ids', {
-        'reminder_id': reminderId,
-        'notification_id': id,
-      });
-      return id;
+    if (id > 2147483647) {
+      throw StateError('No reminder notification IDs are available');
+    }
+    await txn.insert('reminder_notification_ids', {
+      'reminder_id': reminderId,
+      'notification_id': id,
     });
+    return id;
   });
 
   Future<Map<(String, int), int>> getOccurrenceNotificationIds() =>
@@ -169,56 +197,66 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
   Future<int> occurrenceNotificationIdFor(
     String reminderId,
     int occurrenceAt,
-    Set<int> occupiedIds,
-  ) => withDatabase((database) async {
-    return database.transaction((txn) async {
-      final existing = await txn.query(
+    Set<int> occupiedIds, {
+    int dataGeneration = 0,
+  }) => withGenerationWrite(dataGeneration, (txn) async {
+    final existing = await txn.query(
+      'reminder_notification_occurrences',
+      columns: ['notification_id'],
+      where: 'reminder_id = ? AND occurrence_at = ?',
+      whereArgs: [reminderId, occurrenceAt],
+    );
+    if (existing.isNotEmpty) {
+      final id = existing.single['notification_id']! as int;
+      if (!occupiedIds.contains(id)) return id;
+      await txn.delete(
         'reminder_notification_occurrences',
-        columns: ['notification_id'],
         where: 'reminder_id = ? AND occurrence_at = ?',
         whereArgs: [reminderId, occurrenceAt],
       );
-      if (existing.isNotEmpty) {
-        final id = existing.single['notification_id']! as int;
-        if (!occupiedIds.contains(id)) return id;
-        await txn.delete(
-          'reminder_notification_occurrences',
-          where: 'reminder_id = ? AND occurrence_at = ?',
-          whereArgs: [reminderId, occurrenceAt],
-        );
-      }
-      final rows = await txn.rawQuery('''
-            SELECT MAX(notification_id) AS maximum FROM (
-              SELECT notification_id FROM reminder_notification_ids
-              UNION ALL
-              SELECT notification_id FROM reminder_notification_occurrences
-            )
-          ''');
-      var id = ((rows.single['maximum'] as int?) ?? 999999999) + 1;
-      while (occupiedIds.contains(id)) {
-        id++;
-      }
-      if (id > 2147483647) {
-        throw StateError('No reminder notification IDs are available');
-      }
-      await txn.insert('reminder_notification_occurrences', {
-        'reminder_id': reminderId,
-        'occurrence_at': occurrenceAt,
-        'notification_id': id,
-      });
-      return id;
+    }
+    final notificationMaximum = await txn.query(
+      'reminder_notification_ids',
+      columns: ['MAX(notification_id) AS maximum'],
+    );
+    final occurrenceMaximum = await txn.query(
+      'reminder_notification_occurrences',
+      columns: ['MAX(notification_id) AS maximum'],
+    );
+    final notificationId = notificationMaximum.single['maximum'] as int?;
+    final occurrenceId = occurrenceMaximum.single['maximum'] as int?;
+    final maximum = notificationId == null
+        ? occurrenceId
+        : occurrenceId == null || notificationId > occurrenceId
+        ? notificationId
+        : occurrenceId;
+    var id = (maximum ?? 999999999) + 1;
+    while (occupiedIds.contains(id)) {
+      id++;
+    }
+    if (id > 2147483647) {
+      throw StateError('No reminder notification IDs are available');
+    }
+    await txn.insert('reminder_notification_occurrences', {
+      'reminder_id': reminderId,
+      'occurrence_at': occurrenceAt,
+      'notification_id': id,
     });
+    return id;
   });
 
-  Future<void> setTimeZoneIfMissing(String reminderId, String timeZone) =>
-      withDatabase((database) async {
-        await database.update(
-          tableName,
-          {'time_zone': timeZone},
-          where: 'id = ? AND time_zone IS NULL',
-          whereArgs: [reminderId],
-        );
-      });
+  Future<void> setTimeZoneIfMissing(
+    String reminderId,
+    String timeZone, {
+    int dataGeneration = 0,
+  }) => withGenerationWrite(dataGeneration, (database) async {
+    await database.update(
+      tableName,
+      {'time_zone': timeZone},
+      where: 'id = ? AND time_zone IS NULL',
+      whereArgs: [reminderId],
+    );
+  });
 
   Map<String, Object?> _reminderToMap(Reminder reminder) {
     return <String, Object?>{
@@ -237,8 +275,9 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
     };
   }
 
-  Reminder _reminderFromMap(Map<String, Object?> map) {
+  Reminder _reminderFromMap(Map<String, Object?> map, int generation) {
     return Reminder(
+      dataGeneration: generation,
       id: map['id']! as String,
       title: map['title']! as String,
       description: map['description'] as String?,
@@ -260,7 +299,7 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
 
   @override
   Future<List<Reminder>> getReminders({DateTime? from, DateTime? to}) =>
-      withDatabase((database) async {
+      withGenerationRead((database, generation) async {
         final clauses = <String>['deleted_at IS NULL'];
         final args = <Object?>[];
 
@@ -279,7 +318,9 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
           whereArgs: args,
           orderBy: 'scheduled_at ASC',
         );
-        return rows.map(_reminderFromMap).toList(growable: false);
+        return rows
+            .map((row) => _reminderFromMap(row, generation))
+            .toList(growable: false);
       });
 
   @override
@@ -287,7 +328,7 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
     final cleanedQuery = query.trim();
     if (cleanedQuery.isEmpty) return Future.value(const <Reminder>[]);
 
-    return withDatabase((database) async {
+    return withGenerationRead((database, generation) async {
       final pattern = '%$cleanedQuery%';
       final rows = await database.query(
         tableName,
@@ -296,21 +337,26 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
         whereArgs: <Object?>[pattern, pattern],
         orderBy: 'scheduled_at ASC',
       );
-      return rows.map(_reminderFromMap).toList(growable: false);
+      return rows
+          .map((row) => _reminderFromMap(row, generation))
+          .toList(growable: false);
     });
   }
 
   @override
-  Future<List<Reminder>> getRemindersForExport() => withDatabase((
+  Future<List<Reminder>> getRemindersForExport() => withGenerationRead((
     database,
+    generation,
   ) async {
     final rows = await database.query(tableName, orderBy: 'scheduled_at ASC');
-    return rows.map(_reminderFromMap).toList(growable: false);
+    return rows
+        .map((row) => _reminderFromMap(row, generation))
+        .toList(growable: false);
   });
 
   @override
   Future<Reminder?> getReminderById(String reminderId) =>
-      withDatabase((database) async {
+      withGenerationRead((database, generation) async {
         final rows = await database.query(
           tableName,
           where: 'id = ? AND deleted_at IS NULL',
@@ -318,42 +364,61 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
           limit: 1,
         );
         if (rows.isEmpty) return null;
-        return _reminderFromMap(rows.first);
+        return _reminderFromMap(rows.first, generation);
       });
 
   @override
   Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) =>
-      withDatabase((database) async {
+      withGenerationRead((database, generation) async {
         final rows = await database.query(
           tableName,
           where: 'related_item_id = ? AND deleted_at IS NULL',
           whereArgs: <Object?>[relatedItemId],
           orderBy: 'scheduled_at ASC',
         );
-        return rows.map(_reminderFromMap).toList(growable: false);
+        return rows
+            .map((row) => _reminderFromMap(row, generation))
+            .toList(growable: false);
       });
 
   @override
-  Future<void> createReminder(Reminder reminder) =>
-      withDatabase((database) async {
-        logger.debug('createReminder', reminder.id);
-        try {
-          await database.insert(
-            tableName,
-            _reminderToMap(reminder),
-            conflictAlgorithm: ConflictAlgorithm.abort,
-          );
-        } on DatabaseException catch (e) {
-          if (e.isUniqueConstraintError()) {
-            throw ReminderAlreadyExistsException(reminder.id);
-          }
-          rethrow;
+  Future<void> createReminder(
+    Reminder reminder, {
+    int? expectedDataGeneration,
+  }) {
+    Future<void> insert(SqliteScopedExecutor database) async {
+      logger.debug('createReminder', reminder.id);
+      try {
+        await database.insert(
+          tableName,
+          _reminderToMap(reminder),
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
+      } on DatabaseException catch (e) {
+        if (e.isUniqueConstraintError()) {
+          throw ReminderAlreadyExistsException(reminder.id);
         }
-      });
+        rethrow;
+      }
+    }
+
+    if (expectedDataGeneration != null &&
+        reminder.relatedItemId != null &&
+        reminder.dataGeneration != expectedDataGeneration) {
+      throw StaleDataException(reminder.dataGeneration, expectedDataGeneration);
+    }
+    final generation =
+        expectedDataGeneration ??
+        (reminder.relatedItemId != null ? reminder.dataGeneration : null);
+    if (generation != null) {
+      return withGenerationWrite(generation, insert);
+    }
+    return withDatabase(insert);
+  }
 
   @override
   Future<void> updateReminder(Reminder reminder) =>
-      withDatabase((database) async {
+      withGenerationWrite(reminder.dataGeneration, (database) async {
         logger.debug('updateReminder', reminder.id);
         final normalized = reminder.copyWith(updatedAt: DateTime.now());
         final updated = await database.update(
@@ -369,8 +434,8 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
       });
 
   @override
-  Future<void> deleteReminder(String reminderId) =>
-      withDatabase((database) async {
+  Future<void> deleteReminder(String reminderId, {int dataGeneration = 0}) =>
+      withGenerationWrite(dataGeneration, (database) async {
         logger.debug('deleteReminder (soft)', reminderId);
         final now = DateTime.now().millisecondsSinceEpoch;
         final deleted = await database.update(
@@ -389,7 +454,8 @@ final class SQLiteReminderDataSource extends SqliteDatasourceBase
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,
-  }) => withDatabase((database) async {
+    int dataGeneration = 0,
+  }) => withGenerationWrite(dataGeneration, (database) async {
     final updated = await database.update(
       tableName,
       <String, Object?>{

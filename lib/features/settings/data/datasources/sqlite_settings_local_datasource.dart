@@ -6,12 +6,16 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
     implements SettingsLocalDataSource {
-  SQLiteSettingsLocalDataSource({super.databaseFactory, super.databasePath});
+  SQLiteSettingsLocalDataSource({
+    super.databaseFactory,
+    super.databasePath,
+    super.sharedDatabase,
+  });
 
   static const _settingsId = 1;
 
   @override
-  String get databaseName => 'nuvora_settings.db';
+  String get databaseName => NuvoraDatabase.filename;
 
   @override
   int get databaseVersion => 8;
@@ -20,7 +24,7 @@ final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   String get tableName => 'user_settings';
 
   @override
-  Future<void> onCreateSchema(Database db, int version) async {
+  Future<void> onCreateSchema(SqliteSchemaExecutor db, int version) async {
     await db.execute('''
       CREATE TABLE $tableName (
         id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -46,7 +50,7 @@ final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
 
   @override
   Future<void> onUpgradeSchema(
-    Database db,
+    SqliteSchemaExecutor db,
     int oldVersion,
     int newVersion,
   ) async {
@@ -122,14 +126,17 @@ final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
   }
 
   @override
-  Future<UserSettings> getSettings() => withDatabase((database) async {
+  Future<UserSettings> getSettings() => withGenerationRead((
+    database,
+    generation,
+  ) async {
     final rows = await database.query(
       tableName,
       where: 'id = ?',
       whereArgs: [_settingsId],
       limit: 1,
     );
-    if (rows.isEmpty) return const UserSettings();
+    if (rows.isEmpty) return UserSettings(dataGeneration: generation);
 
     final row = rows.single;
     final onboarding = row['has_completed_onboarding'];
@@ -152,6 +159,7 @@ final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
       throw const FormatException('Stored onboarding progress is invalid');
     }
     return UserSettings(
+      dataGeneration: generation,
       themePreference: _themePreferenceFromValue(row['theme_mode'] as String?),
       accentColor: _accentColorFromValue(row['accent_color'] as String?),
       notificationsEnabled: (row['notifications_enabled'] as int? ?? 1) == 1,
@@ -221,7 +229,7 @@ final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
 
   @override
   Future<void> saveSettings(UserSettings settings) =>
-      withDatabase((database) async {
+      withGenerationWrite(settings.dataGeneration, (database) async {
         await database.insert(tableName, {
           'id': _settingsId,
           'notifications_enabled': settings.notificationsEnabled ? 1 : 0,

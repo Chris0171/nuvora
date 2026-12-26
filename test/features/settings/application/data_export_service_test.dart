@@ -125,6 +125,15 @@ void main() {
           archived: true,
         ),
       );
+      final notificationId = await reminders.notificationIdFor(
+        'reminder-1',
+        {},
+      );
+      final occurrenceId = await reminders.occurrenceNotificationIdFor(
+        'reminder-1',
+        dueDate.millisecondsSinceEpoch,
+        {},
+      );
       await reminders.createReminder(
         Reminder(
           id: 'reminder-task-link',
@@ -303,7 +312,18 @@ void main() {
       expect(validation.status, BackupStatus.validV2);
       expect(validation.document!.toMap(), document);
       expect(validation.document!.toJson(), export.content);
-      expect(export.content, isNot(contains('notification_id')));
+      expect(data['notificationMappings'], {
+        'reminders': [
+          {'reminderId': 'reminder-1', 'notificationId': notificationId},
+        ],
+        'occurrences': [
+          {
+            'reminderId': 'reminder-1',
+            'occurrenceAtMillis': dueDate.millisecondsSinceEpoch,
+            'notificationId': occurrenceId,
+          },
+        ],
+      });
 
       final stagingRoot = await Directory.systemTemp.createTemp(
         'nuvora_export_staging_',
@@ -321,6 +341,18 @@ void main() {
       ];
       await staging.withStaging(prepared.id, (session) async {
         expect(session.result.backupVersion, 2);
+        expect(session.result.notificationMappingsAbsent, isFalse);
+        final mappings = await session.readNotificationMappings();
+        expect(mappings.reminders, [
+          {'reminder_id': 'reminder-1', 'notification_id': notificationId},
+        ]);
+        expect(mappings.occurrences, [
+          {
+            'reminder_id': 'reminder-1',
+            'occurrence_at': dueDate.millisecondsSinceEpoch,
+            'notification_id': occurrenceId,
+          },
+        ]);
         for (final name in BackupDatasetName.values) {
           final source = sources[name.index];
           final original = await source.withDatabase(

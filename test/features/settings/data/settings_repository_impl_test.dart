@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/features/settings/data/datasources/settings_local_datasource.dart';
 import 'package:nuvora/features/settings/data/repositories/settings_repository_impl.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
@@ -53,6 +54,16 @@ void main() {
     expect(
       repository.saveSettings(const UserSettings()),
       throwsA(isA<SettingsStorageException>()),
+    );
+  });
+
+  test('preserves stale-data errors', () async {
+    final dataSource = _FakeSettingsDataSource()
+      ..writeError = const StaleDataException(0, 1);
+    final repository = SettingsRepositoryImpl(dataSource: dataSource);
+    await expectLater(
+      repository.saveSettings(const UserSettings()),
+      throwsA(isA<StaleDataException>()),
     );
   });
 }

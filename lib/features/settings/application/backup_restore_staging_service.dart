@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:nuvora/core/database/database_factory_resolver.dart';
+import 'package:flutter/services.dart';
 import 'package:nuvora/core/database/sqlite_datasource_base.dart';
 import 'package:nuvora/features/insights/data/datasources/sqlite_analytics_snapshot_datasource.dart';
 import 'package:nuvora/features/notes/data/datasources/sqlite_note_datasource.dart';
@@ -35,18 +35,25 @@ final class _ConnectionStateUncertain implements Exception {
   String toString() => 'Reference connection state is uncertain: $cause';
 }
 
+typedef _StagedNotificationMappings = ({
+  List<Map<String, Object?>> reminders,
+  List<Map<String, Object?>> occurrences,
+});
+
 final class BackupStagingResult {
   const BackupStagingResult._({
     required this.id,
     required this.recordCounts,
     required this.backupVersion,
     required this.warnings,
+    required this.notificationMappingsAbsent,
   });
 
   final String id;
   final Map<BackupDatasetName, int> recordCounts;
   final int backupVersion;
   final List<String> warnings;
+  final bool notificationMappingsAbsent;
 
   bool get isValid => true;
   bool get relationshipsValid => true;
@@ -79,21 +86,57 @@ final class BackupStagingSession {
   final BackupStagingResult result;
   final BackupRestoreStagingService _service;
   final Directory _directory;
+  final Object _authorizationZoneKey = Object();
   bool _open = true;
   int _pending = 0;
   Completer<void>? _drained;
   Object? _failure;
   StackTrace? _failureStack;
 
-  Future<List<Map<String, Object?>>> readDataset(BackupDatasetName name) {
+  Future<List<Map<String, Object?>>> readDataset(BackupDatasetName name) =>
+      _read(() => _readDataset(name));
+
+  Future<
+    ({
+      List<Map<String, Object?>> reminders,
+      List<Map<String, Object?>> occurrences,
+    })
+  >
+  readNotificationMappings() => _read(() async {
+    final source =
+        BackupRestoreStagingService._sources[BackupDatasetName.reminders]!;
+    return _service._withFileDatabase(
+      _directory,
+      source,
+      OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      (database) async {
+        await _service._testHook?.call('read:notificationMappings', _directory);
+        Future<List<Map<String, Object?>>> read(String table) async =>
+            List.unmodifiable(
+              (await database.query(
+                table,
+              )).map(Map<String, Object?>.unmodifiable),
+            );
+        return (
+          reminders: await read('reminder_notification_ids'),
+          occurrences: await read('reminder_notification_occurrences'),
+        );
+      },
+    );
+  });
+
+  Future<T> _read<T>(Future<T> Function() operation) {
     if (!_open || _failure != null) {
       throw StateError('Staging session is not active');
+    }
+    if (!identical(Zone.current[_authorizationZoneKey], this)) {
+      throw StateError('Staging session is not authorized');
     }
     if (_pending != 0) {
       throw StateError('A staging read is already in progress');
     }
     _pending++;
-    final future = _readDataset(name);
+    final future = Future<T>.sync(operation);
     future.then<void>(
       (_) => _complete(),
       onError: (Object error, StackTrace stack) {
@@ -109,7 +152,7 @@ final class BackupStagingSession {
     final source = BackupRestoreStagingService._sources[name]!;
     return _service._withFileDatabase(
       _directory,
-      p.join(_directory.path, source.databaseName),
+      source,
       OpenDatabaseOptions(readOnly: true, singleInstance: false),
       (database) async {
         await _service._testHook?.call('read:${name.name}', _directory);
@@ -138,26 +181,49 @@ final class BackupRestoreStagingService {
   BackupRestoreStagingService()
     : _testRoot = null,
       _testHook = null,
-      _testAfterClose = null;
+      _testAfterClose = null,
+      _testNativeRoot = false;
 
   @visibleForTesting
-  BackupRestoreStagingService.forTesting({
+  factory BackupRestoreStagingService.forTesting({
     required Directory root,
     Future<void> Function(String phase, Directory directory)? hook,
     Future<void> Function()? afterClose,
-  }) : _testRoot = root,
-       _testHook = hook,
-       _testAfterClose = afterClose;
+    bool useNativeRoot = false,
+  }) {
+    if (kReleaseMode || Platform.isAndroid || Platform.isIOS) {
+      throw UnsupportedError('Staging test configuration is unavailable');
+    }
+    return BackupRestoreStagingService._forTesting(
+      root,
+      hook,
+      afterClose,
+      useNativeRoot,
+    );
+  }
+
+  BackupRestoreStagingService._forTesting(
+    Directory root,
+    Future<void> Function(String phase, Directory directory)? hook,
+    Future<void> Function()? afterClose,
+    bool useNativeRoot,
+  ) : _testRoot = root,
+      _testHook = hook,
+      _testAfterClose = afterClose,
+      _testNativeRoot = useNativeRoot;
 
   final Directory? _testRoot;
   final Future<void> Function(String, Directory)? _testHook;
   final Future<void> Function()? _testAfterClose;
+  final bool _testNativeRoot;
   static final Set<String> _inUse = {};
   static const _ownerFile = 'owner.json';
   static const _readyFile = 'ready.json';
   static const _pendingFile = 'connection-pending.json';
   static const _ownershipFile = 'ownership-uncertain.json';
   static const _magic = 'nuvora-restore-staging-v1';
+  static const _sqfliteChannel = MethodChannel('com.tekartik.sqflite');
+  static final DatabaseFactory _stagingFactory = createDatabaseFactoryFfi();
 
   static final Map<BackupDatasetName, SqliteDatasourceBase> _sources = {
     BackupDatasetName.tasks: SQLiteTaskDataSource(),
@@ -168,12 +234,36 @@ final class BackupRestoreStagingService {
     BackupDatasetName.analytics: SQLiteAnalyticsSnapshotDataSource(),
   };
 
+  static String _stagingName(SqliteDatasourceBase source) =>
+      'staging_${source.tableName}.db';
+
   Future<Directory> _root() async {
+    if (_testNativeRoot ||
+        (_testRoot == null && (Platform.isAndroid || Platform.isIOS))) {
+      // Avoid sqflite's mutable Dart factory when locating staging.
+      final path = await _sqfliteChannel.invokeMethod<String>(
+        'getDatabasesPath',
+      );
+      if (path == null || path.isEmpty || !p.isAbsolute(path)) {
+        throw const BackupStagingException(
+          'storage',
+          'Native database directory is unavailable',
+        );
+      }
+      return Directory(p.join(path, 'nuvora_restore_staging'));
+    }
     if (_testRoot case final root?) return root;
-    final factory = await DatabaseFactoryResolver.resolve();
-    return Directory(
-      p.join(await factory.getDatabasesPath(), 'nuvora_restore_staging'),
-    );
+    return Directory(await DatabaseFactoryResolver.stagingPath());
+  }
+
+  Future<void> _checkRoot(Directory root) async {
+    if (await FileSystemEntity.type(root.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const BackupStagingException(
+        'storage',
+        'Staging root is not a directory',
+      );
+    }
   }
 
   Future<BackupStagingResult> prepare(BackupDocument document) async {
@@ -187,16 +277,11 @@ final class BackupRestoreStagingService {
       );
     }
     final records = _records(checked.document!);
+    final notificationMappings = _notificationRecords(checked.document!);
     _validateRelationships(records);
     final root = await _root();
     await root.create(recursive: true);
-    if (await FileSystemEntity.type(root.path, followLinks: false) !=
-        FileSystemEntityType.directory) {
-      throw const BackupStagingException(
-        'storage',
-        'Staging root is not a directory',
-      );
-    }
+    await _checkRoot(root);
     final directory = await root.createTemp('staging-');
     final id = p.basename(directory.path);
     await _testHook?.call('directory-created', directory);
@@ -222,10 +307,10 @@ final class BackupRestoreStagingService {
         await _testHook?.call('owner-written', directory);
         for (final entry in _sources.entries) {
           final source = entry.value;
-          final path = p.join(directory.path, source.databaseName);
+          final path = p.join(directory.path, _stagingName(source));
           final ownership = File(p.join(directory.path, _ownershipFile));
           await ownership.create(exclusive: true);
-          await ownership.writeAsString(source.databaseName, flush: true);
+          await ownership.writeAsString(_stagingName(source), flush: true);
           try {
             await _testHook?.call('create:${entry.key.name}', directory);
             await File(path).create(exclusive: true);
@@ -241,13 +326,8 @@ final class BackupRestoreStagingService {
           await ownership.delete();
           await _withFileDatabase(
             directory,
-            path,
-            OpenDatabaseOptions(
-              version: source.databaseVersion,
-              singleInstance: false,
-              onCreate: source.onCreateSchema,
-              onUpgrade: source.onUpgradeSchema,
-            ),
+            source,
+            source.databaseOpenOptions(singleInstance: false),
             (database) async {
               await _testHook?.call('insert:${entry.key.name}', directory);
               await database.transaction((txn) async {
@@ -264,13 +344,26 @@ final class BackupRestoreStagingService {
                     );
                   }
                 }
+                if (entry.key == BackupDatasetName.reminders) {
+                  for (final row in notificationMappings.reminders) {
+                    await txn.insert('reminder_notification_ids', row);
+                  }
+                  for (final row in notificationMappings.occurrences) {
+                    await txn.insert('reminder_notification_occurrences', row);
+                  }
+                }
               });
               await _testHook?.call('validate:${entry.key.name}', directory);
-              await _checkDatabase(database, source, records[entry.key]!);
+              await _checkDatabase(
+                database,
+                source,
+                records[entry.key]!,
+                notificationMappings,
+              );
             },
           );
         }
-        await _verifyFiles(directory, records);
+        await _verifyFiles(directory, records, notificationMappings);
         await ownership.create(exclusive: true);
         await ownership.writeAsString(_readyFile, flush: true);
         await _testHook?.call('publish', directory);
@@ -341,8 +434,9 @@ final class BackupRestoreStagingService {
         throw const BackupStagingException('inspect', 'Staging is incomplete');
       }
       final records = _records(document);
+      final notificationMappings = _notificationRecords(document);
       _validateRelationships(records);
-      await _verifyFiles(directory, records);
+      await _verifyFiles(directory, records, notificationMappings);
       final session = BackupStagingSession._(
         _result(id, document, records),
         this,
@@ -353,7 +447,10 @@ final class BackupRestoreStagingService {
       Object? operationError;
       StackTrace? operationStack;
       try {
-        result = await operation(session);
+        result = await runZoned(
+          () => operation(session),
+          zoneValues: {session._authorizationZoneKey: session},
+        );
       } catch (error, stack) {
         operationError = error;
         operationStack = stack;
@@ -382,7 +479,11 @@ final class BackupRestoreStagingService {
 
   Future<List<BackupStagingEntry>> discover() async {
     final root = await _root();
-    if (!await root.exists()) return const [];
+    if (await FileSystemEntity.type(root.path, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      return const [];
+    }
+    await _checkRoot(root);
     final entries = <BackupStagingEntry>[];
     await for (final entity in root.list(followLinks: false)) {
       final id = p.basename(entity.path);
@@ -462,7 +563,9 @@ final class BackupRestoreStagingService {
     if (!_validId(id)) {
       throw const BackupStagingException('storage', 'Invalid staging ID');
     }
-    final directory = Directory(p.join((await _root()).path, id));
+    final root = await _root();
+    await _checkRoot(root);
+    final directory = Directory(p.join(root.path, id));
     if (await FileSystemEntity.type(directory.path, followLinks: false) !=
         FileSystemEntityType.directory) {
       throw const BackupStagingException(
@@ -550,10 +653,10 @@ final class BackupRestoreStagingService {
     final allowed = <String>{_ownerFile, _readyFile};
     for (final source in _sources.values) {
       allowed.addAll([
-        source.databaseName,
-        '${source.databaseName}-journal',
-        '${source.databaseName}-wal',
-        '${source.databaseName}-shm',
+        _stagingName(source),
+        '${_stagingName(source)}-journal',
+        '${_stagingName(source)}-wal',
+        '${_stagingName(source)}-shm',
       ]);
     }
     final files = <File>[];
@@ -586,32 +689,40 @@ final class BackupRestoreStagingService {
   Future<void> _verifyFiles(
     Directory directory,
     Map<BackupDatasetName, List<Map<String, Object?>>> records,
+    _StagedNotificationMappings notificationMappings,
   ) async {
     for (final entry in _sources.entries) {
       final source = entry.value;
-      final path = p.join(directory.path, source.databaseName);
+      final path = p.join(directory.path, _stagingName(source));
       if (await FileSystemEntity.type(path, followLinks: false) !=
           FileSystemEntityType.file) {
         throw BackupStagingException(
           'inspect',
-          'Missing database ${source.databaseName}',
+          'Missing database ${_stagingName(source)}',
         );
       }
       await _withFileDatabase(
         directory,
-        path,
+        source,
         OpenDatabaseOptions(readOnly: true, singleInstance: false),
-        (database) => _checkDatabase(database, source, records[entry.key]!),
+        (database) => _checkDatabase(
+          database,
+          source,
+          records[entry.key]!,
+          notificationMappings,
+        ),
       );
     }
   }
 
   Future<T> _withFileDatabase<T>(
     Directory directory,
-    String path,
+    SqliteDatasourceBase source,
     OpenDatabaseOptions options,
     Future<T> Function(Database database) action,
   ) async {
+    final path = p.join(directory.path, _stagingName(source));
+    await _checkFileIsolation(directory, source);
     final pending = File(p.join(directory.path, _pendingFile));
     if (await FileSystemEntity.type(pending.path, followLinks: false) !=
         FileSystemEntityType.notFound) {
@@ -627,7 +738,7 @@ final class BackupRestoreStagingService {
     Object? primaryError;
     StackTrace? primaryStack;
     try {
-      database = await databaseFactoryFfi.openDatabase(path, options: options);
+      database = await _stagingFactory.openDatabase(path, options: options);
       result = await action(database);
     } catch (error, stack) {
       primaryError = error;
@@ -659,10 +770,55 @@ final class BackupRestoreStagingService {
     return result;
   }
 
+  Future<void> _checkFileIsolation(
+    Directory directory,
+    SqliteDatasourceBase source,
+  ) async {
+    const suffixes = ['', '-journal', '-wal', '-shm'];
+    final root = await _root();
+    await _checkRoot(root);
+    final id = p.basename(directory.path);
+    if (!_validId(id) ||
+        p.normalize(p.absolute(directory.path)) !=
+            p.normalize(p.absolute(p.join(root.path, id))) ||
+        await FileSystemEntity.type(directory.path, followLinks: false) !=
+            FileSystemEntityType.directory) {
+      throw const BackupStagingException('open', 'Invalid staging directory');
+    }
+    final activeDirectory = p.dirname(
+      await DatabaseFactoryResolver.stagingPath(),
+    );
+    final activePaths = <String>[];
+    for (final suffix in suffixes) {
+      final path = p.join(activeDirectory, '${NuvoraDatabase.filename}$suffix');
+      if (await FileSystemEntity.type(path) != FileSystemEntityType.notFound) {
+        activePaths.add(await File(path).resolveSymbolicLinks());
+      }
+    }
+
+    for (final suffix in suffixes) {
+      final path = p.join(directory.path, '${_stagingName(source)}$suffix');
+      final type = await FileSystemEntity.type(path, followLinks: false);
+      if (type == FileSystemEntityType.notFound && suffix.isNotEmpty) continue;
+      if (type != FileSystemEntityType.file) {
+        throw BackupStagingException('open', 'Invalid staging file: $path');
+      }
+      for (final activePath in activePaths) {
+        if (await FileSystemEntity.identical(path, activePath)) {
+          throw BackupStagingException(
+            'open',
+            'Staging file aliases an active database',
+          );
+        }
+      }
+    }
+  }
+
   Future<void> _checkDatabase(
     Database database,
     SqliteDatasourceBase source,
     List<Map<String, Object?>> expected,
+    _StagedNotificationMappings notificationMappings,
   ) async {
     final List<Map<String, Object?>> integrity;
     try {
@@ -670,32 +826,28 @@ final class BackupRestoreStagingService {
     } on DatabaseException catch (error) {
       throw BackupStagingException(
         'integrity',
-        '${source.databaseName}: integrity check failed',
+        '${_stagingName(source)}: integrity check failed',
         error,
       );
     }
     if (integrity.length != 1 || integrity.single.values.single != 'ok') {
       throw BackupStagingException(
         'integrity',
-        '${source.databaseName}: $integrity',
+        '${_stagingName(source)}: $integrity',
       );
     }
     final version = await database.rawQuery('PRAGMA user_version');
     if (version.single.values.single != source.databaseVersion) {
       throw BackupStagingException(
         'schema',
-        '${source.databaseName}: incompatible version',
+        '${_stagingName(source)}: incompatible version',
       );
     }
     Database reference;
     try {
-      reference = await databaseFactoryFfi.openDatabase(
+      reference = await _stagingFactory.openDatabase(
         inMemoryDatabasePath,
-        options: OpenDatabaseOptions(
-          version: source.databaseVersion,
-          singleInstance: false,
-          onCreate: source.onCreateSchema,
-        ),
+        options: source.databaseOpenOptions(singleInstance: false),
       );
     } catch (error, stack) {
       Error.throwWithStackTrace(_ConnectionStateUncertain(error), stack);
@@ -707,7 +859,7 @@ final class BackupRestoreStagingService {
       if (!_sameRows(await schema(database), await schema(reference))) {
         throw BackupStagingException(
           'schema',
-          '${source.databaseName}: schema differs from current',
+          '${_stagingName(source)}: schema differs from current',
         );
       }
     } finally {
@@ -725,16 +877,26 @@ final class BackupRestoreStagingService {
         )) {
       throw BackupStagingException(
         'data',
-        '${source.databaseName}: records do not match backup',
+        '${_stagingName(source)}: records do not match backup',
       );
     }
     if (source is SQLiteReminderDataSource) {
-      for (final name in [
-        'reminder_notification_ids',
-        'reminder_notification_occurrences',
-      ]) {
-        if ((await database.query(name)).isNotEmpty) {
-          throw BackupStagingException('data', '$name must be empty');
+      for (final entry in {
+        'reminder_notification_ids': notificationMappings.reminders,
+        'reminder_notification_occurrences': notificationMappings.occurrences,
+      }.entries) {
+        final actual = await database.query(entry.key);
+        final expectedRows = entry.value;
+        Object? key(Map<String, Object?> row) =>
+            entry.key == 'reminder_notification_ids'
+            ? row['reminder_id']
+            : (row['reminder_id'], row['occurrence_at']);
+        final expectedByKey = {for (final row in expectedRows) key(row): row};
+        if (actual.length != expectedRows.length ||
+            actual.any(
+              (row) => !_sameRows([row], [expectedByKey[key(row)] ?? {}]),
+            )) {
+          throw BackupStagingException('data', '${entry.key}: records differ');
         }
       }
     }
@@ -767,14 +929,15 @@ final class BackupRestoreStagingService {
       for (final e in records.entries) e.key: e.value.length,
     }),
     backupVersion: document.version,
-    warnings: List.unmodifiable(
-      document.version == 1
-          ? [
-              'Analytics was absent and is empty',
-              'Onboarding progress is unknown; explicit decision required',
-            ]
-          : <String>[],
-    ),
+    notificationMappingsAbsent: document.notificationMappingsAbsent,
+    warnings: List.unmodifiable([
+      if (document.version == 1) ...[
+        'Analytics was absent and is empty',
+        'Onboarding progress is unknown; explicit decision required',
+      ],
+      if (document.notificationMappingsAbsent)
+        'Notification mappings were absent; reconciliation is required',
+    ]),
   );
 
   static const Map<BackupDatasetName, Map<String, String>> _fields = {
@@ -866,6 +1029,33 @@ final class BackupRestoreStagingService {
     'onboardingTaskId': null,
     'onboardingReminderId': null,
   };
+
+  static _StagedNotificationMappings _notificationRecords(
+    BackupDocument document,
+  ) {
+    final data = document.toMap()['data'] as Map<String, dynamic>;
+    final mappings = data['notificationMappings'] as Map<String, dynamic>?;
+    if (mappings == null) {
+      return (reminders: const [], occurrences: const []);
+    }
+    return (
+      reminders: [
+        for (final item in mappings['reminders'] as List)
+          {
+            'reminder_id': (item as Map<String, dynamic>)['reminderId'],
+            'notification_id': item['notificationId'],
+          },
+      ],
+      occurrences: [
+        for (final item in mappings['occurrences'] as List)
+          {
+            'reminder_id': (item as Map<String, dynamic>)['reminderId'],
+            'occurrence_at': item['occurrenceAtMillis'],
+            'notification_id': item['notificationId'],
+          },
+      ],
+    );
+  }
 
   static Map<BackupDatasetName, List<Map<String, Object?>>> _records(
     BackupDocument document,

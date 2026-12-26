@@ -94,6 +94,39 @@ void main() {
     ds = _buildDS();
   });
 
+  test('notification IDs use both tables and avoid occupied IDs', () async {
+    addTearDown(() async => (await ds.db).close());
+    await ds.withDatabase((database) async {
+      await database.insert('reminder_notification_ids', {
+        'reminder_id': 'a',
+        'notification_id': 7,
+      });
+      await database.insert('reminder_notification_occurrences', {
+        'reminder_id': 'b',
+        'occurrence_at': 1,
+        'notification_id': 12,
+      });
+    });
+
+    expect(await ds.occurrenceNotificationIdFor('c', 2, {13}), 14);
+    expect(await ds.notificationIdFor('d', {8}), 9);
+    expect(await ds.occurrenceNotificationIdFor('c', 2, {}), 14);
+  });
+
+  test('invalid stored notification IDs are not silently ignored', () async {
+    addTearDown(() async => (await ds.db).close());
+    await ds.withDatabase(
+      (database) => database.insert('reminder_notification_ids', {
+        'reminder_id': 'invalid',
+        'notification_id': 'not-an-integer',
+      }),
+    );
+    await expectLater(
+      ds.occurrenceNotificationIdFor('c', 2, {}),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
   group('createReminder + getReminders', () {
     test('round-trip persists reminder', () async {
       final reminder = _reminder(

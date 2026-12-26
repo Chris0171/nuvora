@@ -25,10 +25,16 @@ class _FakeReminderRepository implements ReminderRepository {
   });
 
   @override
-  Future<void> createReminder(Reminder reminder) async {}
+  Future<void> createReminder(
+    Reminder reminder, {
+    int? expectedDataGeneration,
+  }) async {}
 
   @override
-  Future<void> deleteReminder(String reminderId) async {
+  Future<void> deleteReminder(
+    String reminderId, {
+    int dataGeneration = 0,
+  }) async {
     if (throwDelete) throw Exception('Failed to delete reminder');
     lastDeletedId = reminderId;
     reminders.removeWhere((r) => r.id == reminderId);
@@ -63,6 +69,7 @@ class _FakeReminderRepository implements ReminderRepository {
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,
+    int dataGeneration = 0,
   }) async {
     if (throwActivation) throw Exception('Failed to update active state');
     lastActivation = (reminderId: reminderId, isActive: isActive);
@@ -76,7 +83,9 @@ class _FakeReminderRepository implements ReminderRepository {
   Future<void> updateReminder(Reminder reminder) async {}
 
   @override
-  Future<List<Reminder>> getRemindersByRelatedItemId(String relatedItemId) async {
+  Future<List<Reminder>> getRemindersByRelatedItemId(
+    String relatedItemId,
+  ) async {
     return reminders.where((r) => r.relatedItemId == relatedItemId).toList();
   }
 }
@@ -102,7 +111,11 @@ Reminder _makeReminder({
   );
 }
 
-Future<void> _selectDropdownOption(WidgetTester tester, String fieldKey, String option) async {
+Future<void> _selectDropdownOption(
+  WidgetTester tester,
+  String fieldKey,
+  String option,
+) async {
   await tester.tap(find.byKey(ValueKey(fieldKey)));
   await tester.pumpAndSettle();
   await tester.tap(find.text(option).last);
@@ -118,20 +131,14 @@ Widget _buildSubject({
       reminderControllerProvider.overrideWithValue(controller),
       remindersProvider.overrideWith((_) => Future.value(reminders)),
     ],
-    child: const MaterialApp(
-      home: RemindersScreen(),
-    ),
+    child: const MaterialApp(home: RemindersScreen()),
   );
 }
 
 Widget _buildLiveSubject({required ReminderController controller}) {
   return ProviderScope(
-    overrides: [
-      reminderControllerProvider.overrideWithValue(controller),
-    ],
-    child: const MaterialApp(
-      home: RemindersScreen(),
-    ),
+    overrides: [reminderControllerProvider.overrideWithValue(controller)],
+    child: const MaterialApp(home: RemindersScreen()),
   );
 }
 
@@ -140,20 +147,14 @@ Widget _buildLoading() {
     overrides: [
       remindersProvider.overrideWith((_) => Completer<List<Reminder>>().future),
     ],
-    child: const MaterialApp(
-      home: RemindersScreen(),
-    ),
+    child: const MaterialApp(home: RemindersScreen()),
   );
 }
 
 Widget _buildError(Object err) {
   return ProviderScope(
-    overrides: [
-      remindersProvider.overrideWith((_) => Future.error(err)),
-    ],
-    child: const MaterialApp(
-      home: RemindersScreen(),
-    ),
+    overrides: [remindersProvider.overrideWith((_) => Future.error(err))],
+    child: const MaterialApp(home: RemindersScreen()),
   );
 }
 
@@ -170,14 +171,18 @@ void main() {
       final repo = _FakeReminderRepository([]);
       final controller = ReminderController(repository: repo);
 
-      await tester.pumpWidget(_buildSubject(controller: controller, reminders: []));
+      await tester.pumpWidget(
+        _buildSubject(controller: controller, reminders: []),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('No reminders yet'), findsOneWidget);
       expect(find.text('No reminders scheduled'), findsOneWidget);
     });
 
-    testWidgets('renders list of reminders and count in header', (tester) async {
+    testWidgets('renders list of reminders and count in header', (
+      tester,
+    ) async {
       final items = [
         _makeReminder(id: '1', title: 'Morning Exercise', isActive: true),
         _makeReminder(id: '2', title: 'Team Meeting', isActive: true),
@@ -186,7 +191,9 @@ void main() {
       final repo = _FakeReminderRepository(items);
       final controller = ReminderController(repository: repo);
 
-      await tester.pumpWidget(_buildSubject(controller: controller, reminders: items));
+      await tester.pumpWidget(
+        _buildSubject(controller: controller, reminders: items),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Reminders'), findsOneWidget);
@@ -199,7 +206,9 @@ void main() {
       expect(find.byType(ReminderItem), findsNWidgets(3));
     });
 
-    testWidgets('combines status, date, and type filters without mutations', (tester) async {
+    testWidgets('combines status, date, and type filters without mutations', (
+      tester,
+    ) async {
       final now = DateTime.now();
       final items = [
         _makeReminder(
@@ -243,9 +252,13 @@ void main() {
         },
       );
 
-      await tester.pumpWidget(_buildSubject(controller: controller, reminders: items));
+      await tester.pumpWidget(
+        _buildSubject(controller: controller, reminders: items),
+      );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('reminders-open-filters')),
+      );
       await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
       await tester.pumpAndSettle();
 
@@ -284,13 +297,23 @@ void main() {
       expect(notificationSyncCount, 0);
     });
 
-    testWidgets('distinguishes no matches from no registered reminders', (tester) async {
-      final reminders = [_makeReminder(id: 'active', title: 'Only active', isActive: true)];
-      final controller = ReminderController(repository: _FakeReminderRepository(reminders));
+    testWidgets('distinguishes no matches from no registered reminders', (
+      tester,
+    ) async {
+      final reminders = [
+        _makeReminder(id: 'active', title: 'Only active', isActive: true),
+      ];
+      final controller = ReminderController(
+        repository: _FakeReminderRepository(reminders),
+      );
 
-      await tester.pumpWidget(_buildSubject(controller: controller, reminders: reminders));
+      await tester.pumpWidget(
+        _buildSubject(controller: controller, reminders: reminders),
+      );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('reminders-open-filters')),
+      );
       await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
       await tester.pumpAndSettle();
       await _selectDropdownOption(tester, 'reminder-filter-status', 'Inactive');
@@ -299,68 +322,95 @@ void main() {
 
       expect(find.text('No matching reminders'), findsOneWidget);
       expect(find.text('No reminders yet'), findsNothing);
-      expect(find.byKey(const ValueKey('reminders-clear-filters-empty')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('reminders-clear-filters-empty')),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('filter sheet adapts across mobile, tablet, and desktop sizes', (tester) async {
-      final originalSize = tester.view.physicalSize;
-      final originalDevicePixelRatio = tester.view.devicePixelRatio;
-      addTearDown(() {
-        tester.view.physicalSize = originalSize;
-        tester.view.devicePixelRatio = originalDevicePixelRatio;
-      });
+    testWidgets(
+      'filter sheet adapts across mobile, tablet, and desktop sizes',
+      (tester) async {
+        final originalSize = tester.view.physicalSize;
+        final originalDevicePixelRatio = tester.view.devicePixelRatio;
+        addTearDown(() {
+          tester.view.physicalSize = originalSize;
+          tester.view.devicePixelRatio = originalDevicePixelRatio;
+        });
 
-      for (final size in [const Size(390, 844), const Size(800, 1024), const Size(1440, 900)]) {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1;
-        await tester.pumpWidget(
-          _buildSubject(
-            controller: ReminderController(repository: _FakeReminderRepository([])),
-            reminders: const [],
-          ),
-        );
+        for (final size in [
+          const Size(390, 844),
+          const Size(800, 1024),
+          const Size(1440, 900),
+        ]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          await tester.pumpWidget(
+            _buildSubject(
+              controller: ReminderController(
+                repository: _FakeReminderRepository([]),
+              ),
+              reminders: const [],
+            ),
+          );
+          await tester.pumpAndSettle();
+          final screenError = tester.takeException();
+          expect(
+            screenError,
+            isNull,
+            reason: 'Screen overflow at $size: $screenError',
+          );
+          await tester.ensureVisible(
+            find.byKey(const ValueKey('reminders-open-filters')),
+          );
+          await tester.tap(
+            find.byKey(const ValueKey('reminders-open-filters')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Filter reminders'), findsOneWidget);
+          final layoutError = tester.takeException();
+          expect(
+            layoutError,
+            isNull,
+            reason: 'Overflow at $size: $layoutError',
+          );
+          await tester.tap(find.byKey(const ValueKey('reminder-filter-apply')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'toggling switch activates or deactivates reminder via controller',
+      (tester) async {
+        final items = [
+          _makeReminder(id: 'toggle-1', title: 'Review Code', isActive: true),
+        ];
+        final repo = _FakeReminderRepository(items);
+        final controller = ReminderController(repository: repo);
+
+        await tester.pumpWidget(_buildLiveSubject(controller: controller));
         await tester.pumpAndSettle();
-        final screenError = tester.takeException();
-        expect(screenError, isNull, reason: 'Screen overflow at $size: $screenError');
-        await tester.ensureVisible(find.byKey(const ValueKey('reminders-open-filters')));
-        await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
+
+        expect(find.text('Upcoming'), findsOneWidget);
+        expect(find.text('Inactive'), findsNothing);
+
+        // Tap Switch to deactivate
+        await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
 
-        expect(find.text('Filter reminders'), findsOneWidget);
-        final layoutError = tester.takeException();
-        expect(layoutError, isNull, reason: 'Overflow at $size: $layoutError');
-        await tester.tap(find.byKey(const ValueKey('reminder-filter-apply')));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-      }
-    });
+        expect(repo.lastActivation?.reminderId, 'toggle-1');
+        expect(repo.lastActivation?.isActive, isFalse);
+        expect(find.text('Inactive'), findsOneWidget);
+      },
+    );
 
-    testWidgets('toggling switch activates or deactivates reminder via controller', (tester) async {
-      final items = [
-        _makeReminder(id: 'toggle-1', title: 'Review Code', isActive: true),
-      ];
-      final repo = _FakeReminderRepository(items);
-      final controller = ReminderController(repository: repo);
-
-      await tester.pumpWidget(_buildLiveSubject(controller: controller));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Upcoming'), findsOneWidget);
-      expect(find.text('Inactive'), findsNothing);
-
-      // Tap Switch to deactivate
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-
-      expect(repo.lastActivation?.reminderId, 'toggle-1');
-      expect(repo.lastActivation?.isActive, isFalse);
-      expect(find.text('Inactive'), findsOneWidget);
-    });
-
-    testWidgets('deleting a reminder calls deleteReminder on controller', (tester) async {
-      final items = [
-        _makeReminder(id: 'del-1', title: 'Trash Task'),
-      ];
+    testWidgets('deleting a reminder calls deleteReminder on controller', (
+      tester,
+    ) async {
+      final items = [_makeReminder(id: 'del-1', title: 'Trash Task')];
       final repo = _FakeReminderRepository(items);
       final controller = ReminderController(repository: repo);
 
@@ -379,7 +429,9 @@ void main() {
       expect(find.text('No reminders yet'), findsOneWidget);
     });
 
-    testWidgets('shows error state with retry button when provider throws', (tester) async {
+    testWidgets('shows error state with retry button when provider throws', (
+      tester,
+    ) async {
       await tester.pumpWidget(_buildError('Network error'));
       await tester.pumpAndSettle();
 
@@ -389,9 +441,7 @@ void main() {
     });
 
     testWidgets('shows snackbar when delete throws error', (tester) async {
-      final items = [
-        _makeReminder(id: 'del-err', title: 'Error Item'),
-      ];
+      final items = [_makeReminder(id: 'del-err', title: 'Error Item')];
       final repo = _FakeReminderRepository(items, throwDelete: true);
       final controller = ReminderController(repository: repo);
 
@@ -406,7 +456,9 @@ void main() {
       expect(find.text('Could not delete reminder'), findsOneWidget);
     });
 
-    testWidgets('shows snackbar when toggle activation throws error', (tester) async {
+    testWidgets('shows snackbar when toggle activation throws error', (
+      tester,
+    ) async {
       final items = [
         _makeReminder(id: 'act-err', title: 'Error Toggle', isActive: true),
       ];
@@ -425,7 +477,9 @@ void main() {
   });
 
   group('Related Item Integration', () {
-    testWidgets('displays "Related" badge when reminder has relatedItemId', (tester) async {
+    testWidgets('displays "Related" badge when reminder has relatedItemId', (
+      tester,
+    ) async {
       final items = [
         _makeReminder(
           id: '1',
@@ -443,7 +497,9 @@ void main() {
       expect(find.text('Related'), findsOneWidget);
     });
 
-    testWidgets('does not display "Related" badge when relatedItemId is null', (tester) async {
+    testWidgets('does not display "Related" badge when relatedItemId is null', (
+      tester,
+    ) async {
       final items = [
         _makeReminder(
           id: '1',
@@ -461,22 +517,44 @@ void main() {
       expect(find.text('Related'), findsNothing);
     });
 
-    testWidgets('filters reminders by relatedItemId via getRemindersByRelatedItemId', (tester) async {
-      final items = [
-        _makeReminder(id: '1', title: 'Task 1 Reminder', relatedItemId: 'task-1', isActive: true),
-        _makeReminder(id: '2', title: 'Task 2 Reminder', relatedItemId: 'task-2', isActive: true),
-        _makeReminder(id: '3', title: 'Standalone', relatedItemId: null, isActive: true),
-      ];
-      final repo = _FakeReminderRepository(items);
+    testWidgets(
+      'filters reminders by relatedItemId via getRemindersByRelatedItemId',
+      (tester) async {
+        final items = [
+          _makeReminder(
+            id: '1',
+            title: 'Task 1 Reminder',
+            relatedItemId: 'task-1',
+            isActive: true,
+          ),
+          _makeReminder(
+            id: '2',
+            title: 'Task 2 Reminder',
+            relatedItemId: 'task-2',
+            isActive: true,
+          ),
+          _makeReminder(
+            id: '3',
+            title: 'Standalone',
+            relatedItemId: null,
+            isActive: true,
+          ),
+        ];
+        final repo = _FakeReminderRepository(items);
 
-      final taskOneReminders = await repo.getRemindersByRelatedItemId('task-1');
-      expect(taskOneReminders, hasLength(1));
-      expect(taskOneReminders.single.title, 'Task 1 Reminder');
-    });
+        final taskOneReminders = await repo.getRemindersByRelatedItemId(
+          'task-1',
+        );
+        expect(taskOneReminders, hasLength(1));
+        expect(taskOneReminders.single.title, 'Task 1 Reminder');
+      },
+    );
   });
 
   group('Empty and Error States', () {
-    testWidgets('displays empty state message with correct text', (tester) async {
+    testWidgets('displays empty state message with correct text', (
+      tester,
+    ) async {
       final repo = _FakeReminderRepository([]);
       final controller = ReminderController(repository: repo);
 
@@ -487,7 +565,9 @@ void main() {
       expect(find.text('No reminders scheduled'), findsOneWidget);
     });
 
-    testWidgets('shows error state with retry option on load failure', (tester) async {
+    testWidgets('shows error state with retry option on load failure', (
+      tester,
+    ) async {
       await tester.pumpWidget(_buildError(Exception('Database error')));
       await tester.pumpAndSettle();
 

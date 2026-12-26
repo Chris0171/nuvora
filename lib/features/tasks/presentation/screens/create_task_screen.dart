@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
@@ -27,6 +28,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   String? _selectedCategoryId;
+  int? _selectedCategoryGeneration;
   DateTime? _selectedDueDate;
   RepeatType _selectedRepeatType = RepeatType.none;
   bool _isSaving = false;
@@ -161,6 +163,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
     if (selectedCategoryId == '__none__') {
       setState(() {
         _selectedCategoryId = null;
+        _selectedCategoryGeneration = null;
       });
       return;
     }
@@ -179,6 +182,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
         );
         setState(() {
           _selectedCategoryId = created.id;
+          _selectedCategoryGeneration = created.dataGeneration;
         });
       } catch (_) {
         if (mounted) {
@@ -190,6 +194,9 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
 
     setState(() {
       _selectedCategoryId = selectedCategoryId;
+      _selectedCategoryGeneration = categories
+          .firstWhere((category) => category.id == selectedCategoryId)
+          .dataGeneration;
     });
   }
 
@@ -268,6 +275,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
       isCompleted: false,
       priority: Priority.medium,
       categoryId: _selectedCategoryId,
+      dataGeneration: _selectedCategoryGeneration ?? 0,
       repeatType: _selectedRepeatType,
     );
 
@@ -282,6 +290,18 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
       ref.invalidate(archivedTasksProvider);
       if (mounted) {
         Navigator.of(context).pop(true);
+      }
+    } on StaleDataException {
+      ref.invalidate(categoriesProvider);
+      if (mounted) {
+        setState(() {
+          _selectedCategoryId = null;
+          _selectedCategoryGeneration = null;
+        });
+        AppFeedback.showSnackBar(
+          context,
+          'Data changed. Select the category again.',
+        );
       }
     } catch (_) {
       if (mounted) {

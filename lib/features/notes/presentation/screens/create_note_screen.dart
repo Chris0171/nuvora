@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
@@ -86,6 +87,16 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
       ref.invalidate(archivedNotesProvider);
       ref.invalidate(allNotesProvider);
       if (mounted) Navigator.of(context).pop(true);
+    } on StaleDataException {
+      ref.invalidate(notesProvider);
+      ref.invalidate(activeNotesProvider);
+      ref.invalidate(unfilteredActiveNotesProvider);
+      ref.invalidate(archivedNotesProvider);
+      ref.invalidate(allNotesProvider);
+      if (mounted) {
+        AppFeedback.showSnackBar(context, 'Data changed. Open the note again.');
+        Navigator.of(context).pop(false);
+      }
     } catch (_) {
       if (mounted) {
         AppFeedback.showSnackBar(

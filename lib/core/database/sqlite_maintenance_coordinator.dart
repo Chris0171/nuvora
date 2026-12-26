@@ -14,6 +14,9 @@ final class SqliteMaintenanceCoordinator {
   Future<SqliteMaintenanceLease>? _pendingLease;
   SqliteMaintenanceLease? _lease;
   bool _running = false;
+  bool _exiting = false;
+  Completer<void>? _runFinished;
+  final Object _sessionZoneKey = Object();
   Object? _failure;
   StackTrace? _failureStackTrace;
 
@@ -65,10 +68,11 @@ final class SqliteMaintenanceCoordinator {
   }
 
   /// Runs authorized SQL while ordinary datasource operations remain blocked.
+  /// The callback must await all work that may use the maintenance session.
   Future<T> run<T>(
     Future<T> Function(SqliteMaintenanceSession session) operation,
   ) async {
-    if (_state != SqliteMaintenanceState.maintenance || _running) {
+    if (_state != SqliteMaintenanceState.maintenance || _running || _exiting) {
       throw StateError('SQLite maintenance is not available');
     }
     return _runSession(operation, repairing: false);
@@ -80,6 +84,7 @@ final class SqliteMaintenanceCoordinator {
   ) async {
     if (_state != SqliteMaintenanceState.failed ||
         _running ||
+        _exiting ||
         _lease == null ||
         _pendingLease != null) {
       throw StateError('SQLite maintenance is not ready for repair');
@@ -92,13 +97,18 @@ final class SqliteMaintenanceCoordinator {
     required bool repairing,
   }) async {
     _running = true;
+    final finished = Completer<void>();
+    _runFinished = finished;
     final session = SqliteMaintenanceSession._(this, repairing);
     try {
       final result = await _lease!.runExclusive(() async {
         try {
           final result = await runZoned(
             () => operation(session),
-            zoneValues: {session._authorizationZoneKey: session},
+            zoneValues: {
+              session._authorizationZoneKey: session,
+              _sessionZoneKey: true,
+            },
           );
           await session._finish();
           if (session._failure case final failure?) {
@@ -122,21 +132,34 @@ final class SqliteMaintenanceCoordinator {
       rethrow;
     } finally {
       _running = false;
+      _runFinished = null;
+      finished.complete();
     }
   }
 
   /// Releases the gate only after maintenance has completed successfully.
-  void exit() {
-    if (_state != SqliteMaintenanceState.maintenance || _running) {
+  Future<void> exit() async {
+    if (_state != SqliteMaintenanceState.maintenance || _exiting) {
       throw StateError('SQLite maintenance cannot be released');
     }
+    if (_running && Zone.current[_sessionZoneKey] == true) {
+      throw StateError('Cannot exit SQLite maintenance from its operation');
+    }
+    _exiting = true;
     try {
-      _lease!.release();
+      final finished = _runFinished;
+      if (finished != null) await finished.future;
+      if (_state != SqliteMaintenanceState.maintenance) {
+        throw StateError('SQLite maintenance cannot be released');
+      }
+      await _lease!.release();
       _lease = null;
       _state = SqliteMaintenanceState.idle;
     } catch (error, stack) {
-      _fail(error, stack);
+      if (_state != SqliteMaintenanceState.failed) _fail(error, stack);
       rethrow;
+    } finally {
+      _exiting = false;
     }
   }
 
@@ -185,7 +208,7 @@ final class SqliteMaintenanceSession {
       _recordFailure(error, StackTrace.current);
       throw error;
     }
-    final database = source._database;
+    final database = source._openedDatabase;
     if (database == null || !database.isOpen) {
       final error = StateError(
         '${source.databaseName} is not open for maintenance',
@@ -209,11 +232,11 @@ final class SqliteMaintenanceSession {
     Database database,
     Future<T> Function(SqliteScopedDatabase database) operation,
   ) async {
-    final scope = SqliteScopedDatabase._(database, _recordFailure, false);
+    final scope = SqliteScopedDatabase._(database, _recordFailure);
     try {
       return await runZoned(
         () => operation(scope),
-        zoneValues: {_scopeZoneKey: true},
+        zoneValues: {_scopeZoneKey: true, scope._authorizationZoneKey: scope},
       );
     } finally {
       await scope._finish();

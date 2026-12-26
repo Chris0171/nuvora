@@ -23,7 +23,7 @@ class _FakeNoteRepository implements NoteRepository {
   }
 
   @override
-  Future<void> deleteNote(String noteId) async {
+  Future<void> deleteNote(String noteId, {int dataGeneration = 0}) async {
     if (throwOnDelete != null) throw throwOnDelete!;
     lastDeletedId = noteId;
   }
@@ -43,9 +43,11 @@ class _FakeNoteRepository implements NoteRepository {
   Future<List<Note>> searchNotes(String query) async {
     lastSearchQuery = query;
     return notes
-        .where((n) =>
-            n.title.toLowerCase().contains(query.toLowerCase()) ||
-            n.content.toLowerCase().contains(query.toLowerCase()))
+        .where(
+          (n) =>
+              n.title.toLowerCase().contains(query.toLowerCase()) ||
+              n.content.toLowerCase().contains(query.toLowerCase()),
+        )
         .toList();
   }
 
@@ -75,24 +77,25 @@ Note _note({
   String title = 'Title',
   String content = 'Body',
   bool isPinned = false,
-}) =>
-    Note(
-      id: id,
-      title: title,
-      content: content,
-      createdAt: DateTime(2026, 6, 15),
-      isPinned: isPinned,
-    );
+}) => Note(
+  id: id,
+  title: title,
+  content: content,
+  createdAt: DateTime(2026, 6, 15),
+  isPinned: isPinned,
+);
 
 void main() {
   late _FakeNoteRepository repo;
   late NoteController controller;
 
   setUp(() {
-    repo = _FakeNoteRepository(notes: [
-      _note(id: '1', title: 'Alpha', content: 'Work items'),
-      _note(id: '2', title: 'Beta', content: 'Personal notes'),
-    ]);
+    repo = _FakeNoteRepository(
+      notes: [
+        _note(id: '1', title: 'Alpha', content: 'Work items'),
+        _note(id: '2', title: 'Beta', content: 'Personal notes'),
+      ],
+    );
     controller = NoteController(repository: repo);
   });
 
@@ -140,12 +143,18 @@ void main() {
     expect(repo.lastUpdated?.isPinned, isTrue);
   });
 
-  test('unarchiveNote sets archived false and delegates to repository', () async {
-    final note = _note(id: 'unarch-1', isPinned: false).copyWith(archived: true);
-    await controller.unarchiveNote(note);
-    expect(repo.lastUpdated?.id, 'unarch-1');
-    expect(repo.lastUpdated?.archived, isFalse);
-  });
+  test(
+    'unarchiveNote sets archived false and delegates to repository',
+    () async {
+      final note = _note(
+        id: 'unarch-1',
+        isPinned: false,
+      ).copyWith(archived: true);
+      await controller.unarchiveNote(note);
+      expect(repo.lastUpdated?.id, 'unarch-1');
+      expect(repo.lastUpdated?.archived, isFalse);
+    },
+  );
 
   test('toggleArchive toggles archived state', () async {
     final active = _note(id: 't-1');

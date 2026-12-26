@@ -65,7 +65,7 @@ class _FakeRepo implements TaskRepository {
   }
 
   @override
-  Future<void> createTask(Task task) async {}
+  Future<void> createTask(Task task, {int? expectedDataGeneration}) async {}
 
   @override
   Future<void> updateTask(Task task) async {
@@ -77,13 +77,14 @@ class _FakeRepo implements TaskRepository {
   Future<void> updateTaskCompletion({
     required String taskId,
     required bool isCompleted,
+    int dataGeneration = 0,
   }) async {
     if (completionShouldThrow) throw TaskNotFoundException(taskId);
     lastCompletion = (taskId: taskId, isCompleted: isCompleted);
   }
 
   @override
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {int dataGeneration = 0}) async {
     if (deleteShouldThrow) throw TaskNotFoundException(taskId);
     lastDeletedId = taskId;
   }

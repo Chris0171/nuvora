@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
@@ -64,6 +65,16 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       _selectedDueDate = _task.dueDate;
       _isEditing = true;
     });
+  }
+
+  void _handleStaleTask() {
+    ref.invalidate(tasksProvider);
+    ref.invalidate(activeTasksProvider);
+    ref.invalidate(archivedTasksProvider);
+    if (mounted) {
+      AppFeedback.showSnackBar(context, 'Data changed. Open the task again.');
+      Navigator.of(context).pop(false);
+    }
   }
 
   void _cancelEditing() {
@@ -165,7 +176,10 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
   void _openCreateReminder() {
     Navigator.of(context).push(
       AppPageRoute(
-        builder: (_) => CreateReminderScreen(relatedItemId: _task.id),
+        builder: (_) => CreateReminderScreen(
+          relatedItemId: _task.id,
+          relatedItemGeneration: _task.dataGeneration,
+        ),
       ),
     );
   }
@@ -341,7 +355,11 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     try {
       await ref
           .read(taskControllerProvider)
-          .markTaskAsCompleted(taskId: _task.id, isCompleted: value);
+          .markTaskAsCompleted(
+            taskId: _task.id,
+            isCompleted: value,
+            dataGeneration: _task.dataGeneration,
+          );
       ref.invalidate(tasksProvider);
       ref.invalidate(activeTasksProvider);
       ref.invalidate(archivedTasksProvider);
@@ -378,6 +396,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
         context,
         willArchive ? 'Task archived' : 'Task unarchived',
       );
+    } on StaleDataException {
+      _handleStaleTask();
     } catch (_) {
       if (mounted) {
         AppFeedback.showSnackBar(
@@ -410,6 +430,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       repeatType: _selectedRepeatType,
       archived: _task.archived,
       deletedAt: _task.deletedAt,
+      dataGeneration: _task.dataGeneration,
     );
 
     try {
@@ -424,6 +445,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
         _isEditing = false;
       });
       AppFeedback.showSnackBar(context, 'Task updated');
+    } on StaleDataException {
+      _handleStaleTask();
     } catch (_) {
       if (mounted) {
         AppFeedback.showSnackBar(context, 'Could not update task');

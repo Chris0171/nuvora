@@ -9,6 +9,9 @@ import 'package:nuvora/features/notes/application/controllers/note_provider.dart
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/settings/application/data_export_provider.dart';
 import 'package:nuvora/features/settings/application/data_export_share_service.dart';
+import 'package:nuvora/features/settings/application/backup_document.dart';
+import 'package:nuvora/features/settings/application/backup_file_picker.dart';
+import 'package:nuvora/features/settings/application/src/backup_restore_orchestrator.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/settings/presentation/widgets/appearance_preference_pickers.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
@@ -205,6 +208,7 @@ class _DataManagementSection extends ConsumerStatefulWidget {
 class _DataManagementSectionState
     extends ConsumerState<_DataManagementSection> {
   bool _isExporting = false;
+  bool _isRestoring = false;
   final _logger = const AppLogger('Settings');
 
   Future<void> _exportData() async {
@@ -242,29 +246,115 @@ class _DataManagementSectionState
     }
   }
 
+  Future<void> _restoreData() async {
+    setState(() => _isRestoring = true);
+    try {
+      final source = await ref.read(backupFilePickerProvider)();
+      if (!mounted || source == null) return;
+      final validation = const BackupValidator().validate(source);
+      final document = validation.document;
+      if (document == null || document.version != 2) {
+        final message = document?.version == 1
+            ? 'Only version 2 backups can be restored.'
+            : 'Invalid or unsupported backup: ${validation.error?.message ?? validation.status.name}.';
+        AppFeedback.showSnackBar(context, message);
+        return;
+      }
+      final metadata = document.toMap()['metadata'] as Map<String, dynamic>;
+      final counts = metadata['recordCounts'] as Map<String, dynamic>;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Restore backup?'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'This replaces your current data. This cannot be undone.',
+                ),
+                const SizedBox(height: 12),
+                Text('Exported: ${metadata['exportedAt']}'),
+                for (final name in BackupDatasetName.values)
+                  Text('${name.name}: ${counts[name.name]}'),
+                const SizedBox(height: 12),
+                const Text(
+                  'Notification synchronization may remain pending. '
+                  'Another restore is blocked until it is verified. '
+                  'Backup files do not include an authenticity checksum.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey('settings-confirm-restore'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Replace data'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      final restore = ref.read(restoreBackupProvider);
+      await restore(source);
+    } catch (error, stackTrace) {
+      _logger.error('Could not read backup', error, stackTrace);
+      if (mounted) {
+        AppFeedback.showSnackBar(
+          context,
+          'Could not read the backup. Check that it is a valid UTF-8 JSON file.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isRestoring = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return _SettingsGroup(
       title: 'Data Management',
       subtitle:
           'Export tasks, categories, notes, reminders, preferences, and Analytics as JSON. '
-          'Includes archived and soft-deleted items. '
-          'JSON exports cannot currently be restored in Nuvora.',
+          'Includes archived and soft-deleted items. Version 2 backups can be restored.',
       items: const [],
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          key: const ValueKey('settings-export-data'),
-          onPressed: _isExporting ? null : _exportData,
-          icon: _isExporting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.download_outlined),
-          label: Text(_isExporting ? 'Preparing export...' : 'Export data'),
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            key: const ValueKey('settings-export-data'),
+            onPressed: _isExporting || _isRestoring ? null : _exportData,
+            icon: _isExporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.download_outlined),
+            label: Text(_isExporting ? 'Preparing export...' : 'Export data'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            key: const ValueKey('settings-restore-data'),
+            onPressed: _isExporting || _isRestoring ? null : _restoreData,
+            icon: _isRestoring
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.upload_file_outlined),
+            label: Text(
+              _isRestoring ? 'Preparing restore...' : 'Restore backup',
+            ),
+          ),
+        ],
       ),
     );
   }

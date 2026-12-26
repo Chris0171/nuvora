@@ -2,15 +2,11 @@ part of 'sqlite_datasource_base.dart';
 
 /// SQL capabilities valid only for the lifetime of a protected operation.
 sealed class SqliteScopedExecutor {
-  SqliteScopedExecutor._(
-    this._executor, [
-    this._onError,
-    this._allowRawQuery = true,
-  ]);
+  SqliteScopedExecutor._(this._executor, [this._onError]);
 
   final DatabaseExecutor _executor;
   final void Function(Object, StackTrace)? _onError;
-  final bool _allowRawQuery;
+  final Object _authorizationZoneKey = Object();
   bool _open = true;
   int _pending = 0;
   Completer<void>? _drained;
@@ -19,12 +15,17 @@ sealed class SqliteScopedExecutor {
     if (!_open) {
       throw StateError('SQLite operation scope has ended');
     }
+    if (!identical(Zone.current[_authorizationZoneKey], this)) {
+      throw StateError('SQLite operation scope is not authorized');
+    }
   }
 
   Future<T> _run<T>(Future<T> Function() action) {
     if (_onError == null) return _runNormally(action);
-    if (!_open) {
-      return Future.error(StateError('SQLite operation scope has ended'));
+    try {
+      _checkOpen();
+    } catch (error, stack) {
+      return Future.error(error, stack);
     }
     _pending++;
     final result = Future<T>.sync(action);
@@ -81,16 +82,6 @@ sealed class SqliteScopedExecutor {
     ),
   );
 
-  Future<List<Map<String, Object?>>> rawQuery(
-    String sql, [
-    List<Object?>? arguments,
-  ]) => _run(() {
-    if (!_allowRawQuery) {
-      throw StateError('Raw SQL is not allowed during SQLite maintenance');
-    }
-    return _executor.rawQuery(sql, arguments);
-  });
-
   Future<int> insert(
     String table,
     Map<String, Object?> values, {
@@ -121,35 +112,54 @@ final class SqliteScopedDatabase extends SqliteScopedExecutor {
   SqliteScopedDatabase._(
     this._database, [
     void Function(Object, StackTrace)? onError,
-    bool allowRawQuery = true,
-  ]) : super._(_database, onError, allowRawQuery);
+  ]) : super._(_database, onError);
 
   final Database _database;
 
   Future<T> transaction<T>(
-    Future<T> Function(SqliteScopedTransaction transaction) operation,
-  ) => _run(
+    Future<T> Function(SqliteScopedTransaction transaction) operation, {
+    bool? exclusive,
+  }) => _run(
     () => _database.transaction((transaction) async {
+      Object? failure;
+      StackTrace? failureStack;
+      void recordFailure(Object error, StackTrace stack) {
+        failure ??= error;
+        failureStack ??= stack;
+        _onError!(error, stack);
+      }
+
       final scope = SqliteScopedTransaction._(
         transaction,
-        _onError,
-        _allowRawQuery,
+        _onError == null ? null : recordFailure,
       );
       try {
-        return await operation(scope);
+        final result = await runZoned(
+          () => operation(scope),
+          zoneValues: {scope._authorizationZoneKey: scope},
+        );
+        await scope._finish();
+        if (failure case final error?) {
+          Error.throwWithStackTrace(error, failureStack!);
+        }
+        return result;
       } finally {
         await scope._finish();
       }
-    }),
+    }, exclusive: exclusive),
   );
 }
 
+final class SqliteSchemaExecutor extends SqliteScopedExecutor {
+  SqliteSchemaExecutor._(super._executor, super._onError) : super._();
+
+  Future<void> execute(String sql, [List<Object?>? arguments]) =>
+      _run(() => _executor.execute(sql, arguments));
+}
+
 final class SqliteScopedTransaction extends SqliteScopedExecutor {
-  SqliteScopedTransaction._(
-    Transaction super._executor,
-    super._onError,
-    super._allowRawQuery,
-  ) : super._();
+  SqliteScopedTransaction._(Transaction super._executor, super._onError)
+    : super._();
 }
 
 final class SqliteScopedBatch {

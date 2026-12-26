@@ -8,11 +8,13 @@ import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
 import 'package:nuvora/features/notes/application/controllers/note_controller.dart';
+import 'package:nuvora/features/onboarding/application/onboarding_recovery_provider.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_controller.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
+import 'package:nuvora/features/settings/application/src/backup_restore_orchestrator.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
@@ -41,6 +43,51 @@ double _contrastRatio(Color first, Color second) {
 }
 
 void main() {
+  for (final (status, message) in [
+    (BackupRestoreStatus.complete, 'Data restored successfully.'),
+    (
+      BackupRestoreStatus.pending,
+      'Data restored. Notification synchronization is pending; another restore is blocked until verified.',
+    ),
+  ]) {
+    testWidgets('restore result remains visible after app rebuild: $status', (
+      tester,
+    ) async {
+      final settingsRepository = _MemorySettingsRepository();
+      final container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(settingsRepository),
+          onboardingRecoveryProvider.overrideWith(
+            (ref) async =>
+                const OnboardingRecovery(stage: OnboardingStage.notStarted),
+          ),
+          notificationPermissionProvider.overrideWith(
+            (ref) => Completer<NotificationPermissionStatus>().future,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(userSettingsProvider.future);
+      await container.read(onboardingRecoveryProvider.future);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: container, child: const MyApp()),
+      );
+      await tester.pump();
+      container.read(restoreInProgressProvider.notifier).state = true;
+      await tester.pump();
+      expect(find.bySemanticsLabel('Restoring data'), findsOneWidget);
+      container.read(restoreRevisionProvider.notifier).state++;
+      container.read(restoreInProgressProvider.notifier).state = false;
+      container.read(restoreResultProvider.notifier).state =
+          BackupRestoreResult(status);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   test('builds Material 3 light and dark themes from shared tokens', () {
     const accent = Color(0xFF14B8A6);
     final light = AppTheme.light(seedColor: accent);

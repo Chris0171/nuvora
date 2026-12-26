@@ -22,7 +22,7 @@ class _FakeNoteDataSource implements NoteDataSource {
   }
 
   @override
-  Future<void> deleteNote(String noteId) async {
+  Future<void> deleteNote(String noteId, {int dataGeneration = 0}) async {
     lastDeleted = noteId;
   }
 
@@ -65,14 +65,13 @@ Note _note({
   String id = 'legacy',
   String title = 'Title',
   String content = 'Body',
-}) =>
-    Note(
-      id: id,
-      title: title,
-      content: content,
-      createdAt: DateTime(2026, 6, 15),
-      isPinned: false,
-    );
+}) => Note(
+  id: id,
+  title: title,
+  content: content,
+  createdAt: DateTime(2026, 6, 15),
+  isPinned: false,
+);
 
 void main() {
   late _FakeNoteDataSource ds;
@@ -153,7 +152,9 @@ void main() {
   test('updateNote preserves id and createdAt', () async {
     final original = _note(id: 'persist-id');
 
-    await repo.updateNote(original.copyWith(title: 'Updated', content: 'Updated body'));
+    await repo.updateNote(
+      original.copyWith(title: 'Updated', content: 'Updated body'),
+    );
 
     expect(ds.lastUpdated, isNotNull);
     expect(ds.lastUpdated!.id, 'persist-id');
@@ -167,7 +168,9 @@ void main() {
       deletedAt: DateTime(2026, 6, 20),
     );
 
-    await repo.updateNote(original.copyWith(title: 'Changed', content: 'Changed body'));
+    await repo.updateNote(
+      original.copyWith(title: 'Changed', content: 'Changed body'),
+    );
 
     expect(ds.lastUpdated, isNotNull);
     expect(ds.lastUpdated!.isPinned, isTrue);

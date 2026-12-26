@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nuvora/core/database/sqlite_operation_gate.dart';
+import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/features/settings/data/datasources/settings_local_datasource.dart';
 import 'package:nuvora/features/settings/data/datasources/sqlite_settings_local_datasource.dart';
 import 'package:nuvora/features/settings/data/repositories/settings_repository_impl.dart';
@@ -25,12 +26,12 @@ class SettingsController extends AsyncNotifier<UserSettings> {
   Future<UserSettings> build() =>
       ref.watch(settingsRepositoryProvider).getSettings();
 
-  Future<void> _persistSettings(UserSettings settings) async {
+  Future<UserSettings> _persistSettings(UserSettings settings) async {
     final previous = state;
     state = const AsyncLoading<UserSettings>().copyWithPrevious(previous);
     try {
       await ref.read(settingsRepositoryProvider).saveSettings(settings);
-      state = AsyncData(settings);
+      return settings;
     } catch (error, stackTrace) {
       state = AsyncError<UserSettings>(
         error,
@@ -40,11 +41,14 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     }
   }
 
-  Future<void> _enqueue(Future<void> Function() operation) {
+  Future<void> _enqueue(Future<UserSettings?> Function() operation) {
     final pending = _pendingUpdate;
-    final result = SqliteOperationGate.shared.run(
+    final persisted = SqliteOperationGate.shared.run(
       () => pending.then((_) => operation()),
     );
+    final result = persisted.then((settings) {
+      if (settings != null) state = AsyncData(settings);
+    });
     // Keep the queue usable after a failure; the caller still receives result.
     _pendingUpdate = result.then<void>(
       (_) {},
@@ -56,14 +60,22 @@ class SettingsController extends AsyncNotifier<UserSettings> {
   Future<void> saveSettings(UserSettings settings) =>
       _enqueue(() => _persistSettings(settings));
 
+  void _checkOnboardingGeneration(UserSettings current, int expected) {
+    if (current.dataGeneration != expected) {
+      throw StaleDataException(expected, current.dataGeneration);
+    }
+  }
+
   Future<void> updateOnboardingProgress({
     required OnboardingStage stage,
     int? welcomePage,
     String? clearMissingTaskId,
+    int dataGeneration = 0,
   }) => _enqueue(() async {
     final current = await ref.read(settingsRepositoryProvider).getSettings();
-    if (stage.index < current.onboardingStage.index) return;
-    await _persistSettings(
+    _checkOnboardingGeneration(current, dataGeneration);
+    if (stage.index < current.onboardingStage.index) return null;
+    return _persistSettings(
       current.copyWith(
         onboardingStage: stage,
         onboardingWelcomePage: welcomePage,
@@ -74,34 +86,41 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     );
   });
 
-  Future<void> returnToOnboardingTask() => _enqueue(() async {
-    final current = await ref.read(settingsRepositoryProvider).getSettings();
-    if (current.hasCompletedOnboarding ||
-        current.onboardingStage == OnboardingStage.taskReview) {
-      return;
-    }
-    if (current.onboardingStage != OnboardingStage.task &&
-        current.onboardingStage != OnboardingStage.reminder) {
-      throw StateError('Cannot return to the onboarding task from this step');
-    }
-    await _persistSettings(
-      current.copyWith(onboardingStage: OnboardingStage.taskReview),
-    );
-  });
+  Future<void> returnToOnboardingTask({int dataGeneration = 0}) => _enqueue(
+    () async {
+      final current = await ref.read(settingsRepositoryProvider).getSettings();
+      _checkOnboardingGeneration(current, dataGeneration);
+      if (current.hasCompletedOnboarding ||
+          current.onboardingStage == OnboardingStage.taskReview) {
+        return null;
+      }
+      if (current.onboardingStage != OnboardingStage.task &&
+          current.onboardingStage != OnboardingStage.reminder) {
+        throw StateError('Cannot return to the onboarding task from this step');
+      }
+      return _persistSettings(
+        current.copyWith(onboardingStage: OnboardingStage.taskReview),
+      );
+    },
+  );
 
-  Future<String> reserveOnboardingEntity({required bool task}) async {
+  Future<String> reserveOnboardingEntity({
+    required bool task,
+    int dataGeneration = 0,
+  }) async {
     late String id;
     await _enqueue(() async {
       final current = await ref.read(settingsRepositoryProvider).getSettings();
+      _checkOnboardingGeneration(current, dataGeneration);
       final existing = task
           ? current.onboardingTaskId
           : current.onboardingReminderId;
       if (existing != null) {
         id = existing;
-        return;
+        return null;
       }
       id = const Uuid().v4();
-      await _persistSettings(
+      return _persistSettings(
         task
             ? current.copyWith(onboardingTaskId: id)
             : current.copyWith(
@@ -116,19 +135,21 @@ class SettingsController extends AsyncNotifier<UserSettings> {
   Future<String> replaceOnboardingEntityReservation({
     required bool task,
     required String expectedId,
+    int dataGeneration = 0,
   }) async {
     late String id;
     await _enqueue(() async {
       final current = await ref.read(settingsRepositoryProvider).getSettings();
+      _checkOnboardingGeneration(current, dataGeneration);
       final existing = task
           ? current.onboardingTaskId
           : current.onboardingReminderId;
       if (existing != null && existing != expectedId) {
         id = existing;
-        return;
+        return null;
       }
       id = const Uuid().v4();
-      await _persistSettings(
+      return _persistSettings(
         task
             ? current.copyWith(onboardingTaskId: id)
             : current.copyWith(onboardingReminderId: id),
@@ -137,22 +158,28 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     return id;
   }
 
-  Future<void> updateUserGoal(UserGoalSelection? goal) => _enqueue(() async {
-    final current = state.valueOrNull ?? await future;
-    if (current.userGoal == goal) return;
-    await _persistSettings(
-      current.copyWith(userGoal: goal, clearUserGoal: goal == null),
-    );
-  });
+  Future<void> updateUserGoal(UserGoalSelection? goal) {
+    final generation = state.valueOrNull?.dataGeneration;
+    return _enqueue(() async {
+      final current = state.valueOrNull ?? await future;
+      if (generation != null) _checkOnboardingGeneration(current, generation);
+      if (current.userGoal == goal) return null;
+      return _persistSettings(
+        current.copyWith(userGoal: goal, clearUserGoal: goal == null),
+      );
+    });
+  }
 
   Future<void> completeOnboarding({
     DateTime? now,
     String? clearMissingReminderId,
+    int dataGeneration = 0,
   }) => _enqueue(() async {
     final current = await ref.read(settingsRepositoryProvider).getSettings();
-    if (current.hasCompletedOnboarding) return;
+    _checkOnboardingGeneration(current, dataGeneration);
+    if (current.hasCompletedOnboarding) return null;
     final localNow = (now ?? DateTime.now()).toLocal();
-    await _persistSettings(
+    return _persistSettings(
       current.copyWith(
         hasCompletedOnboarding: true,
         clearOnboardingReminderId:
@@ -165,17 +192,22 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     );
   });
 
-  Future<void> dismissFirstWeekSuggestion(FirstWeekSuggestion suggestion) =>
-      _enqueue(() async {
-        final current = state.valueOrNull ?? await future;
-        if (current.hasDismissedFirstWeekSuggestion(suggestion)) return;
-        await _persistSettings(
-          current.copyWith(
-            dismissedFirstWeekSuggestions:
-                current.dismissedFirstWeekSuggestions | suggestion.bit,
-          ),
-        );
-      });
+  Future<void> dismissFirstWeekSuggestion(FirstWeekSuggestion suggestion) {
+    final generation = state.valueOrNull?.dataGeneration;
+    return _enqueue(() async {
+      final current = state.valueOrNull ?? await future;
+      if (generation != null) {
+        _checkOnboardingGeneration(current, generation);
+      }
+      if (current.hasDismissedFirstWeekSuggestion(suggestion)) return null;
+      return _persistSettings(
+        current.copyWith(
+          dismissedFirstWeekSuggestions:
+              current.dismissedFirstWeekSuggestions | suggestion.bit,
+        ),
+      );
+    });
+  }
 
   Future<void> updateSettings({
     ThemePreference? themePreference,
@@ -183,22 +215,26 @@ class SettingsController extends AsyncNotifier<UserSettings> {
     bool? notificationsEnabled,
     String? language,
     bool? hasCompletedOnboarding,
-  }) => _enqueue(() async {
-    final current = state.valueOrNull ?? await future;
-    final updated = current.copyWith(
-      themePreference: themePreference,
-      accentColor: accentColor,
-      notificationsEnabled: notificationsEnabled,
-      language: language,
-      hasCompletedOnboarding: hasCompletedOnboarding,
-    );
-    if (updated.themePreference == current.themePreference &&
-        updated.accentColor == current.accentColor &&
-        updated.notificationsEnabled == current.notificationsEnabled &&
-        updated.language == current.language &&
-        updated.hasCompletedOnboarding == current.hasCompletedOnboarding) {
-      return;
-    }
-    await _persistSettings(updated);
-  });
+  }) {
+    final generation = state.valueOrNull?.dataGeneration;
+    return _enqueue(() async {
+      final current = state.valueOrNull ?? await future;
+      if (generation != null) _checkOnboardingGeneration(current, generation);
+      final updated = current.copyWith(
+        themePreference: themePreference,
+        accentColor: accentColor,
+        notificationsEnabled: notificationsEnabled,
+        language: language,
+        hasCompletedOnboarding: hasCompletedOnboarding,
+      );
+      if (updated.themePreference == current.themePreference &&
+          updated.accentColor == current.accentColor &&
+          updated.notificationsEnabled == current.notificationsEnabled &&
+          updated.language == current.language &&
+          updated.hasCompletedOnboarding == current.hasCompletedOnboarding) {
+        return null;
+      }
+      return _persistSettings(updated);
+    });
+  }
 }

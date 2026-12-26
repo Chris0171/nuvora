@@ -88,46 +88,76 @@ class OnboardingCreation {
         null;
   }
 
-  Future<void> createTask(Task task) async {
+  Future<void> createTask(Task task, {int dataGeneration = 0}) async {
+    if (task.categoryId != null && task.dataGeneration != dataGeneration) {
+      throw StaleDataException(task.dataGeneration, dataGeneration);
+    }
     final id = await ref
         .read(userSettingsProvider.notifier)
-        .reserveOnboardingEntity(task: true);
+        .reserveOnboardingEntity(task: true, dataGeneration: dataGeneration);
     final controller = ref.read(taskControllerProvider);
     final tasks = await controller.loadTasks();
     if (tasks.any((existing) => existing.id == id)) return;
     try {
-      await controller.createTask(task.copyWith(id: id));
+      await controller.createTask(
+        task.copyWith(id: id),
+        expectedDataGeneration: dataGeneration,
+      );
     } on TaskAlreadyExistsException {
       final currentTasks = await controller.loadTasks();
       if (currentTasks.any((existing) => existing.id == id)) return;
       final replacement = await ref
           .read(userSettingsProvider.notifier)
-          .replaceOnboardingEntityReservation(task: true, expectedId: id);
+          .replaceOnboardingEntityReservation(
+            task: true,
+            expectedId: id,
+            dataGeneration: dataGeneration,
+          );
       final updatedTasks = await controller.loadTasks();
       if (updatedTasks.any((existing) => existing.id == replacement)) return;
-      await controller.createTask(task.copyWith(id: replacement));
+      await controller.createTask(
+        task.copyWith(id: replacement),
+        expectedDataGeneration: dataGeneration,
+      );
     }
   }
 
-  Future<void> createReminder(Reminder reminder) async {
+  Future<void> createReminder(
+    Reminder reminder, {
+    int dataGeneration = 0,
+  }) async {
+    if (reminder.relatedItemId != null &&
+        reminder.dataGeneration != dataGeneration) {
+      throw StaleDataException(reminder.dataGeneration, dataGeneration);
+    }
     final id = await ref
         .read(userSettingsProvider.notifier)
-        .reserveOnboardingEntity(task: false);
+        .reserveOnboardingEntity(task: false, dataGeneration: dataGeneration);
     final controller = ref.read(reminderControllerProvider);
     if (await controller.getReminderById(id) != null) return;
     try {
-      await controller.createReminder(reminder.copyWith(id: id));
+      await controller.createReminder(
+        reminder.copyWith(id: id),
+        expectedDataGeneration: dataGeneration,
+      );
     } on ReminderAlreadyExistsException {
       if (await controller.getReminderById(id) != null) return;
       final replacement = await ref
           .read(userSettingsProvider.notifier)
-          .replaceOnboardingEntityReservation(task: false, expectedId: id);
+          .replaceOnboardingEntityReservation(
+            task: false,
+            expectedId: id,
+            dataGeneration: dataGeneration,
+          );
       if (await controller.getReminderById(replacement) != null) return;
-      await controller.createReminder(reminder.copyWith(id: replacement));
+      await controller.createReminder(
+        reminder.copyWith(id: replacement),
+        expectedDataGeneration: dataGeneration,
+      );
     }
   }
 
-  Future<void> finishTaskStep() async {
+  Future<void> finishTaskStep({int dataGeneration = 0}) async {
     final settings = await ref.read(settingsRepositoryProvider).getSettings();
     final id = settings.onboardingTaskId;
     final tasks = id == null
@@ -137,13 +167,14 @@ class OnboardingCreation {
         .read(userSettingsProvider.notifier)
         .updateOnboardingProgress(
           stage: OnboardingStage.reminder,
+          dataGeneration: dataGeneration,
           clearMissingTaskId: id != null && !tasks.any((task) => task.id == id)
               ? id
               : null,
         );
   }
 
-  Future<void> finishOnboarding() async {
+  Future<void> finishOnboarding({int dataGeneration = 0}) async {
     final settings = await ref.read(settingsRepositoryProvider).getSettings();
     final id = settings.onboardingReminderId;
     final reminder = id == null
@@ -152,6 +183,7 @@ class OnboardingCreation {
     await ref
         .read(userSettingsProvider.notifier)
         .completeOnboarding(
+          dataGeneration: dataGeneration,
           clearMissingReminderId: id != null && reminder == null ? id : null,
         );
   }

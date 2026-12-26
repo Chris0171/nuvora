@@ -112,7 +112,8 @@ class _MemoryTaskRepository implements TaskRepository {
   }
 
   @override
-  Future<void> createTask(Task task) async => tasks.add(task);
+  Future<void> createTask(Task task, {int? expectedDataGeneration}) async =>
+      tasks.add(task);
 
   @override
   Future<void> updateTask(Task task) async {
@@ -124,6 +125,7 @@ class _MemoryTaskRepository implements TaskRepository {
   Future<void> updateTaskCompletion({
     required String taskId,
     required bool isCompleted,
+    int dataGeneration = 0,
   }) async {
     final index = tasks.indexWhere((item) => item.id == taskId);
     if (index >= 0) {
@@ -132,7 +134,7 @@ class _MemoryTaskRepository implements TaskRepository {
   }
 
   @override
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {int dataGeneration = 0}) async {
     final index = tasks.indexWhere((item) => item.id == taskId);
     if (index >= 0) {
       tasks[index] = tasks[index].copyWith(deletedAt: DateTime.now());
@@ -186,8 +188,10 @@ class _MemoryReminderRepository implements ReminderRepository {
       .toList(growable: false);
 
   @override
-  Future<void> createReminder(Reminder reminder) async =>
-      reminders.add(reminder);
+  Future<void> createReminder(
+    Reminder reminder, {
+    int? expectedDataGeneration,
+  }) async => reminders.add(reminder);
 
   @override
   Future<void> updateReminder(Reminder reminder) async {
@@ -196,7 +200,10 @@ class _MemoryReminderRepository implements ReminderRepository {
   }
 
   @override
-  Future<void> deleteReminder(String reminderId) async {
+  Future<void> deleteReminder(
+    String reminderId, {
+    int dataGeneration = 0,
+  }) async {
     final index = reminders.indexWhere((item) => item.id == reminderId);
     if (index >= 0) {
       reminders[index] = reminders[index].copyWith(deletedAt: DateTime.now());
@@ -207,6 +214,7 @@ class _MemoryReminderRepository implements ReminderRepository {
   Future<void> setReminderActive({
     required String reminderId,
     required bool isActive,
+    int dataGeneration = 0,
   }) async {
     final index = reminders.indexWhere((item) => item.id == reminderId);
     if (index >= 0) {

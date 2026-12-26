@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_controller.dart';
+import 'package:nuvora/features/settings/application/backup_file_picker.dart';
+import 'package:nuvora/features/settings/application/src/backup_restore_orchestrator.dart';
 import 'package:nuvora/features/settings/application/data_export_provider.dart';
 import 'package:nuvora/features/settings/application/data_export_service.dart';
 import 'package:nuvora/features/settings/application/data_export_share_service.dart';
@@ -11,6 +15,8 @@ import 'package:nuvora/features/settings/domain/repositories/settings_repository
 import 'package:nuvora/features/settings/presentation/screens/settings_screen.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/services/permission_service.dart';
+
+import '../application/backup_document_test.dart' as fixtures;
 
 class _MemorySettingsRepository implements SettingsRepository {
   _MemorySettingsRepository(this.settings);
@@ -106,6 +112,8 @@ void main() {
     _MemorySettingsRepository? settingsRepository,
     _FakeDataExportService? exportService,
     _FakeDataExportShareService? shareService,
+    Future<String?> Function()? backupPicker,
+    Future<void> Function(String)? restore,
     MediaQueryData? mediaQueryData,
   }) async {
     await tester.pumpWidget(
@@ -124,6 +132,9 @@ void main() {
           dataExportShareServiceProvider.overrideWithValue(
             shareService ?? _FakeDataExportShareService(),
           ),
+          if (backupPicker != null)
+            backupFilePickerProvider.overrideWithValue(backupPicker),
+          if (restore != null) restoreBackupProvider.overrideWithValue(restore),
         ],
         child: MaterialApp(
           home: mediaQueryData == null
@@ -136,6 +147,66 @@ void main() {
     await _ensureVisibleAfterScrolling(tester, find.text('Notifications'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('valid backup shows a summary and cancel preserves data', (
+    tester,
+  ) async {
+    final source = jsonEncode(fixtures.fixture());
+    var pickerCalls = 0;
+    var restoreCalls = 0;
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      backupPicker: () async {
+        pickerCalls++;
+        return source;
+      },
+      restore: (_) async => restoreCalls++,
+    );
+    final button = find.byKey(const ValueKey('settings-restore-data'));
+    await _ensureVisibleAfterScrolling(tester, button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Restore backup?'), findsOneWidget);
+    expect(find.text('tasks: 1'), findsOneWidget);
+    expect(find.text('analytics: 1'), findsOneWidget);
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+    expect(pickerCalls, 1);
+    expect(restoreCalls, 0);
+  });
+
+  testWidgets('corrupt and unsupported backups never request confirmation', (
+    tester,
+  ) async {
+    var source = '{';
+    var restoreCalls = 0;
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      backupPicker: () async => source,
+      restore: (_) async => restoreCalls++,
+    );
+    final button = find.byKey(const ValueKey('settings-restore-data'));
+    await _ensureVisibleAfterScrolling(tester, button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Invalid or unsupported backup:'),
+      findsOneWidget,
+    );
+    expect(find.text('Restore backup?'), findsNothing);
+    final unsupported = fixtures.fixture()..['formatVersion'] = 999;
+    source = jsonEncode(unsupported);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Invalid or unsupported backup:'),
+      findsOneWidget,
+    );
+    expect(restoreCalls, 0);
+  });
 
   testWidgets('shows persisted user preferences', (tester) async {
     final settingsRepository = _MemorySettingsRepository(
@@ -397,7 +468,7 @@ void main() {
       find.text(
         'Export tasks, categories, notes, reminders, preferences, and Analytics as JSON. '
         'Includes archived and soft-deleted items. '
-        'JSON exports cannot currently be restored in Nuvora.',
+        'Version 2 backups can be restored.',
       ),
       findsOneWidget,
     );

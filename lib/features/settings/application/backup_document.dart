@@ -46,6 +46,10 @@ class BackupDocument {
   bool get onboardingProgressAbsent => version == 1;
   bool get requiresOnboardingDecision => version == 1;
   bool get clearsAnalyticsOnRestore => version == 1;
+  bool get notificationMappingsAbsent =>
+      !(toMap()['data'] as Map<String, dynamic>).containsKey(
+        'notificationMappings',
+      );
 
   String toJson() => _json;
 
@@ -211,6 +215,16 @@ class BackupValidator {
       final reminders = _records(data, 'reminders', _reminder);
       _settings(_object(data['settings'], r'$.data.settings'), version);
       if (version == 2) _records(data, 'analytics', _snapshot);
+      if (data.containsKey('notificationMappings')) {
+        if (version != 2) {
+          _fail(
+            BackupStatus.incompatible,
+            r'$.data.notificationMappings',
+            'Notification mappings require version 2',
+          );
+        }
+        _notificationMappings(data['notificationMappings']);
+      }
 
       final categoryIds = categories.map((item) => item['id']).toSet();
       final categoryNames = <String>{};
@@ -259,6 +273,40 @@ class BackupValidator {
       );
     } on BackupValidationException catch (error) {
       return BackupValidationResult(error.status, error: error);
+    }
+  }
+
+  void _notificationMappings(Object? value) {
+    const path = r'$.data.notificationMappings';
+    final mappings = _object(value, path);
+    final notificationIds = <int>{};
+    for (final name in ['reminders', 'occurrences']) {
+      final list = _required(mappings, name, path);
+      if (list is! List) {
+        _fail(BackupStatus.corrupt, '$path.$name', 'Expected an array');
+      }
+      if (list.length > maxRecordsPerDataset) {
+        _fail(BackupStatus.incompatible, '$path.$name', 'Too many records');
+      }
+      final keys = <Object>{};
+      for (var i = 0; i < list.length; i++) {
+        final itemPath = '$path.$name[$i]';
+        final item = _object(list[i], itemPath);
+        final reminderId = _string(item, 'reminderId', itemPath);
+        final key = name == 'occurrences'
+            ? (reminderId, _integer(item, 'occurrenceAtMillis', itemPath))
+            : reminderId;
+        if (!keys.add(key)) {
+          _fail(BackupStatus.corrupt, itemPath, 'Duplicate mapping');
+        }
+        if (!notificationIds.add(_integer(item, 'notificationId', itemPath))) {
+          _fail(
+            BackupStatus.corrupt,
+            '$itemPath.notificationId',
+            'Duplicate notification ID',
+          );
+        }
+      }
     }
   }
 

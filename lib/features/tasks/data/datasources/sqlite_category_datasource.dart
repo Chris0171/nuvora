@@ -6,10 +6,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final class SQLiteCategoryDataSource extends SqliteDatasourceBase
     implements CategoryDataSource {
-  SQLiteCategoryDataSource({super.databaseFactory, super.databasePath});
+  SQLiteCategoryDataSource({
+    super.databaseFactory,
+    super.databasePath,
+    super.sharedDatabase,
+  });
 
   @override
-  String get databaseName => 'nuvora_categories.db';
+  String get databaseName => NuvoraDatabase.filename;
 
   @override
   int get databaseVersion => 1;
@@ -18,7 +22,7 @@ final class SQLiteCategoryDataSource extends SqliteDatasourceBase
   String get tableName => 'categories';
 
   @override
-  Future<void> onCreateSchema(Database db, int version) async {
+  Future<void> onCreateSchema(SqliteSchemaExecutor db, int version) async {
     await db.execute('''
 			CREATE TABLE $tableName (
 				id TEXT PRIMARY KEY,
@@ -32,7 +36,7 @@ final class SQLiteCategoryDataSource extends SqliteDatasourceBase
 
   @override
   Future<void> onUpgradeSchema(
-    Database db,
+    SqliteSchemaExecutor db,
     int oldVersion,
     int newVersion,
   ) async {
@@ -43,18 +47,25 @@ final class SQLiteCategoryDataSource extends SqliteDatasourceBase
     return <String, Object?>{'id': category.id, 'name': category.name};
   }
 
-  Category _categoryFromMap(Map<String, Object?> map) {
-    return Category(id: map['id']! as String, name: map['name']! as String);
+  Category _categoryFromMap(Map<String, Object?> map, int generation) {
+    return Category(
+      id: map['id']! as String,
+      name: map['name']! as String,
+      dataGeneration: generation,
+    );
   }
 
   @override
-  Future<List<Category>> getCategories() => withDatabase((database) async {
-    final rows = await database.query(
-      tableName,
-      orderBy: 'name COLLATE NOCASE ASC',
-    );
-    return rows.map(_categoryFromMap).toList(growable: false);
-  });
+  Future<List<Category>> getCategories() =>
+      withGenerationRead((database, generation) async {
+        final rows = await database.query(
+          tableName,
+          orderBy: 'name COLLATE NOCASE ASC',
+        );
+        return rows
+            .map((row) => _categoryFromMap(row, generation))
+            .toList(growable: false);
+      });
 
   @override
   Future<void> createCategory(Category category) =>

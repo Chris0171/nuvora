@@ -79,13 +79,13 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
       }
       if (!mounted) return;
       final tasks = ref.read(activeTasksProvider).valueOrNull ?? [];
-      final relatedId = tasks.any((task) => task.id == _selectedTaskId)
-          ? _selectedTaskId
-          : null;
+      final selectedTasks = tasks.where((task) => task.id == _selectedTaskId);
+      final selectedTask = selectedTasks.isEmpty ? null : selectedTasks.first;
       final created = await Navigator.of(context).push<bool>(
         AppPageRoute<bool>(
           builder: (_) => CreateReminderScreen(
-            relatedItemId: relatedId,
+            relatedItemId: selectedTask?.id,
+            relatedItemGeneration: selectedTask?.dataGeneration,
             initialDate: DateTime.now().add(const Duration(days: 1)),
             onCreate: widget.onCreate,
           ),

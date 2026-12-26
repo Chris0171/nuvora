@@ -8,8 +8,14 @@ class InsightsSnapshotRepositoryImpl implements InsightsSnapshotRepository {
   final AnalyticsSnapshotDataSource dataSource;
 
   @override
-  Future<bool> saveIfAbsent(InsightsSnapshot snapshot) {
-    return dataSource.insertIfAbsent(snapshot);
+  Future<int> getDataGeneration() => dataSource.getDataGeneration();
+
+  @override
+  Future<bool> saveIfAbsent(
+    InsightsSnapshot snapshot, {
+    int dataGeneration = 0,
+  }) {
+    return dataSource.insertIfAbsent(snapshot, dataGeneration: dataGeneration);
   }
 
   @override

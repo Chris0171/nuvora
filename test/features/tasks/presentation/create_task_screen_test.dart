@@ -25,7 +25,7 @@ class _FakeRepo implements TaskRepository {
   _FakeRepo({this.shouldThrow = false, this.createCompleter});
 
   @override
-  Future<void> createTask(Task task) async {
+  Future<void> createTask(Task task, {int? expectedDataGeneration}) async {
     if (createCompleter != null) await createCompleter!.future;
     if (shouldThrow) throw Exception('Storage full');
     lastCreated = task;
@@ -47,15 +47,19 @@ class _FakeRepo implements TaskRepository {
   Future<void> updateTask(Task task) async {}
 
   @override
-  Future<void> updateTaskCompletion(
-      {required String taskId, required bool isCompleted}) async {}
+  Future<void> updateTaskCompletion({
+    required String taskId,
+    required bool isCompleted,
+    int dataGeneration = 0,
+  }) async {}
 
   @override
-  Future<void> deleteTask(String taskId) async {}
+  Future<void> deleteTask(String taskId, {int dataGeneration = 0}) async {}
 }
 
 class _FakeCategoryRepo implements CategoryRepository {
-  _FakeCategoryRepo({List<Category>? initial}) : categories = initial ?? <Category>[];
+  _FakeCategoryRepo({List<Category>? initial})
+    : categories = initial ?? <Category>[];
 
   final List<Category> categories;
 
@@ -80,32 +84,29 @@ Widget _buildSubject(
   TaskController controller, {
   _FakeCategoryRepo? categoryRepo,
 }) => ProviderScope(
-      overrides: [
-        taskControllerProvider.overrideWithValue(controller),
-        tasksProvider.overrideWith((_) async => []),
-        categoryControllerProvider.overrideWithValue(
-          CategoryController(repository: categoryRepo ?? _FakeCategoryRepo()),
-        ),
-        categoriesProvider.overrideWith(
-          (ref) async =>
-              (categoryRepo ?? _FakeCategoryRepo()).getCategories(),
-        ),
-      ],
-      child: MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: ElevatedButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<bool>(
-                  builder: (_) => const CreateTaskScreen(),
-                ),
-              ),
-              child: const Text('Go to Create'),
-            ),
+  overrides: [
+    taskControllerProvider.overrideWithValue(controller),
+    tasksProvider.overrideWith((_) async => []),
+    categoryControllerProvider.overrideWithValue(
+      CategoryController(repository: categoryRepo ?? _FakeCategoryRepo()),
+    ),
+    categoriesProvider.overrideWith(
+      (ref) async => (categoryRepo ?? _FakeCategoryRepo()).getCategories(),
+    ),
+  ],
+  child: MaterialApp(
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: ElevatedButton(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<bool>(builder: (_) => const CreateTaskScreen()),
           ),
+          child: const Text('Go to Create'),
         ),
       ),
-    );
+    ),
+  ),
+);
 
 // Navigate to CreateTaskScreen from the parent.
 Future<void> _navigateToCreate(WidgetTester tester) async {
@@ -119,7 +120,8 @@ Future<void> _tapCreateTask(WidgetTester tester) async {
   await tester.tap(createButton);
 }
 
-DateTime _dateOnly(DateTime value) => DateTime(value.year, value.month, value.day);
+DateTime _dateOnly(DateTime value) =>
+    DateTime(value.year, value.month, value.day);
 
 // ---------------------------------------------------------------------------
 void main() {
@@ -152,9 +154,8 @@ void main() {
       await tester.pumpWidget(_buildSubject(controller));
       await _navigateToCreate(tester);
 
-      await tester.enterText(
-          find.byType(TextFormField).first, 'My new task');
-        await _tapCreateTask(tester);
+      await tester.enterText(find.byType(TextFormField).first, 'My new task');
+      await _tapCreateTask(tester);
       await tester.pumpAndSettle();
 
       expect(repo.lastCreated?.title, 'My new task');
@@ -174,9 +175,12 @@ void main() {
       expect(find.text('Create Task'), findsNothing);
     });
 
-    testWidgets('shows SnackBar and stays on screen when createTask throws',
-        (tester) async {
-      final controller = TaskController(repository: _FakeRepo(shouldThrow: true));
+    testWidgets('shows SnackBar and stays on screen when createTask throws', (
+      tester,
+    ) async {
+      final controller = TaskController(
+        repository: _FakeRepo(shouldThrow: true),
+      );
       await tester.pumpWidget(_buildSubject(controller));
       await _navigateToCreate(tester);
 
@@ -192,8 +196,9 @@ void main() {
 
     testWidgets('button is disabled while save is in progress', (tester) async {
       final completer = Completer<void>();
-      final controller =
-          TaskController(repository: _FakeRepo(createCompleter: completer));
+      final controller = TaskController(
+        repository: _FakeRepo(createCompleter: completer),
+      );
       await tester.pumpWidget(_buildSubject(controller));
       await _navigateToCreate(tester);
 
@@ -202,8 +207,9 @@ void main() {
       await tester.pump(); // triggers setState(_isSaving = true)
 
       // Button onPressed should be null while saving.
-      final button =
-          tester.widget<ElevatedButton>(find.byType(ElevatedButton).last);
+      final button = tester.widget<ElevatedButton>(
+        find.byType(ElevatedButton).last,
+      );
       expect(button.onPressed, isNull);
 
       // Clean up – complete so no pending timers remain.
@@ -212,7 +218,9 @@ void main() {
     });
 
     testWidgets('button re-enables after save error', (tester) async {
-      final controller = TaskController(repository: _FakeRepo(shouldThrow: true));
+      final controller = TaskController(
+        repository: _FakeRepo(shouldThrow: true),
+      );
       await tester.pumpWidget(_buildSubject(controller));
       await _navigateToCreate(tester);
 
@@ -221,25 +229,33 @@ void main() {
       await tester.pump();
       await tester.pump(); // finally block fires
 
-      final button =
-          tester.widget<ElevatedButton>(find.byType(ElevatedButton).last);
+      final button = tester.widget<ElevatedButton>(
+        find.byType(ElevatedButton).last,
+      );
       expect(button.onPressed, isNotNull);
     });
 
-    testWidgets('allows selecting due date and shows it on screen', (tester) async {
+    testWidgets('allows selecting due date and shows it on screen', (
+      tester,
+    ) async {
       final controller = TaskController(repository: _FakeRepo());
       await tester.pumpWidget(_buildSubject(controller));
       await _navigateToCreate(tester);
 
       expect(find.text('No due date'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('create-task-select-date-button')));
+      await tester.tap(
+        find.byKey(const ValueKey('create-task-select-date-button')),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
 
       expect(find.text('No due date'), findsNothing);
-      expect(find.byKey(const ValueKey('create-task-due-date-label')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('create-task-due-date-label')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('creates task with selected due date', (tester) async {
@@ -248,8 +264,13 @@ void main() {
       await tester.pumpWidget(_buildSubject(controller));
       await _navigateToCreate(tester);
 
-      await tester.enterText(find.byType(TextFormField).first, 'Task with due date');
-      await tester.tap(find.byKey(const ValueKey('create-task-select-date-button')));
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Task with due date',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('create-task-select-date-button')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
@@ -262,8 +283,9 @@ void main() {
       expect(_dateOnly(repo.lastCreated!.dueDate!), _dateOnly(DateTime.now()));
     });
 
-    testWidgets('shows category selector and assigns selected category',
-        (tester) async {
+    testWidgets('shows category selector and assigns selected category', (
+      tester,
+    ) async {
       final repo = _FakeRepo();
       final categories = _FakeCategoryRepo(
         initial: [
@@ -273,20 +295,30 @@ void main() {
       );
       final controller = TaskController(repository: repo);
 
-      await tester.pumpWidget(_buildSubject(controller, categoryRepo: categories));
+      await tester.pumpWidget(
+        _buildSubject(controller, categoryRepo: categories),
+      );
       await _navigateToCreate(tester);
 
-      expect(find.byKey(const ValueKey('create-task-category-selector')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('create-task-category-selector')),
+        findsOneWidget,
+      );
       expect(find.text('No category'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('create-task-category-selector')));
+      await tester.tap(
+        find.byKey(const ValueKey('create-task-category-selector')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Work'));
       await tester.pumpAndSettle();
 
       expect(find.text('Work'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextFormField).first, 'Task with category');
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Task with category',
+      );
       await _tapCreateTask(tester);
       await tester.pumpAndSettle();
 
@@ -299,7 +331,10 @@ void main() {
       await tester.pumpWidget(_buildSubject(controller));
       await _navigateToCreate(tester);
 
-      expect(find.byKey(const ValueKey('create-task-repeat-field')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('create-task-repeat-field')),
+        findsOneWidget,
+      );
       expect(find.text('No repeat'), findsOneWidget);
     });
 
@@ -314,7 +349,10 @@ void main() {
       await tester.tap(find.text('Weekly').last);
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextFormField).first, 'Recurring task');
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Recurring task',
+      );
       await _tapCreateTask(tester);
       await tester.pumpAndSettle();
 

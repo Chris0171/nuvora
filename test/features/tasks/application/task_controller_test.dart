@@ -45,7 +45,7 @@ class _FakeTaskRepository implements TaskRepository {
   }
 
   @override
-  Future<void> createTask(Task task) async {
+  Future<void> createTask(Task task, {int? expectedDataGeneration}) async {
     if (throwOnCreate != null) throw throwOnCreate!;
     storedTasks.add(task);
   }
@@ -62,12 +62,13 @@ class _FakeTaskRepository implements TaskRepository {
   Future<void> updateTaskCompletion({
     required String taskId,
     required bool isCompleted,
+    int dataGeneration = 0,
   }) async {
     lastCompletionUpdate = (taskId: taskId, isCompleted: isCompleted);
   }
 
   @override
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {int dataGeneration = 0}) async {
     if (throwOnDelete != null) throw throwOnDelete!;
     lastDeletedId = taskId;
   }
@@ -76,10 +77,7 @@ class _FakeTaskRepository implements TaskRepository {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-Task _makeTask({
-  String id = 'uuid-abc-123',
-  String title = 'Test task',
-}) =>
+Task _makeTask({String id = 'uuid-abc-123', String title = 'Test task'}) =>
     Task(
       id: id,
       title: title,
@@ -189,10 +187,9 @@ void main() {
 
     test('unarchiveTask sets archived false and preserves deletedAt', () async {
       final deletedAt = DateTime(2026, 8, 20);
-      final base = _makeTask(id: 'unarch-me').copyWith(
-        archived: true,
-        deletedAt: deletedAt,
-      );
+      final base = _makeTask(
+        id: 'unarch-me',
+      ).copyWith(archived: true, deletedAt: deletedAt);
 
       await controller.unarchiveTask(base);
 
@@ -221,19 +218,13 @@ void main() {
   // -------------------------------------------------------------------------
   group('markTaskAsCompleted', () {
     test('calls updateTaskCompletion with correct params (complete)', () async {
-      await controller.markTaskAsCompleted(
-        taskId: 'tid-1',
-        isCompleted: true,
-      );
+      await controller.markTaskAsCompleted(taskId: 'tid-1', isCompleted: true);
       expect(fakeRepo.lastCompletionUpdate?.taskId, 'tid-1');
       expect(fakeRepo.lastCompletionUpdate?.isCompleted, isTrue);
     });
 
     test('calls updateTaskCompletion with correct params (undo)', () async {
-      await controller.markTaskAsCompleted(
-        taskId: 'tid-2',
-        isCompleted: false,
-      );
+      await controller.markTaskAsCompleted(taskId: 'tid-2', isCompleted: false);
       expect(fakeRepo.lastCompletionUpdate?.isCompleted, isFalse);
     });
   });

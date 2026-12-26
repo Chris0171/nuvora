@@ -45,6 +45,7 @@ class UserSettings {
     this.onboardingWelcomePage = 0,
     this.onboardingTaskId,
     this.onboardingReminderId,
+    this.dataGeneration = 0,
   });
 
   final ThemePreference themePreference;
@@ -60,6 +61,7 @@ class UserSettings {
   final int onboardingWelcomePage;
   final String? onboardingTaskId;
   final String? onboardingReminderId;
+  final int dataGeneration;
 
   bool hasDismissedFirstWeekSuggestion(FirstWeekSuggestion suggestion) =>
       dismissedFirstWeekSuggestions & suggestion.bit != 0;
@@ -80,6 +82,7 @@ class UserSettings {
     String? onboardingReminderId,
     bool clearOnboardingTaskId = false,
     bool clearOnboardingReminderId = false,
+    int? dataGeneration,
   }) {
     return UserSettings(
       themePreference: themePreference ?? this.themePreference,
@@ -101,6 +104,7 @@ class UserSettings {
       onboardingReminderId: clearOnboardingReminderId
           ? null
           : onboardingReminderId ?? this.onboardingReminderId,
+      dataGeneration: dataGeneration ?? this.dataGeneration,
     );
   }
 }

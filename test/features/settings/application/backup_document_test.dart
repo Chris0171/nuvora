@@ -161,6 +161,78 @@ void main() {
     );
     expect(result.document!.analyticsAbsent, false);
     expect(result.document!.onboardingProgressAbsent, false);
+    expect(result.document!.notificationMappingsAbsent, isTrue);
+  });
+
+  test(
+    'validates optional notification mappings without breaking older v2',
+    () {
+      final input = fixture();
+      final data = input['data'] as Map<String, dynamic>;
+      data['notificationMappings'] = <String, dynamic>{
+        'reminders': [
+          {'reminderId': 'r1', 'notificationId': 1000000000},
+        ],
+        'occurrences': [
+          {
+            'reminderId': 'r1',
+            'occurrenceAtMillis': 1743298200000,
+            'notificationId': 1000000001,
+          },
+        ],
+      };
+      final result = check(input);
+      expect(result.status, BackupStatus.validV2);
+      expect(result.document!.notificationMappingsAbsent, isFalse);
+      expect(result.document!.toMap(), input);
+
+      final mappings = data['notificationMappings'] as Map<String, dynamic>;
+      (mappings['occurrences'] as List).add({
+        'reminderId': 'r1',
+        'occurrenceAtMillis': 1743298200000,
+        'notificationId': 1000000002,
+      });
+      expect(check(input).status, BackupStatus.corrupt);
+      (mappings['occurrences'] as List).removeLast();
+      (mappings['reminders'] as List).add({
+        'reminderId': 'r2',
+        'notificationId': 1000000000,
+      });
+      expect(check(input).status, BackupStatus.corrupt);
+      (mappings['reminders'] as List).removeLast();
+      mappings.remove('occurrences');
+      expect(check(input).status, BackupStatus.incomplete);
+      mappings['occurrences'] = 'not a list';
+      expect(check(input).status, BackupStatus.corrupt);
+      mappings['occurrences'] = <Object>[];
+      mappings['reminders'] = <Object>[];
+      expect(check(input).status, BackupStatus.validV2);
+      expect(check(input).document!.notificationMappingsAbsent, isFalse);
+
+      final oldVersion = v1Fixture();
+      (oldVersion['data'] as Map<String, dynamic>)['notificationMappings'] =
+          mappings;
+      expect(check(oldVersion).status, BackupStatus.incompatible);
+    },
+  );
+
+  test('rejects a notification ID shared by both mapping tables', () {
+    final input = fixture();
+    final data = input['data'] as Map<String, dynamic>;
+    data['notificationMappings'] = {
+      'reminders': [
+        {'reminderId': 'r1', 'notificationId': 1000000000},
+      ],
+      'occurrences': [
+        {
+          'reminderId': 'r1',
+          'occurrenceAtMillis': 1743298200000,
+          'notificationId': 1000000000,
+        },
+      ],
+    };
+
+    expect(check(input).status, BackupStatus.corrupt);
   });
 
   test('v1 retains missing data and exposes restoration policy', () {

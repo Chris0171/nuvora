@@ -84,7 +84,7 @@ class _TaskDataSource extends Fake implements TaskDataSource {
   bool failRead = false;
 
   @override
-  Future<void> createTask(Task task) async {
+  Future<void> createTask(Task task, {int? expectedDataGeneration}) async {
     if (failWrite) throw StateError('Task write failed');
     tasks.add(task);
   }
@@ -108,7 +108,10 @@ class _ReminderDataSource extends Fake implements ReminderDataSource {
   bool failRead = false;
 
   @override
-  Future<void> createReminder(Reminder reminder) async {
+  Future<void> createReminder(
+    Reminder reminder, {
+    int? expectedDataGeneration,
+  }) async {
     if (failWrite) throw StateError('Reminder write failed');
     reminders.add(reminder);
   }
@@ -131,9 +134,12 @@ class _ReminderDataSource extends Fake implements ReminderDataSource {
 class _Scheduler extends Fake implements ReminderNotificationScheduler {
   bool fail = false;
   int reports = 0;
+  final synchronizationForces = <bool>[];
 
   @override
-  Future<void> synchronize({bool forceReschedule = false}) async {}
+  Future<void> synchronize({bool forceReschedule = false}) async {
+    synchronizationForces.add(forceReschedule);
+  }
 
   @override
   Future<void> synchronizeReportingFailures() async {
@@ -297,6 +303,28 @@ Reminder _recoveryReminder({String? taskId}) => Reminder(
 );
 
 void main() {
+  testWidgets('initial permission check does not force rescheduling', (
+    tester,
+  ) async {
+    final scheduler = _Scheduler();
+    final container = _container(
+      _SettingsRepository(),
+      scheduler: scheduler,
+      permissions: _PermissionService()
+        ..value = NotificationPermissionStatus.granted,
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const MyApp()),
+    );
+    await tester.pumpAndSettle();
+    expect(scheduler.synchronizationForces, [false]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(scheduler.synchronizationForces, [false, true]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test(
     'SQLite recovery respects deleted, archived and inactive entities',
     () async {

@@ -107,7 +107,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     try {
       await ref
           .read(taskControllerProvider)
-          .markTaskAsCompleted(taskId: task.id, isCompleted: !task.isCompleted);
+          .markTaskAsCompleted(
+            taskId: task.id,
+            isCompleted: !task.isCompleted,
+            dataGeneration: task.dataGeneration,
+          );
       ref
         ..invalidate(tasksProvider)
         ..invalidate(activeTasksProvider)
@@ -124,6 +128,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           .setReminderActive(
             reminderId: reminder.id,
             isActive: !reminder.isActive,
+            dataGeneration: reminder.dataGeneration,
           );
       ref.invalidate(remindersProvider);
     } catch (_) {
@@ -432,9 +437,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final contentWidth =
-                    constraints.maxWidth < AppResponsive.calendarMonthGridMinWidth
-                        ? AppResponsive.calendarMonthGridMinWidth
-                        : constraints.maxWidth;
+                    constraints.maxWidth <
+                        AppResponsive.calendarMonthGridMinWidth
+                    ? AppResponsive.calendarMonthGridMinWidth
+                    : constraints.maxWidth;
                 final textScale = MediaQuery.textScalerOf(
                   context,
                 ).scale(1).clamp(1.0, double.infinity).toDouble();
@@ -553,9 +559,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final contentWidth =
-                    constraints.maxWidth < AppResponsive.calendarMonthGridMinWidth
-                        ? AppResponsive.calendarMonthGridMinWidth
-                        : constraints.maxWidth;
+                    constraints.maxWidth <
+                        AppResponsive.calendarMonthGridMinWidth
+                    ? AppResponsive.calendarMonthGridMinWidth
+                    : constraints.maxWidth;
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: SizedBox(

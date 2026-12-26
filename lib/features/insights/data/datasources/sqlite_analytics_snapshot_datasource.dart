@@ -8,10 +8,11 @@ final class SQLiteAnalyticsSnapshotDataSource extends SqliteDatasourceBase
   SQLiteAnalyticsSnapshotDataSource({
     super.databaseFactory,
     super.databasePath,
+    super.sharedDatabase,
   });
 
   @override
-  String get databaseName => 'nuvora_analytics.db';
+  String get databaseName => NuvoraDatabase.filename;
 
   @override
   int get databaseVersion => 1;
@@ -20,7 +21,7 @@ final class SQLiteAnalyticsSnapshotDataSource extends SqliteDatasourceBase
   String get tableName => 'analytics_snapshots';
 
   @override
-  Future<void> onCreateSchema(Database db, int version) async {
+  Future<void> onCreateSchema(SqliteSchemaExecutor db, int version) async {
     await db.execute('''
       CREATE TABLE $tableName (
         id TEXT PRIMARY KEY NOT NULL,
@@ -47,21 +48,27 @@ final class SQLiteAnalyticsSnapshotDataSource extends SqliteDatasourceBase
 
   @override
   Future<void> onUpgradeSchema(
-    Database db,
+    SqliteSchemaExecutor db,
     int oldVersion,
     int newVersion,
   ) async {}
 
   @override
-  Future<bool> insertIfAbsent(InsightsSnapshot snapshot) =>
-      withDatabase((database) async {
-        final insertedRowId = await database.insert(
-          tableName,
-          _toMap(snapshot),
-          conflictAlgorithm: ConflictAlgorithm.ignore,
-        );
-        return insertedRowId != 0;
-      });
+  Future<int> getDataGeneration() =>
+      withGenerationRead((database, generation) async => generation);
+
+  @override
+  Future<bool> insertIfAbsent(
+    InsightsSnapshot snapshot, {
+    int dataGeneration = 0,
+  }) => withGenerationWrite(dataGeneration, (database) async {
+    final insertedRowId = await database.insert(
+      tableName,
+      _toMap(snapshot),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    return insertedRowId != 0;
+  });
 
   @override
   Future<InsightsSnapshot?> getForPeriodDate(String periodDate) =>

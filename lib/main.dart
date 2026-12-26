@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nuvora/core/database/sqlite_datasource_base.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
@@ -13,22 +14,27 @@ import 'package:nuvora/features/onboarding/presentation/screens/first_task_scree
 import 'package:nuvora/features/onboarding/presentation/screens/first_reminder_screen.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
+import 'package:nuvora/features/settings/application/src/backup_restore_orchestrator.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
-import 'package:nuvora/services/notification_service.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize notification service
+  await NuvoraDatabase.shared.initialize();
+
+  final container = ProviderContainer();
   try {
-    await NotificationService().initialize();
-  } catch (e) {
-    // Log error but don't fail app startup
-    AppLogger('main').warning('Failed to initialize NotificationService', e);
+    await container
+        .read(reminderNotificationSchedulerProvider)
+        .initializeForStartup();
+  } catch (error, stack) {
+    const AppLogger(
+      'main',
+    ).error('Pending restore notification reconciliation failed', error, stack);
   }
 
-  runApp(const ProviderScope(child: MyApp()));
+  runApp(UncontrolledProviderScope(container: container, child: const MyApp()));
 }
 
 class MyApp extends ConsumerStatefulWidget {
@@ -46,6 +52,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   _permissionSubscription;
   late final ProviderSubscription<AsyncValue<UserSettings>>
   _settingsSubscription;
+  late final ProviderSubscription<BackupRestoreResult?> _restoreSubscription;
   NotificationPermissionStatus? _lastPermission;
   bool _refreshPending = false;
 
@@ -53,6 +60,42 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _restoreSubscription = ref.listenManual(restoreResultProvider, (_, result) {
+      if (result == null) return;
+      if (result.error != null) {
+        const AppLogger(
+          'main',
+        ).error('Backup restore reported an error', result.error!);
+      }
+      if (result.cleanupError != null) {
+        const AppLogger(
+          'main',
+        ).error('Backup staging cleanup failed', result.cleanupError!);
+      }
+      final message = switch (result.status) {
+        BackupRestoreStatus.complete => 'Data restored successfully.',
+        BackupRestoreStatus.pending when result.refreshFailed =>
+          'Data restored, but the app could not refresh. Restart Nuvora; notification sync is pending.',
+        BackupRestoreStatus.pending =>
+          'Data restored. Notification synchronization is pending; another restore is blocked until verified.',
+        BackupRestoreStatus.notCommitted =>
+          'Restore failed. Your previous data was not replaced.',
+        BackupRestoreStatus.indeterminate =>
+          'Restore outcome is uncertain. Restart Nuvora before using your data.',
+      };
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _messengerKey.currentState?.showSnackBar(
+          SnackBar(
+            content: Text(
+              result.cleanupError == null
+                  ? message
+                  : '$message Temporary backup cleanup failed.',
+            ),
+          ),
+        );
+      });
+    });
     _settingsSubscription = ref.listenManual(userSettingsProvider, (
       previous,
       next,
@@ -77,9 +120,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       if (!next.isLoading && next.asData != null) {
         final status = next.asData!.value;
         if (_lastPermission != status || _refreshPending) {
+          final forceReschedule = _lastPermission != null;
           _lastPermission = status;
           _refreshPending = false;
-          unawaited(_synchronizeReminders());
+          unawaited(_synchronizeReminders(forceReschedule: forceReschedule));
         }
       } else if (next.hasError) {
         const AppLogger('main').error(
@@ -109,11 +153,11 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _synchronizeReminders() async {
+  Future<void> _synchronizeReminders({bool forceReschedule = true}) async {
     try {
       await ref
           .read(reminderNotificationSchedulerProvider)
-          .synchronize(forceReschedule: true);
+          .synchronize(forceReschedule: forceReschedule);
     } catch (error, stack) {
       const AppLogger(
         'main',
@@ -121,11 +165,13 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _completeOnboarding() async {
+  Future<void> _completeOnboarding(int dataGeneration) async {
     if (_savingOnboarding) return;
     _savingOnboarding = true;
     try {
-      await ref.read(onboardingCreationProvider).finishOnboarding();
+      await ref
+          .read(onboardingCreationProvider)
+          .finishOnboarding(dataGeneration: dataGeneration);
     } catch (error, stack) {
       const AppLogger(
         'main',
@@ -142,9 +188,11 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _finishFirstTask() async {
+  Future<void> _finishFirstTask(int dataGeneration) async {
     try {
-      await ref.read(onboardingCreationProvider).finishTaskStep();
+      await ref
+          .read(onboardingCreationProvider)
+          .finishTaskStep(dataGeneration: dataGeneration);
     } catch (error, stack) {
       const AppLogger(
         'main',
@@ -159,9 +207,11 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _returnToFirstTask() async {
+  Future<void> _returnToFirstTask(int dataGeneration) async {
     try {
-      await ref.read(userSettingsProvider.notifier).returnToOnboardingTask();
+      await ref
+          .read(userSettingsProvider.notifier)
+          .returnToOnboardingTask(dataGeneration: dataGeneration);
       if (mounted) ref.invalidate(onboardingRecoveryProvider);
     } catch (error, stack) {
       const AppLogger(
@@ -180,11 +230,16 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   Future<void> _updateOnboardingProgress(
     OnboardingStage stage, {
     int? welcomePage,
+    required int dataGeneration,
   }) async {
     try {
       await ref
           .read(userSettingsProvider.notifier)
-          .updateOnboardingProgress(stage: stage, welcomePage: welcomePage);
+          .updateOnboardingProgress(
+            stage: stage,
+            welcomePage: welcomePage,
+            dataGeneration: dataGeneration,
+          );
     } catch (error, stack) {
       const AppLogger(
         'main',
@@ -211,12 +266,16 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _settingsSubscription.close();
+    _restoreSubscription.close();
     _permissionSubscription.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final restoring = ref.watch(restoreInProgressProvider);
+    final restoreResult = ref.watch(restoreResultProvider);
+    final restoreRevision = ref.watch(restoreRevisionProvider);
     final settingsAsync = ref.watch(userSettingsProvider);
     final settings = settingsAsync.valueOrNull;
     final recovery = settings != null && !settings.hasCompletedOnboarding
@@ -239,7 +298,20 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       darkTheme: buildDarkAppTheme(seedColor: seedColor),
       themeMode: themeMode,
       scaffoldMessengerKey: _messengerKey,
-      home: settings == null
+      home: restoring
+          ? Scaffold(
+              body: Center(
+                child:
+                    restoreResult?.status ==
+                            BackupRestoreStatus.indeterminate ||
+                        (restoreResult?.refreshFailed ?? false)
+                    ? const Text('Restore needs attention. Restart Nuvora.')
+                    : const CircularProgressIndicator(
+                        semanticsLabel: 'Restoring data',
+                      ),
+              ),
+            )
+          : settings == null
           ? settingsAsync.hasError
                 ? Scaffold(
                     body: Center(
@@ -264,7 +336,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                     ),
                   )
           : settings.hasCompletedOnboarding
-          ? const AppShell()
+          ? AppShell(key: ValueKey(restoreRevision))
           : recovery!.when(
               loading: () => const Scaffold(
                 body: Center(child: CircularProgressIndicator()),
@@ -292,9 +364,17 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                   ? OnboardingStage.reminder
                   : settings.onboardingStage) {
                 OnboardingStage.reminder => FirstReminderScreen(
-                  onFinish: _completeOnboarding,
-                  onBack: _returnToFirstTask,
-                  onCreate: ref.read(onboardingCreationProvider).createReminder,
+                  key: ValueKey(
+                    'onboarding-reminder-${settings.dataGeneration}',
+                  ),
+                  onFinish: () => _completeOnboarding(settings.dataGeneration),
+                  onBack: () => _returnToFirstTask(settings.dataGeneration),
+                  onCreate: (reminder) => ref
+                      .read(onboardingCreationProvider)
+                      .createReminder(
+                        reminder,
+                        dataGeneration: settings.dataGeneration,
+                      ),
                   reminderExists: ref
                       .read(onboardingCreationProvider)
                       .reminderExists,
@@ -305,8 +385,14 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                 ),
                 OnboardingStage.task ||
                 OnboardingStage.taskReview => FirstTaskScreen(
-                  onFinish: _finishFirstTask,
-                  onCreate: ref.read(onboardingCreationProvider).createTask,
+                  key: ValueKey('onboarding-task-${settings.dataGeneration}'),
+                  onFinish: () => _finishFirstTask(settings.dataGeneration),
+                  onCreate: (task) => ref
+                      .read(onboardingCreationProvider)
+                      .createTask(
+                        task,
+                        dataGeneration: settings.dataGeneration,
+                      ),
                   taskExists: ref.read(onboardingCreationProvider).taskExists,
                   initialTaskCreated:
                       settings.onboardingTaskId != null &&
@@ -315,18 +401,28 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
                 ),
                 OnboardingStage.notStarted ||
                 OnboardingStage.welcome => OnboardingScreen(
+                  key: ValueKey(
+                    'onboarding-welcome-${settings.dataGeneration}',
+                  ),
                   initialPage: settings.onboardingWelcomePage,
                   onPageChanged: (page) => unawaited(
                     _updateOnboardingProgress(
                       OnboardingStage.welcome,
                       welcomePage: page,
+                      dataGeneration: settings.dataGeneration,
                     ),
                   ),
                   onSkip: () => unawaited(
-                    _updateOnboardingProgress(OnboardingStage.task),
+                    _updateOnboardingProgress(
+                      OnboardingStage.task,
+                      dataGeneration: settings.dataGeneration,
+                    ),
                   ),
                   onComplete: () => unawaited(
-                    _updateOnboardingProgress(OnboardingStage.task),
+                    _updateOnboardingProgress(
+                      OnboardingStage.task,
+                      dataGeneration: settings.dataGeneration,
+                    ),
                   ),
                 ),
               },
