@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/features/notes/application/note_filters.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class NoteFiltersSheet extends StatefulWidget {
   const NoteFiltersSheet({super.key, required this.initialFilters});
@@ -30,6 +31,7 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
@@ -49,12 +51,12 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Filter notes',
+                            strings.notesFilterTitle,
                             style: AppTypography.headlineMedium,
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Close filters',
+                          tooltip: strings.notesCloseFilters,
                           onPressed: () => Navigator.pop(context),
                           icon: const Icon(Icons.close),
                         ),
@@ -67,7 +69,9 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
                         key: const ValueKey('note-filter-pinned-dropdown'),
                         initialValue: _pinned,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Pinned'),
+                        decoration: InputDecoration(
+                          labelText: strings.notesFilterPinned,
+                        ),
                         items: NotePinnedFilter.values
                             .map(
                               (filter) => DropdownMenuItem(
@@ -90,8 +94,8 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
                         key: const ValueKey('note-filter-archive-dropdown'),
                         initialValue: _archive,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Archived',
+                        decoration: InputDecoration(
+                          labelText: strings.notesArchived,
                         ),
                         items: NoteArchiveFilter.values
                             .map(
@@ -115,8 +119,8 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
                         key: const ValueKey('note-filter-date-dropdown'),
                         initialValue: _date,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Updated',
+                        decoration: InputDecoration(
+                          labelText: strings.notesFilterUpdated,
                         ),
                         items: NoteDateFilter.values
                             .map(
@@ -157,7 +161,7 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
                         TextButton(
                           key: const ValueKey('note-filter-clear-all'),
                           onPressed: _clearDraft,
-                          child: const Text('Clear all'),
+                          child: Text(strings.clearAll),
                         ),
                         FilledButton(
                           key: const ValueKey('note-filter-apply'),
@@ -173,7 +177,7 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
                               ),
                             );
                           },
-                          child: const Text('Show results'),
+                          child: Text(strings.showResults),
                         ),
                       ],
                     ),
@@ -192,8 +196,7 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
     final defaultFirstDate = DateTime(now.year - 20);
     final defaultLastDate = DateTime(now.year + 20, 12, 31);
     final firstDate =
-        _customStartDate != null &&
-            _customStartDate!.isBefore(defaultFirstDate)
+        _customStartDate != null && _customStartDate!.isBefore(defaultFirstDate)
         ? _customStartDate!
         : defaultFirstDate;
     final lastDate =
@@ -236,7 +239,7 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
     final start = _customStartDate;
     final end = _customEndDate;
     if (start == null || end == null) {
-      return 'Choose date range';
+      return AppLocalizations.of(context)!.chooseDateRange;
     }
     final localizations = MaterialLocalizations.of(context);
     return '${localizations.formatMediumDate(start)} – '
@@ -254,41 +257,44 @@ class _NoteFiltersSheetState extends State<NoteFiltersSheet> {
   }
 
   String _pinnedLabel(NotePinnedFilter filter) {
+    final strings = AppLocalizations.of(context)!;
     switch (filter) {
       case NotePinnedFilter.all:
-        return 'All notes';
+        return strings.notesAllLower;
       case NotePinnedFilter.pinned:
-        return 'Pinned';
+        return strings.notesPinnedFilter;
       case NotePinnedFilter.unpinned:
-        return 'Unpinned';
+        return strings.notesUnpinnedFilter;
     }
   }
 
   String _archiveLabel(NoteArchiveFilter filter) {
+    final strings = AppLocalizations.of(context)!;
     switch (filter) {
       case NoteArchiveFilter.all:
-        return 'All notes';
+        return strings.notesAllLower;
       case NoteArchiveFilter.active:
-        return 'Active';
+        return strings.notesActiveFilter;
       case NoteArchiveFilter.archived:
-        return 'Archived';
+        return strings.notesArchived;
     }
   }
 
   String _dateLabel(NoteDateFilter filter) {
+    final strings = AppLocalizations.of(context)!;
     switch (filter) {
       case NoteDateFilter.any:
-        return 'Any date';
+        return strings.notesAnyDate;
       case NoteDateFilter.today:
-        return 'Today';
+        return strings.notesToday;
       case NoteDateFilter.last7Days:
-        return 'Last 7 days';
+        return strings.notesLast7Days;
       case NoteDateFilter.last30Days:
-        return 'Last 30 days';
+        return strings.notesLast30Days;
       case NoteDateFilter.thisMonth:
-        return 'This month';
+        return strings.notesThisMonth;
       case NoteDateFilter.custom:
-        return 'Custom range';
+        return strings.notesCustomRange;
     }
   }
 }

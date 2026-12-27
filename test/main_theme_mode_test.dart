@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_snapshot_provider.dart';
+import 'package:nuvora/features/insights/domain/entities/insights_snapshot.dart';
+import 'package:nuvora/features/insights/domain/repositories/insights_snapshot_repository.dart';
 import 'package:nuvora/features/notes/application/controllers/note_controller.dart';
 import 'package:nuvora/features/onboarding/application/onboarding_recovery_provider.dart';
 import 'package:nuvora/features/onboarding/presentation/screens/onboarding_screen.dart';
@@ -17,7 +20,9 @@ import 'package:nuvora/features/settings/application/controllers/settings_provid
 import 'package:nuvora/features/settings/application/src/backup_restore_orchestrator.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
+import 'package:nuvora/features/settings/presentation/screens/settings_screen.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/main.dart';
 import 'package:nuvora/services/permission_service.dart';
 
@@ -36,6 +41,15 @@ class _MemorySettingsRepository implements SettingsRepository {
   }
 }
 
+class _EmptyInsightsRepository extends Fake
+    implements InsightsSnapshotRepository {
+  @override
+  Future<List<InsightsSnapshot>> getHistory({
+    String? fromPeriodDate,
+    String? toPeriodDate,
+  }) async => [];
+}
+
 double _contrastRatio(Color first, Color second) {
   final luminances = [first.computeLuminance(), second.computeLuminance()]
     ..sort((a, b) => b.compareTo(a));
@@ -43,6 +57,128 @@ double _contrastRatio(Color first, Color second) {
 }
 
 void main() {
+  for (final theme in [ThemePreference.light, ThemePreference.dark]) {
+    testWidgets(
+      'language changes immediately and survives app restart: $theme',
+      (tester) async {
+        final repository = _MemorySettingsRepository()
+          ..settings = UserSettings(
+            language: 'es',
+            hasCompletedOnboarding: true,
+            themePreference: theme,
+            accentColor: AccentColorPreference.violet,
+          );
+        ProviderContainer createContainer() => ProviderContainer(
+          overrides: [
+            settingsRepositoryProvider.overrideWithValue(repository),
+            noteControllerProvider.overrideWithValue(
+              NoteController(repository: EmptyNoteRepository()),
+            ),
+            insightsSnapshotControllerProvider.overrideWithValue(
+              NoopInsightsSnapshotController(),
+            ),
+            insightsSnapshotRepositoryProvider.overrideWithValue(
+              _EmptyInsightsRepository(),
+            ),
+            notificationPermissionProvider.overrideWith(
+              (ref) => Completer<NotificationPermissionStatus>().future,
+            ),
+            tasksProvider.overrideWith((ref) async => []),
+            activeTasksProvider.overrideWith((ref) async => []),
+            archivedTasksProvider.overrideWith((ref) async => []),
+            notesProvider.overrideWith((ref) async => []),
+            remindersProvider.overrideWith((ref) async => []),
+            categoriesProvider.overrideWith((ref) async => []),
+          ],
+        );
+        final first = createContainer();
+        await first.read(userSettingsProvider.future);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(container: first, child: const MyApp()),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+          const Locale('es'),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('navigation-destination-more')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('more-destination-5')));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.text('Ajustes'),
+          ),
+          findsOneWidget,
+        );
+        final selector = find.byKey(const ValueKey('settings-language'));
+        await tester.ensureVisible(selector);
+        await tester.pumpAndSettle();
+        expect(find.text('Idioma'), findsOneWidget);
+        expect(
+          MaterialLocalizations.of(tester.element(selector)).backButtonTooltip,
+          'Atrás',
+        );
+        await tester.tap(selector);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('English').last);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+          const Locale('en'),
+        );
+        expect(find.text('Settings'), findsWidgets);
+        expect(find.text('Language'), findsOneWidget);
+        expect(
+          MaterialLocalizations.of(tester.element(selector)).backButtonTooltip,
+          'Back',
+        );
+        expect(repository.settings.language, 'en');
+        expect(repository.settings.themePreference, theme);
+        expect(repository.settings.accentColor, AccentColorPreference.violet);
+        await tester.ensureVisible(selector);
+        await tester.pumpAndSettle();
+        await tester.tap(selector);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Español').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Idioma'), findsOneWidget);
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+          const Locale('es'),
+        );
+        await tester.ensureVisible(selector);
+        await tester.pumpAndSettle();
+        await tester.tap(selector);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('English').last);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox.shrink());
+        first.dispose();
+
+        final reopened = createContainer();
+        await reopened.read(userSettingsProvider.future);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(container: reopened, child: const MyApp()),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+          const Locale('en'),
+        );
+        expect(
+          reopened.read(userSettingsProvider).valueOrNull?.themePreference,
+          theme,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        reopened.dispose();
+      },
+    );
+  }
+
   for (final (status, message) in [
     (BackupRestoreStatus.complete, 'Data restored successfully.'),
     (
@@ -87,6 +223,38 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('restore result uses the selected Spanish locale', (
+    tester,
+  ) async {
+    final settingsRepository = _MemorySettingsRepository()
+      ..settings = const UserSettings(language: 'es');
+    final container = ProviderContainer(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(settingsRepository),
+        onboardingRecoveryProvider.overrideWith(
+          (ref) async =>
+              const OnboardingRecovery(stage: OnboardingStage.notStarted),
+        ),
+        notificationPermissionProvider.overrideWith(
+          (ref) => Completer<NotificationPermissionStatus>().future,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(userSettingsProvider.future);
+    await container.read(onboardingRecoveryProvider.future);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const MyApp()),
+    );
+    await tester.pump();
+    container.read(restoreResultProvider.notifier).state =
+        const BackupRestoreResult(BackupRestoreStatus.complete);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Datos restaurados correctamente.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   test('builds Material 3 light and dark themes from shared tokens', () {
     const accent = Color(0xFF14B8A6);
@@ -192,6 +360,9 @@ void main() {
     Future<List<Color>> backgroundFor(ThemeMode themeMode) async {
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: themeMode,

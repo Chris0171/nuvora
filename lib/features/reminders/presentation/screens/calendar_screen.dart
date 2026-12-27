@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/destructive_confirmation.dart';
+import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
@@ -19,6 +21,7 @@ import 'package:nuvora/features/reminders/presentation/widgets/reminder_item.dar
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class RemindersScreen extends ConsumerStatefulWidget {
   const RemindersScreen({super.key});
@@ -32,6 +35,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final horizontalPadding = AppResponsive.pagePadding(context);
     final maxWidth = AppResponsive.maxContentWidth(context);
     final titleScale = AppResponsive.titleScale(context);
@@ -68,27 +72,25 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
               onClear: _clearFilters,
             ),
             if (reminders.isEmpty)
-              const AppEmptyState(
-                key: ValueKey('reminders-empty'),
+              AppEmptyState(
+                key: const ValueKey('reminders-empty'),
                 icon: Icons.notifications_none_outlined,
-                title: 'No reminders yet',
-                detail: 'No reminders scheduled',
-                description:
-                    'Reminders will alert you when tasks or notes need attention.',
+                title: strings.remindersEmpty,
+                detail: strings.remindersNoneScheduled,
+                description: strings.remindersEmptyDescription,
               )
             else if (filteredReminders.isEmpty)
               AppEmptyState(
                 key: const ValueKey('reminders-filtered-empty'),
                 icon: Icons.filter_alt_off_outlined,
-                title: 'No matching reminders',
-                detail: 'No reminders match the selected filters',
-                description:
-                    'Adjust your filters or clear them to see reminders.',
+                title: strings.remindersNoMatch,
+                detail: strings.remindersNoMatchDetail,
+                description: strings.remindersAdjustFilters,
                 button: TextButton.icon(
                   key: const ValueKey('reminders-clear-filters-empty'),
                   onPressed: _clearFilters,
                   icon: const Icon(Icons.clear_all),
-                  label: const Text('Clear filters'),
+                  label: Text(strings.clearFilters),
                 ),
               )
             else
@@ -103,7 +105,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                 children: [
                   if (activeReminders.isNotEmpty) ...[
                     _SectionHeader(
-                      title: 'Upcoming',
+                      title: strings.remindersUpcoming,
                       icon: Icons.access_time,
                       count: activeReminders.length,
                     ),
@@ -128,7 +130,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                   ],
                   if (inactiveReminders.isNotEmpty) ...[
                     _SectionHeader(
-                      title: 'Inactive',
+                      title: strings.remindersInactive,
                       icon: Icons.notifications_off_outlined,
                       count: inactiveReminders.length,
                     ),
@@ -157,11 +159,15 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         );
       },
       loading: () => const _LoadingState(key: ValueKey('reminders-loading')),
-      error: (error, _) => _ErrorState(
-        key: const ValueKey('reminders-error'),
-        error: error,
-        onRetry: () => ref.invalidate(remindersProvider),
-      ),
+      error: (error, stack) {
+        const AppLogger(
+          'Reminders',
+        ).error('Could not load reminders', error, stack);
+        return _ErrorState(
+          key: const ValueKey('reminders-error'),
+          onRetry: () => ref.invalidate(remindersProvider),
+        );
+      },
     );
 
     return Scaffold(
@@ -172,7 +178,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
           ).push(AppPageRoute(builder: (_) => const CreateReminderScreen()));
         },
         icon: const Icon(Icons.add),
-        label: const Text('Create'),
+        label: Text(strings.remindersCreate),
       ),
       body: FadeSlideIn(
         child: Align(
@@ -219,7 +225,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Reminders',
+                                    strings.remindersTitle,
                                     style: AppTypography.displaySmall.copyWith(
                                       fontSize:
                                           AppTypography.displaySmall.fontSize! *
@@ -228,7 +234,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                                   ),
                                   const SizedBox(height: AppSpacing.xs),
                                   Text(
-                                    'Schedule and manage your time-sensitive alerts.',
+                                    strings.remindersSubtitle,
                                     style: AppTypography.bodySmall.copyWith(
                                       color: context.appTextSecondary,
                                     ),
@@ -250,7 +256,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  '$reminderCount total',
+                                  strings.remindersTotal(reminderCount),
                                   style: AppTypography.labelSmall.copyWith(
                                     color: context.appTextSecondary,
                                   ),
@@ -323,7 +329,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
       ref.invalidate(remindersProvider);
     } catch (_) {
       if (context.mounted) {
-        AppFeedback.showSnackBar(context, 'Could not update reminder');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.remindersUpdateError,
+        );
       }
     }
   }
@@ -342,7 +351,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     Reminder reminder,
   ) async {
     if (reminder.relatedItemId == null) {
-      AppFeedback.showSnackBar(context, 'No related item');
+      AppFeedback.showSnackBar(
+        context,
+        AppLocalizations.of(context)!.remindersNoRelated,
+      );
       return;
     }
 
@@ -385,7 +397,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     } catch (_) {}
 
     if (context.mounted) {
-      AppFeedback.showSnackBar(context, 'Related item not found');
+      AppFeedback.showSnackBar(
+        context,
+        AppLocalizations.of(context)!.remindersRelatedNotFound,
+      );
     }
   }
 
@@ -396,9 +411,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   ) async {
     final confirmed = await showDestructiveConfirmation(
       context,
-      title: 'Delete reminder?',
-      message:
-          'This reminder will be removed from your reminders. This action cannot be undone in the app.',
+      title: AppLocalizations.of(context)!.remindersDeleteTitle,
+      message: AppLocalizations.of(context)!.remindersDeleteMessage,
+      cancelLabel: AppLocalizations.of(context)!.cancel,
+      deleteLabel: AppLocalizations.of(context)!.delete,
     );
     if (!confirmed || !context.mounted) return;
     try {
@@ -409,7 +425,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
       ref.invalidate(remindersProvider);
     } catch (_) {
       if (context.mounted) {
-        AppFeedback.showSnackBar(context, 'Could not delete reminder');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.remindersDeleteError,
+        );
       }
     }
   }
@@ -432,6 +451,7 @@ class _FilterControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppResponsive.pagePadding(context),
@@ -451,12 +471,12 @@ class _FilterControls extends StatelessWidget {
             icon: const Icon(Icons.tune),
             label: Text(
               filters.activeFilterCount == 0
-                  ? 'Filters'
-                  : 'Filters (${filters.activeFilterCount})',
+                  ? strings.notesFilters
+                  : strings.notesFilterCount(filters.activeFilterCount),
             ),
           ),
           Text(
-            '$resultCount results',
+            strings.notesResults(resultCount),
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
@@ -466,7 +486,7 @@ class _FilterControls extends StatelessWidget {
               key: const ValueKey('reminders-clear-filters'),
               onPressed: onClear,
               icon: const Icon(Icons.clear_all),
-              label: const Text('Clear all'),
+              label: Text(strings.clearAll),
             ),
         ],
       ),
@@ -479,14 +499,15 @@ class _LoadingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const AppLoadingState(label: 'Loading reminders...');
+    return AppLoadingState(
+      label: AppLocalizations.of(context)!.homeRemindersLoading,
+    );
   }
 }
 
 class _ErrorState extends StatelessWidget {
-  const _ErrorState({super.key, required this.error, this.onRetry});
+  const _ErrorState({super.key, this.onRetry});
 
-  final Object error;
   final VoidCallback? onRetry;
 
   @override
@@ -516,13 +537,13 @@ class _ErrorState extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(
-              'Error loading reminders',
+              AppLocalizations.of(context)!.remindersError,
               style: AppTypography.headlineMedium,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              error.toString(),
+              AppLocalizations.of(context)!.loadDataRetry,
               style: AppTypography.bodySmall.copyWith(
                 color: context.appTextSecondary,
               ),
@@ -533,7 +554,7 @@ class _ErrorState extends StatelessWidget {
               ElevatedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
+                label: Text(AppLocalizations.of(context)!.retry),
               ),
             ],
             const SizedBox(height: 60),
@@ -570,7 +591,9 @@ class _SectionHeader extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.full),
             ),
             child: Text(
-              '$count',
+              NumberFormat.decimalPattern(
+                Localizations.localeOf(context).toString(),
+              ).format(count),
               style: AppTypography.labelSmall.copyWith(
                 color: context.appTextSecondary,
               ),

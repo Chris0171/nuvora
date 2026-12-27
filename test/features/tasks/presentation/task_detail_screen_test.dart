@@ -12,6 +12,7 @@ import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/domain/repositories/category_repository.dart';
 import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class _FakeRepo implements TaskRepository {
   Task? lastUpdated;
@@ -95,6 +96,7 @@ Widget _buildSubject({
   required Task task,
   required TaskController controller,
   _FakeCategoryRepo? categoryRepo,
+  Locale locale = const Locale('en'),
 }) => ProviderScope(
   overrides: [
     taskControllerProvider.overrideWithValue(controller),
@@ -106,11 +108,36 @@ Widget _buildSubject({
       (ref) async => (categoryRepo ?? _FakeCategoryRepo()).getCategories(),
     ),
   ],
-  child: MaterialApp(home: TaskDetailScreen(task: task)),
+  child: MaterialApp(
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: TaskDetailScreen(task: task),
+  ),
 );
 
 void main() {
   group('TaskDetailScreen', () {
+    testWidgets('localizes detail and editing while keeping user text', (
+      tester,
+    ) async {
+      final task = _makeTask();
+      await tester.pumpWidget(
+        _buildSubject(
+          task: task,
+          controller: TaskController(repository: _FakeRepo()),
+          locale: const Locale('es'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Detalle de tarea'), findsOneWidget);
+      expect(find.text('Task title'), findsOneWidget);
+      expect(find.text('Prioridad: Media'), findsOneWidget);
+      await tester.tap(find.text('Editar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Editar tarea'), findsOneWidget);
+      expect(find.text('Guardar cambios'), findsOneWidget);
+    });
     testWidgets(
       'shows task title, description, priority and completion state',
       (tester) async {

@@ -20,6 +20,7 @@ import 'package:nuvora/features/tasks/application/controllers/task_provider.dart
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 Widget _app({
   required Future<List<Task>> Function() loadTasks,
@@ -29,6 +30,7 @@ Widget _app({
   List<Category> categories = const [],
   VoidCallback? onOpenTasks,
   VoidCallback? onOpenCalendar,
+  Locale locale = const Locale('en'),
 }) {
   final reminderLoader = loadReminders ?? () async => <Reminder>[];
   return ProviderScope(
@@ -43,6 +45,9 @@ Widget _app({
       ),
     ],
     child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: AppTheme.light(),
       home: InsightsScreen(
         onOpenTasks: onOpenTasks,
@@ -53,6 +58,70 @@ Widget _app({
 }
 
 void main() {
+  testWidgets('changes metrics and dynamic recommendations immediately', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final tasks = [
+      for (var index = 0; index < 5; index++)
+        Task(
+          id: '$index',
+          title: 'User task $index',
+          createdAt: now,
+          isCompleted: false,
+          priority: Priority.medium,
+          repeatType: RepeatType.none,
+        ),
+    ];
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => tasks,
+        loadNotes: () async => [],
+        locale: const Locale('es'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Métricas de productividad'), findsOneWidget);
+    expect(find.text('Revisa tus tareas pendientes'), findsOneWidget);
+    expect(find.textContaining('Sin categoría'), findsWidgets);
+
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => tasks,
+        loadNotes: () async => [],
+        locale: const Locale('en'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Productivity metrics'), findsOneWidget);
+    expect(find.text('Review your pending tasks'), findsOneWidget);
+    expect(find.text('Revisa tus tareas pendientes'), findsNothing);
+  });
+
+  testWidgets('historical period controls use Spanish labels', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        loadTasks: () async => [],
+        loadNotes: () async => [],
+        locale: const Locale('es'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Instantáneas históricas'), findsOneWidget);
+    expect(find.text('Recomendaciones'), findsOneWidget);
+    expect(
+      find.text(
+        'No hay suficientes datos actuales de tareas o recordatorios para sugerir una acción.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Semana'), findsOneWidget);
+    expect(find.byTooltip('día anterior'), findsOneWidget);
+    expect(
+      find.text('No hay instantáneas registradas para este periodo.'),
+      findsWidgets,
+    );
+  });
   testWidgets('keeps insights loading until task data is available', (
     tester,
   ) async {
@@ -70,6 +139,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Your productivity journey starts here'), findsOneWidget);
+    expect(find.text('Recommendations'), findsOneWidget);
+    expect(
+      find.text(
+        'There is not enough current task or reminder data to suggest an action.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('waits for reminders before calculating insights', (

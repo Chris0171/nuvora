@@ -4,12 +4,18 @@ import 'package:nuvora/core/theme/app_spacing.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/animated_nav_item.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class AppNavigationDestination {
-  const AppNavigationDestination({required this.icon, required this.label});
+  const AppNavigationDestination({
+    required this.icon,
+    required this.label,
+    this.id,
+  });
 
   final IconData icon;
   final String label;
+  final String? id;
 }
 
 class AppNavigationBar extends StatelessWidget {
@@ -34,6 +40,7 @@ class AppNavigationBar extends StatelessWidget {
         ? AppSpacing.sm
         : AppResponsive.pagePadding(context);
     final activeLabel = destinations[selectedIndex].label;
+    final activeId = destinations[selectedIndex].id ?? activeLabel;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -70,7 +77,7 @@ class AppNavigationBar extends StatelessWidget {
                     Expanded(
                       child: AnimatedNavItem(
                         key: ValueKey(
-                          'navigation-destination-${destinations[index].label}',
+                          'navigation-destination-${destinations[index].id ?? destinations[index].label}',
                         ),
                         icon: destinations[index].icon,
                         label: destinations[index].label,
@@ -82,7 +89,7 @@ class AppNavigationBar extends StatelessWidget {
                     child: AnimatedNavItem(
                       key: const ValueKey('navigation-destination-more'),
                       icon: Icons.more_horiz_rounded,
-                      label: 'More',
+                      label: AppLocalizations.of(context)!.navigationMore,
                       selected: selectedIndex >= 3,
                       onTap: () => _showMore(context),
                     ),
@@ -114,7 +121,7 @@ class AppNavigationBar extends StatelessWidget {
                   ),
                 ),
                 child: SizedBox(
-                  key: ValueKey('active-navigation-label-$activeLabel'),
+                  key: ValueKey('active-navigation-label-$activeId'),
                   width: double.infinity,
                   child: Text(
                     activeLabel,
@@ -183,7 +190,9 @@ class AppNavigationBar extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            'More sections',
+                            AppLocalizations.of(
+                              sheetContext,
+                            )!.navigationMoreSections,
                             key: const ValueKey('more-navigation-title'),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w700,
@@ -191,7 +200,9 @@ class AppNavigationBar extends StatelessWidget {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Close sections',
+                          tooltip: AppLocalizations.of(
+                            sheetContext,
+                          )!.navigationCloseSections,
                           onPressed: () => Navigator.of(sheetContext).pop(),
                           icon: const Icon(Icons.close),
                         ),

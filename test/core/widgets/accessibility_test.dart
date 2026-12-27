@@ -7,6 +7,7 @@ import 'package:nuvora/core/widgets/animated_nav_item.dart';
 import 'package:nuvora/core/widgets/app_icon_action_button.dart';
 import 'package:nuvora/core/widgets/app_navigation_bar.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 double _contrastRatio(Color first, Color second) {
   final luminances = [first.computeLuminance(), second.computeLuminance()]
@@ -50,6 +51,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.light(),
           home: Builder(
             builder: (context) => MediaQuery(

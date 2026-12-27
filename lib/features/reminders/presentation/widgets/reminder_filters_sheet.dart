@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/features/reminders/application/reminder_filters.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class ReminderFiltersSheet extends StatefulWidget {
   const ReminderFiltersSheet({super.key, required this.initialFilters});
@@ -31,6 +32,7 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
@@ -50,12 +52,12 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Filter reminders',
+                            strings.remindersFilterTitle,
                             style: AppTypography.headlineMedium,
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Close filters',
+                          tooltip: strings.notesCloseFilters,
                           onPressed: () => Navigator.pop(context),
                           icon: const Icon(Icons.close),
                         ),
@@ -66,7 +68,9 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
                       key: const ValueKey('reminder-filter-status'),
                       initialValue: _status,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Status'),
+                      decoration: InputDecoration(
+                        labelText: strings.remindersStatus,
+                      ),
                       items: ReminderStatusFilter.values
                           .map(
                             (value) => DropdownMenuItem(
@@ -84,7 +88,9 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
                       key: const ValueKey('reminder-filter-date'),
                       initialValue: _date,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Date'),
+                      decoration: InputDecoration(
+                        labelText: strings.remindersDate,
+                      ),
                       items: ReminderDateFilter.values
                           .map(
                             (value) => DropdownMenuItem(
@@ -118,11 +124,13 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
                       key: const ValueKey('reminder-filter-type'),
                       initialValue: _type?.name ?? 'all',
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Type'),
+                      decoration: InputDecoration(
+                        labelText: strings.remindersType,
+                      ),
                       items: [
-                        const DropdownMenuItem<String>(
+                        DropdownMenuItem<String>(
                           value: 'all',
-                          child: Text('All types'),
+                          child: Text(strings.remindersAllTypes),
                         ),
                         ...ReminderType.values.map(
                           (value) => DropdownMenuItem<String>(
@@ -149,7 +157,7 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
                         TextButton(
                           key: const ValueKey('reminder-filter-clear-all'),
                           onPressed: _clearDraft,
-                          child: const Text('Clear all'),
+                          child: Text(strings.clearAll),
                         ),
                         FilledButton(
                           key: const ValueKey('reminder-filter-apply'),
@@ -165,7 +173,7 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
                               ),
                             );
                           },
-                          child: const Text('Show results'),
+                          child: Text(strings.showResults),
                         ),
                       ],
                     ),
@@ -220,39 +228,43 @@ class _ReminderFiltersSheetState extends State<ReminderFiltersSheet> {
 
   String _customRangeLabel() {
     if (_customStartDate == null || _customEndDate == null) {
-      return 'Choose date range';
+      return AppLocalizations.of(context)!.chooseDateRange;
     }
     return '${_formatDate(_customStartDate!)} – ${_formatDate(_customEndDate!)}';
   }
 
   String _formatDate(DateTime date) {
-    return '${date.day.toString().padLeft(2, '0')}/'
-        '${date.month.toString().padLeft(2, '0')}/${date.year}';
+    return MaterialLocalizations.of(context).formatShortDate(date);
   }
 
   String _statusLabel(ReminderStatusFilter value) {
+    final strings = AppLocalizations.of(context)!;
     return switch (value) {
-      ReminderStatusFilter.all => 'All',
-      ReminderStatusFilter.active => 'Active',
-      ReminderStatusFilter.inactive => 'Inactive',
+      ReminderStatusFilter.all => strings.remindersAll,
+      ReminderStatusFilter.active => strings.remindersActive,
+      ReminderStatusFilter.inactive => strings.remindersInactiveFilter,
     };
   }
 
   String _dateLabel(ReminderDateFilter value) {
+    final strings = AppLocalizations.of(context)!;
     return switch (value) {
-      ReminderDateFilter.any => 'Any date',
-      ReminderDateFilter.today => 'Today',
-      ReminderDateFilter.tomorrow => 'Tomorrow',
-      ReminderDateFilter.thisWeek => 'This week',
-      ReminderDateFilter.next7Days => 'Next 7 days',
-      ReminderDateFilter.thisMonth => 'This month',
-      ReminderDateFilter.overdue => 'Past due',
-      ReminderDateFilter.custom => 'Custom range',
+      ReminderDateFilter.any => strings.notesAnyDate,
+      ReminderDateFilter.today => strings.notesToday,
+      ReminderDateFilter.tomorrow => strings.remindersTomorrow,
+      ReminderDateFilter.thisWeek => strings.remindersThisWeek,
+      ReminderDateFilter.next7Days => strings.remindersNext7Days,
+      ReminderDateFilter.thisMonth => strings.notesThisMonth,
+      ReminderDateFilter.overdue => strings.remindersPastDue,
+      ReminderDateFilter.custom => strings.notesCustomRange,
     };
   }
 
   String _typeLabel(ReminderType value) {
-    final name = value.name;
-    return '${name[0].toUpperCase()}${name.substring(1)}';
+    final strings = AppLocalizations.of(context)!;
+    return switch (value) {
+      ReminderType.task => strings.remindersTask,
+      ReminderType.note => strings.remindersNote,
+    };
   }
 }

@@ -6,6 +6,7 @@ import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class FirstTaskScreen extends StatefulWidget {
   const FirstTaskScreen({
@@ -61,7 +62,7 @@ class _FirstTaskScreenState extends State<FirstTaskScreen> {
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          'Could not recover the task. Please try again.',
+          AppLocalizations.of(context)!.onboardingTaskRecoveryError,
         );
       }
     } finally {
@@ -71,6 +72,7 @@ class _FirstTaskScreenState extends State<FirstTaskScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return Scaffold(
       body: SafeArea(
         child: AppResponsiveFormScrollView(
@@ -84,18 +86,17 @@ class _FirstTaskScreenState extends State<FirstTaskScreen> {
                   Icons.task_alt_outlined,
                   size: 48,
                   color: context.appPrimary,
-                  semanticLabel: 'Tasks',
+                  semanticLabel: strings.navigationTasks,
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
-                  'Start with one task',
+                  strings.onboardingFirstTaskTitle,
                   textAlign: TextAlign.center,
                   style: AppTypography.displaySmall,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  'Welcome to Nuvora. Add one task to keep your next '
-                  'step clear and easy to find.',
+                  strings.onboardingFirstTaskDescription,
                   textAlign: TextAlign.center,
                   style: AppTypography.bodyMedium.copyWith(
                     color: context.appTextSecondary,
@@ -111,14 +112,14 @@ class _FirstTaskScreenState extends State<FirstTaskScreen> {
                   ),
                   label: Text(
                     widget.initialTaskCreated
-                        ? 'Continue'
-                        : 'Create my first task',
+                        ? strings.onboardingContinue
+                        : strings.onboardingCreateFirstTask,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextButton(
                   onPressed: _busy ? null : _finish,
-                  child: const Text('Skip for now'),
+                  child: Text(strings.onboardingSkipForNow),
                 ),
               ],
             ),

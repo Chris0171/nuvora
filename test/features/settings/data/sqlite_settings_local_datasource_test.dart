@@ -29,7 +29,7 @@ void main() {
     expect(settings.themePreference, ThemePreference.system);
     expect(settings.accentColor, AccentColorPreference.blue);
     expect(settings.notificationsEnabled, isTrue);
-    expect(settings.language, 'en');
+    expect(settings.language, 'es');
     expect(settings.hasCompletedOnboarding, isFalse);
     expect(settings.userGoal, isNull);
     expect(settings.firstWeekStartDate, isNull);
@@ -197,6 +197,38 @@ void main() {
       await directory.delete(recursive: true);
     }
   });
+
+  test(
+    'new settings default to Spanish and an English choice survives reopening',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'nuvora_language_',
+      );
+      final path = p.join(directory.path, 'settings.db');
+      final first = SQLiteSettingsLocalDataSource(databasePath: path);
+      final defaults = await first.getSettings();
+      expect(defaults.language, 'es');
+      await first.saveSettings(
+        defaults.copyWith(
+          language: 'en',
+          themePreference: ThemePreference.dark,
+          accentColor: AccentColorPreference.violet,
+        ),
+      );
+      await (await first.db).close();
+      final reopened = SQLiteSettingsLocalDataSource(databasePath: path);
+      try {
+        final settings = await reopened.getSettings();
+        expect(settings.language, 'en');
+        expect(settings.themePreference, ThemePreference.dark);
+        expect(settings.accentColor, AccentColorPreference.violet);
+      } finally {
+        await (await reopened.db).close();
+        await databaseFactoryFfi.deleteDatabase(path);
+        await directory.delete();
+      }
+    },
+  );
 
   test('upgrades existing settings while preserving legacy values', () async {
     final directory = await Directory.systemTemp.createTemp(

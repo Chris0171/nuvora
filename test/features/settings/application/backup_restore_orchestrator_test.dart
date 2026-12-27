@@ -34,6 +34,7 @@ import 'package:nuvora/features/tasks/application/controllers/task_provider.dart
 import 'package:nuvora/features/tasks/data/datasources/sqlite_category_datasource.dart';
 import 'package:nuvora/features/tasks/data/datasources/sqlite_task_datasource.dart';
 import 'package:nuvora/features/tasks/data/repositories/task_repository_impl.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/notification_service.dart';
 import 'package:nuvora/services/permission_service.dart';
 import 'package:path/path.dart' as p;
@@ -351,7 +352,12 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: const MaterialApp(home: SettingsScreen()),
+            child: const MaterialApp(
+              locale: Locale('en'),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: SettingsScreen(),
+            ),
           ),
         );
         await tester.pump(const Duration(seconds: 1));
@@ -368,8 +374,8 @@ void main() {
         await tester.tap(button);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.text('tasks: 1'), findsOneWidget);
-        expect(find.text('reminders: 2'), findsOneWidget);
+        expect(find.text('Tasks: 1'), findsOneWidget);
+        expect(find.text('Reminders: 2'), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey('settings-confirm-restore')),
         );
@@ -419,7 +425,12 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: SettingsScreen()),
+          child: const MaterialApp(
+            locale: Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: SettingsScreen(),
+          ),
         ),
       );
       await tester.pump(const Duration(seconds: 1));

@@ -23,6 +23,7 @@ import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class _UnusedTaskRepository extends Fake implements TaskRepository {}
 
@@ -103,7 +104,13 @@ Widget _app(
       ),
       categoriesProvider.overrideWith((ref) async => <Category>[]),
     ],
-    child: MaterialApp(theme: theme, home: const GlobalSearchScreen()),
+    child: MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: theme,
+      home: const GlobalSearchScreen(),
+    ),
   );
 }
 

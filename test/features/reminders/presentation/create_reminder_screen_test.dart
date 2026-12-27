@@ -9,6 +9,7 @@ import 'package:nuvora/features/reminders/data/datasources/sqlite_reminder_datas
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/domain/repositories/reminder_repository.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/notification_service.dart';
 import 'package:nuvora/services/permission_service.dart';
 
@@ -83,8 +84,12 @@ Widget _buildSubject({
   required _FakeReminderRepository fakeRepository,
   Reminder? initialReminder,
   String? relatedItemId,
+  Locale locale = const Locale('en'),
 }) {
   return MaterialApp(
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     home: ProviderScope(
       overrides: [
         reminderRepositoryProvider.overrideWithValue(fakeRepository),
@@ -118,6 +123,19 @@ void main() {
         .setMockMethodCallHandler(timeZoneChannel, null);
   });
   group('CreateReminderScreen', () {
+    testWidgets('Spanish reminder form localizes validation', (tester) async {
+      await tester.pumpWidget(
+        _buildSubject(
+          fakeRepository: _FakeReminderRepository([]),
+          locale: const Locale('es'),
+        ),
+      );
+      expect(find.text('Crear recordatorio'), findsWidgets);
+      await tester.ensureVisible(find.byType(ElevatedButton));
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+      expect(find.text('El título es obligatorio'), findsOneWidget);
+    });
     testWidgets('renders all form fields', (tester) async {
       final repo = _FakeReminderRepository([]);
       await tester.pumpWidget(_buildSubject(fakeRepository: repo));

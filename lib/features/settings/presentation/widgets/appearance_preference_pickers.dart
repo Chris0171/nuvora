@@ -4,21 +4,27 @@ import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
-String themePreferenceLabel(ThemePreference preference) => switch (preference) {
-  ThemePreference.system => 'System',
-  ThemePreference.light => 'Light',
-  ThemePreference.dark => 'Dark',
+String themePreferenceLabel(
+  AppLocalizations strings,
+  ThemePreference preference,
+) => switch (preference) {
+  ThemePreference.system => strings.appearanceThemeSystem,
+  ThemePreference.light => strings.appearanceThemeLight,
+  ThemePreference.dark => strings.appearanceThemeDark,
 };
 
-String accentColorLabel(AccentColorPreference preference) =>
-    switch (preference) {
-      AccentColorPreference.indigo => 'Indigo',
-      AccentColorPreference.blue => 'Blue',
-      AccentColorPreference.teal => 'Teal',
-      AccentColorPreference.violet => 'Violet',
-      AccentColorPreference.rose => 'Rose',
-    };
+String accentColorLabel(
+  AppLocalizations strings,
+  AccentColorPreference preference,
+) => switch (preference) {
+  AccentColorPreference.indigo => strings.appearanceAccentIndigo,
+  AccentColorPreference.blue => strings.appearanceAccentBlue,
+  AccentColorPreference.teal => strings.appearanceAccentTeal,
+  AccentColorPreference.violet => strings.appearanceAccentViolet,
+  AccentColorPreference.rose => strings.appearanceAccentRose,
+};
 
 class _PreferenceLoadError extends StatelessWidget {
   const _PreferenceLoadError({
@@ -46,20 +52,21 @@ class AccentColorPicker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = AppLocalizations.of(context)!;
     final settings = ref.watch(userSettingsProvider);
     final current = settings.valueOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Accent color', style: AppTypography.bodyMedium),
+        Text(strings.appearanceAccent, style: AppTypography.bodyMedium),
         const SizedBox(height: AppSpacing.sm),
         if (current == null)
           settings.when(
             data: (_) => const SizedBox.shrink(),
             loading: () => const LinearProgressIndicator(),
             error: (error, stackTrace) => _PreferenceLoadError(
-              message: 'Accent color is unavailable.',
-              label: 'Retry accent color',
+              message: strings.appearanceAccentUnavailable,
+              label: strings.appearanceAccentRetry,
               onRetry: () => ref.invalidate(userSettingsProvider),
             ),
           )
@@ -74,7 +81,7 @@ class AccentColorPicker extends ConsumerWidget {
                   radius: 8,
                   backgroundColor: Color(preference.seedColorValue),
                 ),
-                label: Text(accentColorLabel(preference)),
+                label: Text(accentColorLabel(strings, preference)),
                 selected: current.accentColor == preference,
                 onSelected: settings.isLoading
                     ? null
@@ -88,7 +95,9 @@ class AccentColorPicker extends ConsumerWidget {
                           if (context.mounted) {
                             AppFeedback.showSnackBar(
                               context,
-                              'Could not save accent color.',
+                              AppLocalizations.of(
+                                context,
+                              )!.appearanceAccentSaveError,
                             );
                           }
                         }
@@ -106,20 +115,21 @@ class ThemePreferencePicker extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = AppLocalizations.of(context)!;
     final settings = ref.watch(userSettingsProvider);
     final current = settings.valueOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Theme', style: AppTypography.bodyMedium),
+        Text(strings.appearanceTheme, style: AppTypography.bodyMedium),
         const SizedBox(height: AppSpacing.sm),
         if (current == null)
           settings.when(
             data: (_) => const SizedBox.shrink(),
             loading: () => const LinearProgressIndicator(),
             error: (error, stackTrace) => _PreferenceLoadError(
-              message: 'Theme preference is unavailable.',
-              label: 'Retry theme',
+              message: strings.appearanceThemeUnavailable,
+              label: strings.appearanceThemeRetry,
               onRetry: () => ref.invalidate(userSettingsProvider),
             ),
           )
@@ -128,16 +138,19 @@ class ThemePreferencePicker extends ConsumerWidget {
             width: double.infinity,
             child: SegmentedButton<ThemePreference>(
               key: const ValueKey('settings-theme-preference'),
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: ThemePreference.system,
-                  label: Text('System'),
+                  label: Text(strings.appearanceThemeSystem),
                 ),
                 ButtonSegment(
                   value: ThemePreference.light,
-                  label: Text('Light'),
+                  label: Text(strings.appearanceThemeLight),
                 ),
-                ButtonSegment(value: ThemePreference.dark, label: Text('Dark')),
+                ButtonSegment(
+                  value: ThemePreference.dark,
+                  label: Text(strings.appearanceThemeDark),
+                ),
               ],
               selected: {current.themePreference},
               onSelectionChanged: settings.isLoading
@@ -151,7 +164,9 @@ class ThemePreferencePicker extends ConsumerWidget {
                         if (context.mounted) {
                           AppFeedback.showSnackBar(
                             context,
-                            'Could not save theme preference.',
+                            AppLocalizations.of(
+                              context,
+                            )!.appearanceThemeSaveError,
                           );
                         }
                       }

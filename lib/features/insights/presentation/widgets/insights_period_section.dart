@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/features/insights/application/controllers/insights_period_provider.dart';
 import 'package:nuvora/features/insights/domain/entities/analytics_period.dart';
 import 'package:nuvora/features/insights/domain/entities/insights_period_result.dart';
+import 'package:nuvora/features/insights/presentation/widgets/productivity_metrics_section.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class InsightsPeriodSection extends ConsumerWidget {
   const InsightsPeriodSection({super.key});
@@ -16,6 +19,7 @@ class InsightsPeriodSection extends ConsumerWidget {
     final result = ref.watch(insightsPeriodResultProvider);
     final periodController = ref.read(selectedInsightsPeriodProvider.notifier);
     final localizations = MaterialLocalizations.of(context);
+    final strings = AppLocalizations.of(context)!;
     final isCurrent = period.isCurrentPeriod();
 
     return Container(
@@ -29,14 +33,14 @@ class InsightsPeriodSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Historical snapshots', style: AppTypography.headlineSmall),
+          Text(strings.insightsHistorical, style: AppTypography.headlineSmall),
           const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: AnalyticsPeriodType.values.map((type) {
               return ChoiceChip(
-                label: Text(_periodTypeLabel(type)),
+                label: Text(_periodTypeLabel(strings, type)),
                 selected: period.type == type,
                 onSelected: (_) {
                   periodController.state = AnalyticsPeriod(
@@ -51,8 +55,9 @@ class InsightsPeriodSection extends ConsumerWidget {
           Row(
             children: [
               IconButton(
-                tooltip:
-                    'Previous ${_periodTypeLabel(period.type).toLowerCase()}',
+                tooltip: strings.insightsPreviousPeriod(
+                  _periodTypeLabel(strings, period.type).toLowerCase(),
+                ),
                 onPressed: () => periodController.state = period.shift(-1),
                 icon: const Icon(Icons.chevron_left),
               ),
@@ -64,7 +69,9 @@ class InsightsPeriodSection extends ConsumerWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Next ${_periodTypeLabel(period.type).toLowerCase()}',
+                tooltip: strings.insightsNextPeriod(
+                  _periodTypeLabel(strings, period.type).toLowerCase(),
+                ),
                 onPressed: period.canNavigateForward()
                     ? () => periodController.state = period.shift(1)
                     : null,
@@ -85,18 +92,20 @@ class InsightsPeriodSection extends ConsumerWidget {
                     },
               child: Text(
                 period.type == AnalyticsPeriodType.day
-                    ? 'Today'
-                    : 'Current ${_periodTypeLabel(period.type).toLowerCase()}',
+                    ? strings.notesToday
+                    : strings.insightsCurrentPeriod(
+                        _periodTypeLabel(strings, period.type).toLowerCase(),
+                      ),
               ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           result.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+            loading: () => Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Center(
                 child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading historical insights',
+                  semanticsLabel: strings.insightsLoadingHistory,
                 ),
               ),
             ),
@@ -119,6 +128,7 @@ class _PeriodSnapshotSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     if (result.coverage == InsightsPeriodCoverage.noData) {
       return Container(
         width: double.infinity,
@@ -128,7 +138,7 @@ class _PeriodSnapshotSummary extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: Text(
-          'No snapshots recorded for this period.',
+          strings.insightsNoSnapshots,
           style: AppTypography.bodyMedium.copyWith(
             color: context.appTextSecondary,
           ),
@@ -140,7 +150,10 @@ class _PeriodSnapshotSummary extends StatelessWidget {
     final partial = result.coverage == InsightsPeriodCoverage.partial;
     final availableDays = result.availableSnapshotCount;
     final expectedDays = result.expectedSnapshotCount;
-    final dayLabel = expectedDays == 1 ? 'day' : 'days';
+    final date = DateTime.parse(latest.periodDate);
+    final formattedDate = DateFormat.yMMMd(
+      Localizations.localeOf(context).toString(),
+    ).format(date);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,7 +168,9 @@ class _PeriodSnapshotSummary extends StatelessWidget {
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
-                partial ? 'Partial data' : 'Complete daily coverage',
+                partial
+                    ? strings.insightsPartialData
+                    : strings.insightsCompleteCoverage,
                 style: AppTypography.labelLarge,
               ),
             ),
@@ -163,52 +178,58 @@ class _PeriodSnapshotSummary extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          '$availableDays of $expectedDays $dayLabel with snapshots.',
+          strings.insightsSnapshotCoverage(expectedDays, availableDays),
           style: AppTypography.bodySmall.copyWith(
             color: context.appTextSecondary,
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Latest recorded state · ${latest.periodDate}',
+          strings.insightsLatestState(formattedDate),
           style: AppTypography.labelLarge,
         ),
         const SizedBox(height: AppSpacing.sm),
-        _SnapshotMetricRow(label: 'Tasks', value: '${latest.totalTasks}'),
         _SnapshotMetricRow(
-          label: 'Completed tasks',
-          value: '${latest.completedTasks}',
+          label: strings.navigationTasks,
+          value: insightsInteger(context, latest.totalTasks),
         ),
         _SnapshotMetricRow(
-          label: 'Pending tasks',
-          value: '${latest.pendingTasks}',
+          label: strings.insightsCompletedTasks,
+          value: insightsInteger(context, latest.completedTasks),
         ),
         _SnapshotMetricRow(
-          label: 'Completion rate',
+          label: strings.insightsPendingTasks,
+          value: insightsInteger(context, latest.pendingTasks),
+        ),
+        _SnapshotMetricRow(
+          label: strings.insightsCompletionRate,
           value: latest.totalTasks == 0
-              ? 'Not available'
+              ? strings.insightsNotAvailable
               : '${(latest.completionRate * 100).round()}%',
         ),
         _SnapshotMetricRow(
-          label: 'Productivity score',
+          label: strings.insightsProductivityScore,
           value: '${latest.productivityScore}/100',
         ),
-        _SnapshotMetricRow(label: 'Notes', value: '${latest.totalNotes}'),
         _SnapshotMetricRow(
-          label: 'Active reminders',
-          value: '${latest.activeReminders}/${latest.totalReminders}',
+          label: strings.navigationNotes,
+          value: insightsInteger(context, latest.totalNotes),
+        ),
+        _SnapshotMetricRow(
+          label: strings.insightsActiveReminders,
+          value:
+              '${insightsInteger(context, latest.activeReminders)}/${insightsInteger(context, latest.totalReminders)}',
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Showing the last snapshot in this period; metrics are not summed.',
+          strings.insightsLatestOnly,
           style: AppTypography.bodySmall.copyWith(
             color: context.appTextSecondary,
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          'Task totals include archived tasks and describe saved state, not '
-          'completions during this period.',
+          strings.insightsTaskStateDisclaimer,
           style: AppTypography.bodySmall.copyWith(
             color: context.appTextSecondary,
           ),
@@ -256,26 +277,26 @@ class _PeriodError extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'Could not load snapshots for this period.',
+            AppLocalizations.of(context)!.insightsSnapshotsError,
             style: AppTypography.bodyMedium.copyWith(color: context.appError),
           ),
         ),
         TextButton.icon(
           onPressed: onRetry,
           icon: const Icon(Icons.refresh),
-          label: const Text('Retry'),
+          label: Text(AppLocalizations.of(context)!.retry),
         ),
       ],
     );
   }
 }
 
-String _periodTypeLabel(AnalyticsPeriodType type) {
+String _periodTypeLabel(AppLocalizations strings, AnalyticsPeriodType type) {
   return switch (type) {
-    AnalyticsPeriodType.day => 'Day',
-    AnalyticsPeriodType.week => 'Week',
-    AnalyticsPeriodType.month => 'Month',
-    AnalyticsPeriodType.year => 'Year',
+    AnalyticsPeriodType.day => strings.calendarDay,
+    AnalyticsPeriodType.week => strings.calendarWeek,
+    AnalyticsPeriodType.month => strings.calendarMonth,
+    AnalyticsPeriodType.year => strings.insightsYear,
   };
 }
 

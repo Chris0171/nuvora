@@ -8,6 +8,7 @@ import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
 import 'package:nuvora/features/settings/presentation/widgets/appearance_preference_pickers.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class _Repository implements SettingsRepository {
   UserSettings settings = const UserSettings(hasCompletedOnboarding: true);
@@ -33,6 +34,9 @@ void main() {
       ProviderScope(
         overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: themeMode,
@@ -96,6 +100,50 @@ void main() {
     expect(repository.settings.userGoal, isNull);
   });
 
+  testWidgets('translates validation without losing the user draft', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    Widget app(Locale locale) => ProviderScope(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: SingleChildScrollView(child: UserGoalPicker()),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(app(const Locale('en')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other'));
+    await tester.pumpAndSettle();
+    final draft = 'A' * 121;
+    await tester.enterText(find.byType(TextFormField), draft);
+    await tester.tap(find.text('Save goal description'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use at most 120 characters.'), findsOneWidget);
+
+    await tester.pumpWidget(app(const Locale('es')));
+    await tester.pumpAndSettle();
+    expect(find.text('Usa como máximo 120 caracteres.'), findsOneWidget);
+    expect(
+      tester
+              .widget<TextFormField>(find.byType(TextFormField))
+              .controller
+              ?.text ??
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .controller
+              .text,
+      draft,
+    );
+    expect(repository.settings.userGoal?.goal, UserGoal.other);
+    expect(repository.settings.userGoal?.customDescription, isNull);
+  });
+
   testWidgets('supports dark mode, large text and narrow screens', (
     tester,
   ) async {
@@ -124,6 +172,9 @@ void main() {
       ProviderScope(
         overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: SingleChildScrollView(
               child: Column(
@@ -155,6 +206,9 @@ void main() {
       ProviderScope(
         overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
         child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: MediaQuery(
             data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
             child: Scaffold(
@@ -170,5 +224,38 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('appearance controls change language and retain preferences', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    Widget app(Locale locale) => ProviderScope(
+      overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [AccentColorPicker(), ThemePreferencePicker()],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(const Locale('en')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dark'), findsOneWidget);
+    await tester.pumpWidget(app(const Locale('es')));
+    await tester.pumpAndSettle();
+    expect(find.text('Color de acento'), findsOneWidget);
+    await tester.tap(find.text('Rosa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oscuro'));
+    await tester.pumpAndSettle();
+    expect(repository.settings.accentColor, AccentColorPreference.rose);
+    expect(repository.settings.themePreference, ThemePreference.dark);
   });
 }

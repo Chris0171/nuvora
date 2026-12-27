@@ -11,6 +11,7 @@ import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_navigation_bar.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/shell_container.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -27,19 +28,6 @@ class _AppShellState extends State<AppShell> {
   static const _tasksDestinationIndex = 1;
   static const _insightsDestinationIndex = 3;
   static const _calendarDestinationIndex = 4;
-
-  static const _destinations = [
-    AppNavigationDestination(icon: Icons.home_outlined, label: 'Home'),
-    AppNavigationDestination(icon: Icons.check_circle_outline, label: 'Tasks'),
-    AppNavigationDestination(icon: Icons.note_outlined, label: 'Notes'),
-    AppNavigationDestination(icon: Icons.insights_outlined, label: 'Insights'),
-    AppNavigationDestination(
-      icon: Icons.calendar_month_outlined,
-      label: 'Calendar',
-    ),
-    AppNavigationDestination(icon: Icons.settings_outlined, label: 'Settings'),
-    AppNavigationDestination(icon: Icons.search_rounded, label: 'Search'),
-  ];
 
   int _selectedIndex = 0;
   int _calendarRevision = 0;
@@ -87,6 +75,44 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final destinations = [
+      AppNavigationDestination(
+        icon: Icons.home_outlined,
+        id: 'Home',
+        label: strings.navigationHome,
+      ),
+      AppNavigationDestination(
+        icon: Icons.check_circle_outline,
+        id: 'Tasks',
+        label: strings.navigationTasks,
+      ),
+      AppNavigationDestination(
+        icon: Icons.note_outlined,
+        id: 'Notes',
+        label: strings.navigationNotes,
+      ),
+      AppNavigationDestination(
+        icon: Icons.insights_outlined,
+        id: 'Insights',
+        label: strings.navigationInsights,
+      ),
+      AppNavigationDestination(
+        icon: Icons.calendar_month_outlined,
+        id: 'Calendar',
+        label: strings.navigationCalendar,
+      ),
+      AppNavigationDestination(
+        icon: Icons.settings_outlined,
+        id: 'Settings',
+        label: strings.navigationSettings,
+      ),
+      AppNavigationDestination(
+        icon: Icons.search_rounded,
+        id: 'Search',
+        label: strings.navigationSearch,
+      ),
+    ];
     return ShellContainer(
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -102,7 +128,7 @@ class _AppShellState extends State<AppShell> {
                   AppNavigationRail(
                     selectedIndex: _selectedIndex,
                     onDestinationSelected: _selectDestination,
-                    destinations: _destinations,
+                    destinations: destinations,
                   ),
                 Expanded(
                   child: Column(
@@ -130,7 +156,7 @@ class _AppShellState extends State<AppShell> {
                           child: AppNavigationBar(
                             selectedIndex: _selectedIndex,
                             onDestinationSelected: _selectDestination,
-                            destinations: _destinations,
+                            destinations: destinations,
                           ),
                         ),
                     ],

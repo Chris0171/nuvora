@@ -8,6 +8,7 @@ import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/notes/domain/entities/note.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class CreateNoteScreen extends ConsumerStatefulWidget {
   const CreateNoteScreen({super.key, this.initialNote});
@@ -94,14 +95,19 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
       ref.invalidate(archivedNotesProvider);
       ref.invalidate(allNotesProvider);
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Data changed. Open the note again.');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.notesStale,
+        );
         Navigator.of(context).pop(false);
       }
     } catch (_) {
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          _isEdit ? 'Could not update note' : 'Could not save note',
+          _isEdit
+              ? AppLocalizations.of(context)!.notesUpdateError
+              : AppLocalizations.of(context)!.notesSaveError,
         );
       }
     } finally {
@@ -111,9 +117,10 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEdit ? 'Edit Note' : 'New Note'),
+        title: Text(_isEdit ? strings.notesEdit : strings.notesNew),
         titleTextStyle: AppTypography.headlineLarge,
         actions: [
           if (_isEdit)
@@ -122,13 +129,15 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
                 _isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
               ),
               color: context.appTextSecondary,
-              tooltip: _isArchived ? 'Unarchive note' : 'Archive note',
+              tooltip: _isArchived
+                  ? strings.notesUnarchive
+                  : strings.notesArchive,
               onPressed: () => setState(() => _isArchived = !_isArchived),
             ),
           IconButton(
             icon: Icon(_isPinned ? Icons.push_pin : Icons.push_pin_outlined),
             color: _isPinned ? context.appWarning : context.appTextSecondary,
-            tooltip: _isPinned ? 'Unpin note' : 'Pin note',
+            tooltip: _isPinned ? strings.notesUnpin : strings.notesPin,
             onPressed: () => setState(() => _isPinned = !_isPinned),
           ),
         ],
@@ -144,7 +153,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
                 // Title Field
                 ExcludeSemantics(
                   child: Text(
-                    'Title',
+                    strings.notesTitleField,
                     style: AppTypography.labelLarge.copyWith(
                       color: context.appTextPrimary,
                     ),
@@ -152,17 +161,17 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
-                  label: 'Title',
+                  label: strings.notesTitleField,
                   child: TextFormField(
                     controller: _titleController,
                     decoration: InputDecoration(
-                      hintText: 'Enter note title',
+                      hintText: strings.notesTitleHint,
                       prefixIcon: Icon(Icons.title, color: context.appPrimary),
                     ),
                     style: AppTypography.bodyMedium,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Title is required';
+                        return strings.notesTitleRequired;
                       }
                       return null;
                     },
@@ -172,7 +181,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
                 // Content Field
                 ExcludeSemantics(
                   child: Text(
-                    'Content',
+                    strings.notesContentField,
                     style: AppTypography.labelLarge.copyWith(
                       color: context.appTextPrimary,
                     ),
@@ -180,13 +189,13 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
-                  label: 'Content',
+                  label: strings.notesContentField,
                   child: TextFormField(
                     controller: _contentController,
                     minLines: 5,
                     maxLines: 15,
                     decoration: InputDecoration(
-                      hintText: 'Write your note...',
+                      hintText: strings.notesContentHint,
                       prefixIcon: Icon(
                         Icons.description,
                         color: context.appPrimary,
@@ -196,7 +205,7 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
                     style: AppTypography.bodyMedium,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Content is required';
+                        return strings.notesContentRequired;
                       }
                       return null;
                     },
@@ -236,7 +245,9 @@ class _CreateNoteScreenState extends ConsumerState<CreateNoteScreen> {
                                     ? 'note-update-label'
                                     : 'note-create-label',
                               ),
-                              _isEdit ? 'Update Note' : 'Create Note',
+                              _isEdit
+                                  ? strings.notesUpdate
+                                  : strings.notesCreate,
                               style: AppTypography.labelLarge,
                             ),
                     ),

@@ -8,8 +8,11 @@ import 'package:nuvora/features/insights/application/controllers/insights_period
 import 'package:nuvora/features/insights/application/controllers/productivity_metrics_provider.dart';
 import 'package:nuvora/features/insights/domain/entities/analytics_period.dart';
 import 'package:nuvora/features/insights/domain/models/insights_chart_data.dart';
+import 'package:nuvora/features/insights/presentation/widgets/productivity_metrics_section.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/features/tasks/domain/entities/category.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class InsightsChartsSection extends ConsumerWidget {
   const InsightsChartsSection({super.key});
@@ -19,6 +22,7 @@ class InsightsChartsSection extends ConsumerWidget {
     if (!TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
 
     final chartsAsync = ref.watch(insightsChartsDataProvider);
+    final strings = AppLocalizations.of(context)!;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -30,22 +34,21 @@ class InsightsChartsSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Insights charts', style: AppTypography.headlineSmall),
+          Text(strings.insightsCharts, style: AppTypography.headlineSmall),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Charts use recorded snapshots and current task distributions. '
-            'Missing snapshots are omitted, not treated as zero activity.',
+            strings.insightsChartsIntro,
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           chartsAsync.when(
-            loading: () => const SizedBox(
+            loading: () => SizedBox(
               height: 140,
               child: Center(
                 child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading Insights charts',
+                  semanticsLabel: strings.insightsChartsLoading,
                 ),
               ),
             ),
@@ -70,6 +73,8 @@ class InsightsChartsSection extends ConsumerWidget {
                   '${data.availableSnapshotCount}',
                 ),
                 data: data,
+                categories:
+                    ref.watch(categoriesProvider).valueOrNull ?? const [],
               ),
             ),
           ),
@@ -80,9 +85,10 @@ class InsightsChartsSection extends ConsumerWidget {
 }
 
 class _ChartsGrid extends StatelessWidget {
-  const _ChartsGrid({super.key, required this.data});
+  const _ChartsGrid({super.key, required this.data, required this.categories});
 
   final InsightsChartData data;
+  final List<Category> categories;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +101,7 @@ class _ChartsGrid extends StatelessWidget {
     const spacing = AppSpacing.md;
     final cards = [
       _CompletionHistoryChart(data: data),
-      _FocusDistributionChart(data: data),
+      _FocusDistributionChart(data: data, categories: categories),
       _TrendComparisonChart(data: data),
       _UnavailableHistoryCard(data: data),
     ];
@@ -152,27 +158,24 @@ class _CompletionHistoryChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final points = data.completionPoints;
     final period = data.period;
+    final strings = AppLocalizations.of(context)!;
     final pointsWithRate = points.where(
       (point) => point.completionRate != null,
     );
 
     return _ChartCard(
-      title: 'Recorded completion state · ${_periodName(period.type)}',
+      title: strings.insightsChartCompletionTitle(
+        _periodName(strings, period.type),
+      ),
       child: points.isEmpty
-          ? const _ChartEmptyState(
-              message: 'No snapshots recorded for this period.',
-            )
+          ? _ChartEmptyState(message: strings.insightsChartNoSnapshots)
           : pointsWithRate.isEmpty
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _CoverageText(data: data),
                 const SizedBox(height: AppSpacing.sm),
-                const _ChartEmptyState(
-                  message:
-                      'Snapshots contain no tasks; completion percentages '
-                      'cannot be charted.',
-                ),
+                _ChartEmptyState(message: strings.insightsChartNoTasks),
               ],
             )
           : Column(
@@ -181,7 +184,7 @@ class _CompletionHistoryChart extends StatelessWidget {
                 _CoverageText(data: data),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Completion rate · 0–100%',
+                  strings.insightsChartRateScale,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -199,9 +202,7 @@ class _CompletionHistoryChart extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Each bar is a saved task state, not tasks completed on that '
-                  'date. Snapshot task totals include archived tasks; days '
-                  'without a snapshot are omitted.',
+                  strings.insightsChartSnapshotDisclaimer,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -221,10 +222,17 @@ class _CompletionSnapshotBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final rate = point.completionRate;
     final percent = rate == null ? null : (rate * 100).round();
-    final details =
-        '${point.periodDate}: ${point.completedTasks} completed, '
-        '${point.pendingTasks} pending, ${point.totalTasks} total'
-        '${percent == null ? '; rate unavailable' : '; $percent% completion rate'}';
+    final strings = AppLocalizations.of(context)!;
+    final date = insightsDate(context, point.periodDate);
+    final details = strings.insightsChartSnapshotDetails(
+      date,
+      point.completedTasks,
+      point.pendingTasks,
+      point.totalTasks,
+      percent == null
+          ? strings.insightsChartRateUnavailable
+          : strings.insightsChartRateValue(percent),
+    );
 
     return Tooltip(
       message: details,
@@ -239,14 +247,11 @@ class _CompletionSnapshotBar extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      point.periodDate,
-                      style: AppTypography.bodySmall,
-                    ),
-                  ),
+                  Expanded(child: Text(date, style: AppTypography.bodySmall)),
                   Text(
-                    percent == null ? 'Rate n/a' : '$percent%',
+                    percent == null
+                        ? strings.insightsChartRateShort
+                        : '$percent%',
                     style: AppTypography.labelLarge,
                   ),
                 ],
@@ -254,7 +259,7 @@ class _CompletionSnapshotBar extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               if (rate == null)
                 Text(
-                  'No task denominator; rate not charted.',
+                  strings.insightsChartNoDenominator,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -268,8 +273,11 @@ class _CompletionSnapshotBar extends StatelessWidget {
                 ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Completed ${point.completedTasks} · Pending '
-                '${point.pendingTasks} · Total ${point.totalTasks}',
+                strings.insightsChartTaskCounts(
+                  point.completedTasks,
+                  point.pendingTasks,
+                  point.totalTasks,
+                ),
                 style: AppTypography.bodySmall.copyWith(
                   color: context.appTextSecondary,
                 ),
@@ -283,50 +291,59 @@ class _CompletionSnapshotBar extends StatelessWidget {
 }
 
 class _FocusDistributionChart extends StatelessWidget {
-  const _FocusDistributionChart({required this.data});
+  const _FocusDistributionChart({required this.data, required this.categories});
 
   final InsightsChartData data;
+  final List<Category> categories;
 
   @override
   Widget build(BuildContext context) {
     final focus = data.focus;
+    final strings = AppLocalizations.of(context)!;
     return _ChartCard(
-      title: 'Focus distribution · current completed tasks',
+      title: strings.insightsChartFocus,
       child: !focus.isAvailable
-          ? _ChartEmptyState(message: focus.explanation)
+          ? _ChartEmptyState(message: strings.insightsFocusEmpty)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${focus.completedTaskCount} completed active tasks',
+                  strings.insightsCompletedActiveCount(
+                    focus.completedTaskCount!,
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text('By category', style: AppTypography.labelMedium),
+                Text(
+                  strings.insightsByCategory,
+                  style: AppTypography.labelMedium,
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 ...focus.categories.map(
                   (entry) => _DistributionBar(
-                    label: entry.label,
+                    label: insightsCategoryLabel(strings, entry, categories),
                     count: entry.taskCount,
                     share: entry.share,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text('By priority', style: AppTypography.labelMedium),
+                Text(
+                  strings.insightsByPriority,
+                  style: AppTypography.labelMedium,
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 ...focus.priorities.map(
                   (entry) => _DistributionBar(
-                    label: entry.priority.name,
+                    label: insightsPriorityLabel(strings, entry.priority),
                     count: entry.taskCount,
                     share: entry.share,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Bars show task share, not time spent. Historical category '
-                  'and priority data are not stored.',
+                  strings.insightsChartFocusDisclaimer,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -351,7 +368,9 @@ class _DistributionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final percent = (share * 100).round();
-    final details = '$label: $count completed tasks, $percent%';
+    final details = AppLocalizations.of(
+      context,
+    )!.insightsChartDistributionDetails(label, count, percent);
     return Tooltip(
       message: details,
       child: Semantics(
@@ -366,7 +385,10 @@ class _DistributionBar extends StatelessWidget {
               Row(
                 children: [
                   Expanded(child: Text(label, style: AppTypography.bodySmall)),
-                  Text('$count · $percent%', style: AppTypography.labelMedium),
+                  Text(
+                    '${insightsInteger(context, count)} · $percent%',
+                    style: AppTypography.labelMedium,
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -394,24 +416,24 @@ class _TrendComparisonChart extends StatelessWidget {
     final trends = data.trends;
     final current = trends.periodResult.latestSnapshot;
     final previous = trends.comparisonPeriodResult.latestSnapshot;
+    final strings = AppLocalizations.of(context)!;
 
     return _ChartCard(
-      title: 'Recorded completion-rate comparison',
+      title: strings.insightsChartComparison,
       child: !trends.isAvailable
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _ChartEmptyState(
-                  message:
-                      trends.unavailableReason ??
-                      'There is not enough data to compare these periods.',
+                  message: insightsTrendUnavailable(strings, trends),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 _CoverageText(data: data),
                 Text(
-                  'Previous period snapshots: '
-                  '${trends.comparisonPeriodResult.availableSnapshotCount}/'
-                  '${trends.comparisonPeriodResult.expectedSnapshotCount}.',
+                  strings.insightsChartPreviousCoverage(
+                    trends.comparisonPeriodResult.availableSnapshotCount,
+                    trends.comparisonPeriodResult.expectedSnapshotCount,
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -422,16 +444,13 @@ class _TrendComparisonChart extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _ChartEmptyState(
-                  message:
-                      'Completion-rate comparison is unavailable because at '
-                      'least one snapshot has no task denominator.',
-                ),
+                _ChartEmptyState(message: strings.insightsChartEmptyComparison),
                 _CoverageText(data: data),
                 Text(
-                  'Previous period snapshots: '
-                  '${trends.comparisonPeriodResult.availableSnapshotCount}/'
-                  '${trends.comparisonPeriodResult.expectedSnapshotCount}.',
+                  strings.insightsChartPreviousCoverage(
+                    trends.comparisonPeriodResult.availableSnapshotCount,
+                    trends.comparisonPeriodResult.expectedSnapshotCount,
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -442,14 +461,16 @@ class _TrendComparisonChart extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Same 0–100% scale · latest snapshot in each period',
+                  strings.insightsChartComparisonScale,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _TrendRateBar(
-                  label: 'Selected · ${trends.periodResult.period.type.name}',
+                  label: strings.insightsChartSelectedPeriod(
+                    _periodName(strings, trends.periodResult.period.type),
+                  ),
                   date: current.periodDate,
                   completed: current.completedTasks,
                   total: current.totalTasks,
@@ -457,8 +478,12 @@ class _TrendComparisonChart extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _TrendRateBar(
-                  label:
-                      'Previous · ${trends.comparisonPeriodResult.period.type.name}',
+                  label: strings.insightsChartPreviousPeriod(
+                    _periodName(
+                      strings,
+                      trends.comparisonPeriodResult.period.type,
+                    ),
+                  ),
                   date: previous.periodDate,
                   completed: previous.completedTasks,
                   total: previous.totalTasks,
@@ -467,17 +492,17 @@ class _TrendComparisonChart extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 _CoverageText(data: data),
                 Text(
-                  'Previous period snapshots: '
-                  '${trends.comparisonPeriodResult.availableSnapshotCount}/'
-                  '${trends.comparisonPeriodResult.expectedSnapshotCount}.',
+                  strings.insightsChartPreviousCoverage(
+                    trends.comparisonPeriodResult.availableSnapshotCount,
+                    trends.comparisonPeriodResult.expectedSnapshotCount,
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'This compares recorded task states, not completions during '
-                  'either period. Snapshot task totals include archived tasks.',
+                  strings.insightsChartComparisonDisclaimer,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -506,8 +531,14 @@ class _TrendRateBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final percent = (rate * 100).round();
-    final details =
-        '$label, latest snapshot $date: $completed of $total tasks, $percent%';
+    final formattedDate = insightsDate(context, date);
+    final details = AppLocalizations.of(context)!.insightsChartTrendDetails(
+      label,
+      formattedDate,
+      completed,
+      total,
+      percent,
+    );
     return Tooltip(
       message: details,
       child: Semantics(
@@ -519,8 +550,10 @@ class _TrendRateBar extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(child: Text('$label · $date')),
-                Text('$completed/$total · $percent%'),
+                Expanded(child: Text('$label · $formattedDate')),
+                Text(
+                  '${insightsInteger(context, completed)}/${insightsInteger(context, total)} · $percent%',
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -544,34 +577,34 @@ class _UnavailableHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return _ChartCard(
-      title: 'Consistency and streaks',
+      title: strings.insightsChartConsistencyStreaks,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _UnavailableMetric(
-            title: 'Consistency',
-            explanation: data.consistency.explanation,
+            title: strings.insightsConsistency,
+            explanation: strings.insightsConsistencyExplanation,
           ),
           const SizedBox(height: AppSpacing.md),
           _UnavailableMetric(
-            title: 'Streaks',
-            explanation: data.streak.explanation,
+            title: strings.insightsStreaks,
+            explanation: strings.insightsStreakExplanation,
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Selected-period snapshots: '
-            '${data.consistency.recordedSnapshotDays}/'
-            '${data.consistency.expectedSnapshotDays}. Coverage does not '
-            'confirm activity.',
+            strings.insightsChartSelectedCoverage(
+              data.consistency.recordedSnapshotDays,
+              data.consistency.expectedSnapshotDays,
+            ),
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'No activity chart is drawn until reliable completion dates are '
-            'recorded.',
+            strings.insightsChartNoActivity,
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
@@ -593,7 +626,10 @@ class _UnavailableMetric extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$title · not charted', style: AppTypography.labelMedium),
+        Text(
+          AppLocalizations.of(context)!.insightsChartNotCharted(title),
+          style: AppTypography.labelMedium,
+        ),
         const SizedBox(height: AppSpacing.xs),
         Text(
           explanation,
@@ -615,9 +651,12 @@ class _CoverageText extends StatelessWidget {
   Widget build(BuildContext context) {
     final period = data.period;
     return Text(
-      '${period.startDateKey} – ${period.endDateKey} · '
-      '${data.availableSnapshotCount}/${data.expectedSnapshotCount} '
-      'snapshots.',
+      AppLocalizations.of(context)!.insightsChartCoverage(
+        insightsDate(context, period.startDateKey),
+        insightsDate(context, period.endDateKey),
+        data.availableSnapshotCount,
+        data.expectedSnapshotCount,
+      ),
       style: AppTypography.bodySmall.copyWith(color: context.appTextSecondary),
     );
   }
@@ -662,25 +701,25 @@ class _ChartsError extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'Could not load chart data.',
+            AppLocalizations.of(context)!.insightsChartsError,
             style: AppTypography.bodyMedium.copyWith(color: context.appError),
           ),
         ),
         TextButton.icon(
           onPressed: onRetry,
           icon: const Icon(Icons.refresh),
-          label: const Text('Retry'),
+          label: Text(AppLocalizations.of(context)!.retry),
         ),
       ],
     );
   }
 }
 
-String _periodName(AnalyticsPeriodType type) {
+String _periodName(AppLocalizations strings, AnalyticsPeriodType type) {
   return switch (type) {
-    AnalyticsPeriodType.day => 'day',
-    AnalyticsPeriodType.week => 'week',
-    AnalyticsPeriodType.month => 'month',
-    AnalyticsPeriodType.year => 'year',
+    AnalyticsPeriodType.day => strings.calendarDay.toLowerCase(),
+    AnalyticsPeriodType.week => strings.calendarWeek.toLowerCase(),
+    AnalyticsPeriodType.month => strings.calendarMonth.toLowerCase(),
+    AnalyticsPeriodType.year => strings.insightsYear.toLowerCase(),
   };
 }

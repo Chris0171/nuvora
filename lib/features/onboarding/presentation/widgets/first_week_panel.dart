@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
@@ -10,6 +11,7 @@ import 'package:nuvora/features/reminders/application/controllers/reminder_provi
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class FirstWeekPanel extends ConsumerStatefulWidget {
   const FirstWeekPanel({
@@ -107,7 +109,7 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          'Could not save your choice. Please try again.',
+          AppLocalizations.of(context)!.firstWeekSaveError,
         );
       }
     } finally {
@@ -117,6 +119,7 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final now = widget.clock?.call() ?? DateTime.now();
     final start = widget.settings.firstWeekStartDate;
     final day = FirstWeekExperience.dayNumber(start, now);
@@ -151,40 +154,51 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Your first week · Day $day of 7',
+              strings.firstWeekTitle(day),
               style: AppTypography.headlineMedium,
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Since finishing setup',
+              strings.firstWeekSinceSetup,
               style: AppTypography.bodySmall.copyWith(
                 color: context.appTextSecondary,
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Current tasks: ${dueToday.length} pending due today · ${pending.length} pending · $completed completed',
+              strings.firstWeekTaskCounts(
+                dueToday.length,
+                pending.length,
+                completed,
+              ),
             ),
             for (final task in dueToday.take(2))
               TextButton(
                 onPressed: widget.onOpenTasks,
                 child: Text(
-                  '${task.title} · ${task.priority.name} priority',
+                  strings.firstWeekTaskPriority(
+                    task.title,
+                    switch (task.priority) {
+                      Priority.low => strings.priorityLow,
+                      Priority.medium => strings.priorityMedium,
+                      Priority.high => strings.priorityHigh,
+                      Priority.urgent => strings.priorityUrgent,
+                    },
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             const SizedBox(height: AppSpacing.xs),
             remindersAsync.when(
-              loading: () =>
-                  const Text('Loading reminders and recorded activity...'),
+              loading: () => Text(strings.firstWeekLoading),
               error: (error, stack) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Could not load reminders or recorded activity.'),
+                  Text(strings.firstWeekLoadError),
                   TextButton(
                     onPressed: () => ref.invalidate(remindersProvider),
-                    child: const Text('Retry'),
+                    child: Text(strings.retry),
                   ),
                 ],
               ),
@@ -216,15 +230,10 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '$dueReminders active reminder${dueReminders == 1 ? '' : 's'} '
-                      'saved with today\'s date',
-                    ),
+                    Text(strings.firstWeekReminders(dueReminders)),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      '$activityDays ${activityDays == 1 ? 'day' : 'days'} '
-                      'with recorded task or reminder creation (at least). '
-                      'Other days are unknown.',
+                      strings.firstWeekActivity(activityDays),
                       style: AppTypography.bodySmall.copyWith(
                         color: context.appTextSecondary,
                       ),
@@ -248,7 +257,7 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
                             onPressed: _saving
                                 ? null
                                 : () => _acknowledge(suggestion),
-                            child: const Text('Dismiss suggestion'),
+                            child: Text(strings.firstWeekDismiss),
                           ),
                         ],
                       ),
@@ -263,15 +272,15 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
               children: [
                 TextButton(
                   onPressed: widget.onOpenTasks,
-                  child: const Text('Open tasks'),
+                  child: Text(strings.firstWeekOpenTasks),
                 ),
                 TextButton(
                   onPressed: widget.onOpenCalendar,
-                  child: const Text('Open calendar'),
+                  child: Text(strings.firstWeekOpenCalendar),
                 ),
                 TextButton(
                   onPressed: widget.onPlanTomorrow,
-                  child: const Text('Plan tomorrow'),
+                  child: Text(strings.firstWeekPlanTomorrow),
                 ),
               ],
             ),
@@ -281,25 +290,25 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
     );
   }
 
-  String _suggestionText(
-    FirstWeekSuggestion suggestion,
-  ) => switch (suggestion) {
-    FirstWeekSuggestion.tasks => 'Start by adding a task you want to work on.',
-    FirstWeekSuggestion.reminders =>
-      'A reminder can help you remember a task or activity.',
-    FirstWeekSuggestion.planning =>
-      'Add dates or priorities to tasks and use the calendar to plan.',
-    FirstWeekSuggestion.insights =>
-      'Review your completed tasks in Insights. History grows as data is collected.',
-  };
+  String _suggestionText(FirstWeekSuggestion suggestion) {
+    final strings = AppLocalizations.of(context)!;
+    return switch (suggestion) {
+      FirstWeekSuggestion.tasks => strings.firstWeekTasksSuggestion,
+      FirstWeekSuggestion.reminders => strings.firstWeekRemindersSuggestion,
+      FirstWeekSuggestion.planning => strings.firstWeekPlanningSuggestion,
+      FirstWeekSuggestion.insights => strings.firstWeekInsightsSuggestion,
+    };
+  }
 
-  String _suggestionAction(FirstWeekSuggestion suggestion) =>
-      switch (suggestion) {
-        FirstWeekSuggestion.tasks => 'Explore tasks',
-        FirstWeekSuggestion.reminders => 'Explore reminders',
-        FirstWeekSuggestion.planning => 'Explore planning',
-        FirstWeekSuggestion.insights => 'Explore insights',
-      };
+  String _suggestionAction(FirstWeekSuggestion suggestion) {
+    final strings = AppLocalizations.of(context)!;
+    return switch (suggestion) {
+      FirstWeekSuggestion.tasks => strings.firstWeekExploreTasks,
+      FirstWeekSuggestion.reminders => strings.firstWeekExploreReminders,
+      FirstWeekSuggestion.planning => strings.firstWeekExplorePlanning,
+      FirstWeekSuggestion.insights => strings.firstWeekExploreInsights,
+    };
+  }
 
   VoidCallback _destination(FirstWeekSuggestion suggestion) =>
       switch (suggestion) {

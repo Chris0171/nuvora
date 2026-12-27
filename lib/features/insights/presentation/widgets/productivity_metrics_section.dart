@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/insights/application/controllers/productivity_metrics_provider.dart';
@@ -8,6 +10,8 @@ import 'package:nuvora/features/insights/domain/models/productivity_metrics.dart
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/insights/domain/entities/analytics_period.dart';
+import 'package:nuvora/features/tasks/domain/entities/category.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class ProductivityMetricsSection extends ConsumerWidget {
   const ProductivityMetricsSection({super.key});
@@ -17,6 +21,7 @@ class ProductivityMetricsSection extends ConsumerWidget {
     if (!TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
 
     final metrics = ref.watch(productivityMetricsProvider);
+    final strings = AppLocalizations.of(context)!;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -28,23 +33,21 @@ class ProductivityMetricsSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Productivity metrics', style: AppTypography.headlineSmall),
+          Text(strings.insightsMetrics, style: AppTypography.headlineSmall),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Current task metrics use active tasks. Trends compare saved '
-            'states, not activity events. Notes and reminders are not treated '
-            'as proof of completed work.',
+            strings.insightsMetricsIntro,
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           metrics.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            loading: () => Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
               child: Center(
                 child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading productivity metrics',
+                  semanticsLabel: strings.insightsMetricsLoading,
                 ),
               ),
             ),
@@ -57,7 +60,10 @@ class ProductivityMetricsSection extends ConsumerWidget {
                   ..invalidate(insightsPeriodResultProvider);
               },
             ),
-            data: (value) => _MetricsGrid(metrics: value),
+            data: (value) => _MetricsGrid(
+              metrics: value,
+              categories: ref.watch(categoriesProvider).valueOrNull ?? const [],
+            ),
           ),
         ],
       ),
@@ -66,9 +72,10 @@ class ProductivityMetricsSection extends ConsumerWidget {
 }
 
 class _MetricsGrid extends StatelessWidget {
-  const _MetricsGrid({required this.metrics});
+  const _MetricsGrid({required this.metrics, required this.categories});
 
   final ProductivityMetrics metrics;
+  final List<Category> categories;
 
   @override
   Widget build(BuildContext context) {
@@ -79,21 +86,22 @@ class _MetricsGrid extends StatelessWidget {
       desktop: 2,
     );
     final spacing = AppSpacing.md;
+    final strings = AppLocalizations.of(context)!;
     final cards = [
       _CompletionCard(metric: metrics.completion),
       _UnavailableCard(
-        title: 'Consistency',
-        explanation: metrics.consistency.explanation,
+        title: strings.insightsConsistency,
+        explanation: strings.insightsConsistencyExplanation,
         recordedDays: metrics.consistency.recordedSnapshotDays,
         expectedDays: metrics.consistency.expectedSnapshotDays,
       ),
       _UnavailableCard(
-        title: 'Streak',
-        explanation: metrics.streak.explanation,
+        title: strings.insightsStreak,
+        explanation: strings.insightsStreakExplanation,
         recordedDays: metrics.streak.recordedSnapshotDays,
         expectedDays: metrics.streak.expectedSnapshotDays,
       ),
-      _FocusCard(metric: metrics.focus),
+      _FocusCard(metric: metrics.focus, categories: categories),
       _TrendCard(metric: metrics.trends),
     ];
 
@@ -147,34 +155,37 @@ class _CompletionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return _MetricCard(
-      title: 'Completion · current active tasks',
+      title: strings.insightsCompletionTitle,
       child: metric.isAvailable
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _MetricValue(
-                  label: 'Completion rate',
+                  label: strings.insightsCompletionRate,
                   value: '${(metric.completionRate! * 100).round()}%',
                 ),
                 _MetricValue(
-                  label: 'Completed / total',
-                  value: '${metric.completedTasks} / ${metric.totalTasks}',
+                  label: strings.insightsCompletedTotal,
+                  value:
+                      '${insightsInteger(context, metric.completedTasks!)} / ${insightsInteger(context, metric.totalTasks!)}',
                 ),
                 _MetricValue(
-                  label: 'Pending · overdue',
-                  value: '${metric.pendingTasks} · ${metric.overdueTasks}',
+                  label: strings.insightsPendingOverdue,
+                  value:
+                      '${insightsInteger(context, metric.pendingTasks!)} · ${insightsInteger(context, metric.overdueTasks!)}',
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  metric.explanation,
+                  strings.insightsCompletionExplanation,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
                 ),
               ],
             )
-          : _UnavailableMessage(explanation: metric.explanation),
+          : _UnavailableMessage(explanation: strings.insightsCompletionEmpty),
     );
   }
 }
@@ -194,18 +205,18 @@ class _UnavailableCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return _MetricCard(
       title: title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Not available', style: AppTypography.labelLarge),
+          Text(strings.insightsNotAvailable, style: AppTypography.labelLarge),
           const SizedBox(height: AppSpacing.xs),
           _UnavailableMessage(explanation: explanation),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Snapshots recorded: $recordedDays of $expectedDays days. '
-            'This is coverage, not activity.',
+            strings.insightsRecordedCoverage(recordedDays, expectedDays),
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
@@ -217,50 +228,60 @@ class _UnavailableCard extends StatelessWidget {
 }
 
 class _FocusCard extends StatelessWidget {
-  const _FocusCard({required this.metric});
+  const _FocusCard({required this.metric, required this.categories});
 
   final FocusMetric metric;
+  final List<Category> categories;
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return _MetricCard(
-      title: 'Focus · current distribution',
+      title: strings.insightsFocusTitle,
       child: metric.isAvailable
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${metric.completedTaskCount} completed active tasks',
+                  strings.insightsCompletedActiveCount(
+                    metric.completedTaskCount!,
+                  ),
                   style: AppTypography.bodySmall,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Text('By category', style: AppTypography.labelMedium),
+                Text(
+                  strings.insightsByCategory,
+                  style: AppTypography.labelMedium,
+                ),
                 ...metric.categories.map(
                   (entry) => _MetricValue(
-                    label: entry.label,
+                    label: insightsCategoryLabel(strings, entry, categories),
                     value:
-                        '${entry.taskCount} · ${(entry.share * 100).round()}%',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text('By priority', style: AppTypography.labelMedium),
-                ...metric.priorities.map(
-                  (entry) => _MetricValue(
-                    label: entry.priority.name,
-                    value:
-                        '${entry.taskCount} · ${(entry.share * 100).round()}%',
+                        '${insightsInteger(context, entry.taskCount)} · ${(entry.share * 100).round()}%',
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  metric.explanation,
+                  strings.insightsByPriority,
+                  style: AppTypography.labelMedium,
+                ),
+                ...metric.priorities.map(
+                  (entry) => _MetricValue(
+                    label: insightsPriorityLabel(strings, entry.priority),
+                    value:
+                        '${insightsInteger(context, entry.taskCount)} · ${(entry.share * 100).round()}%',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  strings.insightsFocusExplanation,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
                 ),
               ],
             )
-          : _UnavailableMessage(explanation: metric.explanation),
+          : _UnavailableMessage(explanation: strings.insightsFocusEmpty),
     );
   }
 }
@@ -276,53 +297,56 @@ class _TrendCard extends StatelessWidget {
     final comparison = metric.comparisonPeriodResult;
     final currentSnapshot = current.latestSnapshot;
     final comparisonSnapshot = comparison.latestSnapshot;
+    final strings = AppLocalizations.of(context)!;
+    final locale = Localizations.localeOf(context).toString();
 
     return _MetricCard(
-      title: 'Trends · ${_periodName(current.period.type)}',
+      title: strings.insightsTrendsTitle(
+        _periodName(strings, current.period.type),
+      ),
       child: metric.isAvailable
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _MetricValue(
-                  label: 'Task totals (current · previous)',
+                  label: strings.insightsTaskTotalsComparison,
                   value:
-                      '${currentSnapshot!.totalTasks} · '
-                      '${comparisonSnapshot!.totalTasks}',
+                      '${insightsInteger(context, currentSnapshot!.totalTasks)} · '
+                      '${insightsInteger(context, comparisonSnapshot!.totalTasks)}',
                 ),
                 _MetricValue(
-                  label: 'Completed-task state change',
+                  label: strings.insightsCompletedStateChange,
                   value:
-                      '${_signedInt(metric.completedTaskStateChange!)} '
-                      '(${_signedPercent(metric.completedTaskRelativeChangePercent)})',
+                      '${_signedInt(metric.completedTaskStateChange!, locale)} '
+                      '(${_signedPercent(metric.completedTaskRelativeChangePercent, locale, strings)})',
                 ),
                 _MetricValue(
-                  label: 'Completion-rate change',
+                  label: strings.insightsRateChange,
                   value: metric.completionRateChangePercentagePoints == null
-                      ? 'n/a (empty task snapshot)'
-                      : '${_signedNumber(metric.completionRateChangePercentagePoints!)} pp '
-                            '(${_signedPercent(metric.completionRateRelativeChangePercent)})',
+                      ? strings.insightsEmptySnapshotRate
+                      : '${strings.insightsPercentagePoints(_signedNumber(metric.completionRateChangePercentagePoints!, locale))} '
+                            '(${_signedPercent(metric.completionRateRelativeChangePercent, locale, strings)})',
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Latest snapshots: ${currentSnapshot.periodDate} vs '
-                  '${comparisonSnapshot.periodDate}.',
+                  strings.insightsLatestSnapshots(
+                    insightsDate(context, currentSnapshot.periodDate),
+                    insightsDate(context, comparisonSnapshot.periodDate),
+                  ),
                   style: AppTypography.bodySmall,
                 ),
                 Text(
-                  'Coverage: ${current.availableSnapshotCount}/'
-                  '${current.expectedSnapshotCount} vs '
-                  '${comparison.availableSnapshotCount}/'
-                  '${comparison.expectedSnapshotCount} days.',
+                  strings.insightsComparisonCoverage(
+                    '${current.availableSnapshotCount}/${current.expectedSnapshotCount}',
+                    '${comparison.availableSnapshotCount}/${comparison.expectedSnapshotCount}',
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'State differences are not completion events. Historical '
-                  'task snapshots include archived tasks; relative change is '
-                  'unavailable when the previous value is zero. Notes and '
-                  'reminders are not treated as completed work.',
+                  strings.insightsTrendDisclaimer,
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -333,16 +357,14 @@ class _TrendCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _UnavailableMessage(
-                  explanation:
-                      metric.unavailableReason ??
-                      'A safe comparison is not available.',
+                  explanation: insightsTrendUnavailable(strings, metric),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Coverage: ${current.availableSnapshotCount}/'
-                  '${current.expectedSnapshotCount} vs '
-                  '${comparison.availableSnapshotCount}/'
-                  '${comparison.expectedSnapshotCount} days.',
+                  strings.insightsComparisonCoverage(
+                    '${current.availableSnapshotCount}/${current.expectedSnapshotCount}',
+                    '${comparison.availableSnapshotCount}/${comparison.expectedSnapshotCount}',
+                  ),
                   style: AppTypography.bodySmall.copyWith(
                     color: context.appTextSecondary,
                   ),
@@ -412,37 +434,84 @@ class _MetricError extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'Could not load productivity metrics.',
+            AppLocalizations.of(context)!.insightsMetricsError,
             style: AppTypography.bodyMedium.copyWith(color: context.appError),
           ),
         ),
         TextButton.icon(
           onPressed: onRetry,
           icon: const Icon(Icons.refresh),
-          label: const Text('Retry'),
+          label: Text(AppLocalizations.of(context)!.retry),
         ),
       ],
     );
   }
 }
 
-String _periodName(AnalyticsPeriodType type) {
+String _periodName(AppLocalizations strings, AnalyticsPeriodType type) {
   return switch (type) {
-    AnalyticsPeriodType.day => 'daily',
-    AnalyticsPeriodType.week => 'weekly',
-    AnalyticsPeriodType.month => 'monthly',
-    AnalyticsPeriodType.year => 'yearly',
+    AnalyticsPeriodType.day => strings.insightsDaily,
+    AnalyticsPeriodType.week => strings.insightsWeekly,
+    AnalyticsPeriodType.month => strings.insightsMonthly,
+    AnalyticsPeriodType.year => strings.insightsYearly,
   };
 }
 
-String _signedInt(int value) => value > 0 ? '+$value' : '$value';
-
-String _signedNumber(double value) {
-  final formatted = value.toStringAsFixed(1);
+String _signedInt(int value, String locale) {
+  final formatted = NumberFormat.decimalPattern(locale).format(value);
   return value > 0 ? '+$formatted' : formatted;
 }
 
-String _signedPercent(double? value) {
-  if (value == null) return 'n/a';
-  return '${_signedNumber(value)}%';
+String _signedNumber(double value, String locale) {
+  final formatted = NumberFormat('0.0', locale).format(value);
+  return value > 0 ? '+$formatted' : formatted;
+}
+
+String _signedPercent(double? value, String locale, AppLocalizations strings) {
+  if (value == null) return strings.insightsShortUnavailable;
+  return '${_signedNumber(value, locale)}%';
+}
+
+String insightsDate(BuildContext context, String date) => DateFormat.yMMMd(
+  Localizations.localeOf(context).toString(),
+).format(DateTime.parse(date));
+
+String insightsInteger(BuildContext context, int value) =>
+    NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    ).format(value);
+
+String insightsCategoryLabel(
+  AppLocalizations strings,
+  FocusCategoryDistribution entry,
+  List<Category> categories,
+) {
+  if (entry.categoryId == null) return strings.insightsUncategorized;
+  if (!categories.any((category) => category.id == entry.categoryId)) {
+    return strings.insightsUnknownCategory;
+  }
+  return entry.label;
+}
+
+String insightsPriorityLabel(AppLocalizations strings, Priority priority) =>
+    switch (priority) {
+      Priority.low => strings.priorityLow,
+      Priority.medium => strings.priorityMedium,
+      Priority.high => strings.priorityHigh,
+      Priority.urgent => strings.priorityUrgent,
+    };
+
+String insightsTrendUnavailable(
+  AppLocalizations strings,
+  ProductivityTrendMetric metric,
+) {
+  if (metric.periodResult.latestSnapshot == null ||
+      metric.comparisonPeriodResult.latestSnapshot == null) {
+    return strings.insightsTrendMissingSnapshot;
+  }
+  if (metric.periodResult.latestSnapshot!.metricsSchemaVersion !=
+      metric.comparisonPeriodResult.latestSnapshot!.metricsSchemaVersion) {
+    return strings.insightsTrendSchemaMismatch;
+  }
+  return strings.insightsTrendUnavailable;
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
@@ -17,6 +18,7 @@ import 'package:nuvora/features/settings/presentation/widgets/appearance_prefere
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/domain/services/task_metrics_calculator.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -24,6 +26,7 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = AppLocalizations.of(context)!;
     final horizontalPadding = AppResponsive.pagePadding(context);
     final maxWidth = AppResponsive.maxContentWidth(context);
     final titleScale = AppResponsive.titleScale(context);
@@ -55,7 +58,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 children: [
                   Text(
-                    'Settings',
+                    AppLocalizations.of(context)!.settingsTitle,
                     style: AppTypography.displayLarge.copyWith(
                       fontSize:
                           AppTypography.displayLarge.fontSize! * titleScale,
@@ -63,7 +66,7 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'Calm, polished controls for how Nuvora feels every day.',
+                    strings.settingsIntro,
                     style: AppTypography.bodyMedium.copyWith(
                       color: context.appTextSecondary,
                     ),
@@ -80,7 +83,7 @@ class SettingsScreen extends ConsumerWidget {
                       border: Border.all(color: context.appBorder),
                     ),
                     child: Text(
-                      'Workspace profile',
+                      strings.settingsWorkspaceProfile,
                       style: AppTypography.labelSmall.copyWith(
                         color: context.appTextSecondary,
                       ),
@@ -120,11 +123,12 @@ class _SettingsContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return Column(
       children: [
         _SettingsGroup(
-          title: 'Appearance',
-          subtitle: 'Choose a theme and accent color for Nuvora.',
+          title: strings.appearanceTitle,
+          subtitle: strings.appearanceSubtitle,
           items: const [],
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,47 +147,47 @@ class _SettingsContent extends StatelessWidget {
         const _DataManagementSection(),
         const SizedBox(height: AppSpacing.lg),
         _SettingsGroup(
-          title: 'About',
-          subtitle: 'Product details and placeholders for public information.',
+          title: strings.settingsAbout,
+          subtitle: strings.settingsAboutDescription,
           items: [
-            const _SettingsItemData(
-              'Version',
+            _SettingsItemData(
+              strings.settingsVersion,
               Icons.info_outline,
               trailingText: '1.0.0',
               enabled: false,
             ),
-            const _SettingsItemData(
-              'License',
+            _SettingsItemData(
+              strings.settingsLicense,
               Icons.gavel_outlined,
-              trailingText: 'Placeholder',
+              trailingText: strings.settingsPlaceholder,
               enabled: false,
             ),
-            const _SettingsItemData(
-              'Developer',
+            _SettingsItemData(
+              strings.settingsDeveloper,
               Icons.code_outlined,
               trailingText: 'Nuvora Studio',
               enabled: false,
             ),
             _SettingsItemData(
-              'Completed',
+              strings.homeCompleted,
               Icons.task_alt,
               trailingText: '${tasksManaged - pendingTasks}',
               enabled: false,
             ),
             _SettingsItemData(
-              'Pending',
+              strings.taskPending,
               Icons.pending_actions_outlined,
               trailingText: '$pendingTasks',
               enabled: false,
             ),
             _SettingsItemData(
-              'Notes',
+              strings.navigationNotes,
               Icons.note_alt_outlined,
               trailingText: '$notesStored',
               enabled: false,
             ),
             _SettingsItemData(
-              'Focus',
+              strings.settingsFocus,
               Icons.bar_chart_outlined,
               trailingText: '$completionPercentage%',
               enabled: false,
@@ -224,13 +228,11 @@ class _DataManagementSectionState
           .share(export, sharePositionOrigin: sharePositionOrigin);
 
       if (!mounted) return;
+      final strings = AppLocalizations.of(context)!;
       final message = switch (outcome) {
-        DataExportShareOutcome.opened =>
-          'Export is ready. Choose where to save or share it.',
-        DataExportShareOutcome.dismissed =>
-          'Export canceled. Your data was not changed.',
-        DataExportShareOutcome.unsupported =>
-          'Sharing files is not supported on this platform.',
+        DataExportShareOutcome.opened => strings.settingsExportReady,
+        DataExportShareOutcome.dismissed => strings.settingsExportCanceled,
+        DataExportShareOutcome.unsupported => strings.settingsExportUnsupported,
       };
       AppFeedback.showSnackBar(context, message);
     } catch (error, stackTrace) {
@@ -238,7 +240,7 @@ class _DataManagementSectionState
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          'Could not export your data. Please try again.',
+          AppLocalizations.of(context)!.settingsExportError,
         );
       }
     } finally {
@@ -254,48 +256,60 @@ class _DataManagementSectionState
       final validation = const BackupValidator().validate(source);
       final document = validation.document;
       if (document == null || document.version != 2) {
+        if (validation.error != null) {
+          _logger.error('Backup validation failed', validation.error!);
+        }
+        final strings = AppLocalizations.of(context)!;
         final message = document?.version == 1
-            ? 'Only version 2 backups can be restored.'
-            : 'Invalid or unsupported backup: ${validation.error?.message ?? validation.status.name}.';
+            ? strings.settingsRestoreVersion
+            : strings.settingsBackupInvalid(validation.error?.path ?? r'$');
         AppFeedback.showSnackBar(context, message);
         return;
       }
       final metadata = document.toMap()['metadata'] as Map<String, dynamic>;
       final counts = metadata['recordCounts'] as Map<String, dynamic>;
+      final exported = DateTime.parse(
+        metadata['exportedAt'] as String,
+      ).toLocal();
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Restore backup?'),
+          title: Text(AppLocalizations.of(context)!.settingsRestoreTitle),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'This replaces your current data. This cannot be undone.',
-                ),
+                Text(AppLocalizations.of(context)!.settingsRestoreWarning),
                 const SizedBox(height: 12),
-                Text('Exported: ${metadata['exportedAt']}'),
+                Text(
+                  AppLocalizations.of(context)!.settingsBackupExported(
+                    DateFormat.yMMMd(
+                      Localizations.localeOf(context).toString(),
+                    ).add_jm().format(exported),
+                  ),
+                ),
                 for (final name in BackupDatasetName.values)
-                  Text('${name.name}: ${counts[name.name]}'),
+                  Text(
+                    AppLocalizations.of(context)!.settingsBackupCount(
+                      _datasetLabel(AppLocalizations.of(context)!, name),
+                      counts[name.name] as int,
+                    ),
+                  ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Notification synchronization may remain pending. '
-                  'Another restore is blocked until it is verified. '
-                  'Backup files do not include an authenticity checksum.',
-                ),
+                Text(AppLocalizations.of(context)!.settingsRestoreDetails),
               ],
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(AppLocalizations.of(context)!.cancel),
             ),
             FilledButton(
               key: const ValueKey('settings-confirm-restore'),
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Replace data'),
+              child: Text(AppLocalizations.of(context)!.settingsReplaceData),
             ),
           ],
         ),
@@ -308,7 +322,7 @@ class _DataManagementSectionState
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          'Could not read the backup. Check that it is a valid UTF-8 JSON file.',
+          AppLocalizations.of(context)!.settingsBackupReadError,
         );
       }
     } finally {
@@ -316,13 +330,22 @@ class _DataManagementSectionState
     }
   }
 
+  String _datasetLabel(AppLocalizations strings, BackupDatasetName name) =>
+      switch (name) {
+        BackupDatasetName.tasks => strings.settingsDatasetTasks,
+        BackupDatasetName.categories => strings.settingsDatasetCategories,
+        BackupDatasetName.notes => strings.settingsDatasetNotes,
+        BackupDatasetName.reminders => strings.settingsDatasetReminders,
+        BackupDatasetName.settings => strings.settingsDatasetSettings,
+        BackupDatasetName.analytics => strings.settingsDatasetAnalytics,
+      };
+
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return _SettingsGroup(
-      title: 'Data Management',
-      subtitle:
-          'Export tasks, categories, notes, reminders, preferences, and Analytics as JSON. '
-          'Includes archived and soft-deleted items. Version 2 backups can be restored.',
+      title: strings.settingsDataManagement,
+      subtitle: strings.settingsDataDescription,
       items: const [],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,7 +360,11 @@ class _DataManagementSectionState
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.download_outlined),
-            label: Text(_isExporting ? 'Preparing export...' : 'Export data'),
+            label: Text(
+              _isExporting
+                  ? strings.settingsExportPreparing
+                  : strings.settingsExport,
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           OutlinedButton.icon(
@@ -351,7 +378,9 @@ class _DataManagementSectionState
                   )
                 : const Icon(Icons.upload_file_outlined),
             label: Text(
-              _isRestoring ? 'Preparing restore...' : 'Restore backup',
+              _isRestoring
+                  ? strings.settingsRestorePreparing
+                  : strings.settingsRestore,
             ),
           ),
         ],
@@ -366,56 +395,98 @@ class _SavedPreferencesSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(userSettingsProvider);
+    final strings = AppLocalizations.of(context)!;
     return settings.when(
       data: (value) => _SettingsGroup(
-        title: 'Saved preferences',
-        subtitle: 'Stored on this device. Appearance can be changed above.',
+        title: strings.settingsSavedPreferences,
+        subtitle: strings.settingsSavedPreferencesDescription,
         items: [
           _SettingsItemData(
-            'Theme preference',
+            strings.appearanceThemePreference,
             Icons.dark_mode_outlined,
-            trailingText: themePreferenceLabel(value.themePreference),
+            trailingText: themePreferenceLabel(strings, value.themePreference),
             enabled: false,
           ),
           _SettingsItemData(
-            'Accent color',
+            strings.appearanceAccent,
             Icons.palette_outlined,
-            trailingText: accentColorLabel(value.accentColor),
-            enabled: false,
-          ),
-          _SettingsItemData(
-            'Language',
-            Icons.language_outlined,
-            trailingText: value.language,
+            trailingText: accentColorLabel(strings, value.accentColor),
             enabled: false,
           ),
         ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(strings.language, style: AppTypography.bodyMedium),
+            DropdownButton<String>(
+              key: const ValueKey('settings-language'),
+              value: value.language == 'es' || value.language == 'en'
+                  ? value.language
+                  : null,
+              hint: Text(strings.unsupportedLanguage(value.language)),
+              isExpanded: true,
+              items: [
+                DropdownMenuItem(value: 'es', child: Text(strings.spanish)),
+                DropdownMenuItem(value: 'en', child: Text(strings.english)),
+              ],
+              onChanged: settings.isLoading
+                  ? null
+                  : (language) async {
+                      if (language == null || language == value.language) {
+                        return;
+                      }
+                      try {
+                        await ref
+                            .read(userSettingsProvider.notifier)
+                            .updateSettings(language: language);
+                      } catch (error, stack) {
+                        const AppLogger(
+                          'Settings',
+                        ).error('Could not save language', error, stack);
+                        if (context.mounted) {
+                          ref.invalidate(userSettingsProvider);
+                          AppFeedback.showSnackBar(
+                            context,
+                            strings.languageSaveError,
+                          );
+                        }
+                      }
+                    },
+            ),
+            Text(
+              strings.languageTranslationNote,
+              style: AppTypography.bodySmall.copyWith(
+                color: context.appTextSecondary,
+              ),
+            ),
+          ],
+        ),
       ),
       loading: () => _SettingsGroup(
-        title: 'Saved preferences',
-        subtitle: 'Loading preferences from this device.',
-        items: const [
+        title: strings.settingsSavedPreferences,
+        subtitle: strings.settingsPreferencesLoading,
+        items: [
           _SettingsItemData(
-            'Preferences',
+            strings.settingsPreferences,
             Icons.settings_outlined,
-            trailingText: 'Loading',
+            trailingText: strings.settingsLoading,
             enabled: false,
           ),
         ],
       ),
       error: (error, stackTrace) => Column(
         children: [
-          const _SettingsGroup(
-            title: 'Saved preferences',
-            subtitle: 'Could not load preferences from this device.',
-            items: [],
+          _SettingsGroup(
+            title: strings.settingsSavedPreferences,
+            subtitle: strings.settingsPreferencesError,
+            items: const [],
           ),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               onPressed: () => ref.invalidate(userSettingsProvider),
               icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              label: Text(strings.retry),
             ),
           ),
         ],
@@ -463,18 +534,22 @@ class _NotificationPermissionSectionState
       final proceed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Never miss an important reminder'),
-          content: const Text(
-            'Allow Nuvora to send notifications so you can stay on top of your tasks and reminders.',
+          title: Text(
+            AppLocalizations.of(context)!.settingsPermissionPromptTitle,
+          ),
+          content: Text(
+            AppLocalizations.of(context)!.settingsPermissionPromptBody,
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Not now'),
+              child: Text(AppLocalizations.of(context)!.settingsNotNow),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Enable notifications'),
+              child: Text(
+                AppLocalizations.of(context)!.settingsEnableNotifications,
+              ),
             ),
           ],
         ),
@@ -484,13 +559,16 @@ class _NotificationPermissionSectionState
       if (!mounted) return;
       ref.invalidate(notificationPermissionProvider);
       if (status == NotificationPermissionStatus.granted) {
-        AppFeedback.showSnackBar(context, 'Device permission granted.');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.settingsPermissionGrantedMessage,
+        );
       } else if (status == NotificationPermissionStatus.permanentlyDenied) {
         await _showSettingsDialog();
       } else {
         AppFeedback.showSnackBar(
           context,
-          'Device permission not granted. You can try again later.',
+          AppLocalizations.of(context)!.settingsPermissionDeniedMessage,
         );
       }
     } catch (_) {
@@ -498,7 +576,7 @@ class _NotificationPermissionSectionState
         ref.invalidate(notificationPermissionProvider);
         AppFeedback.showSnackBar(
           context,
-          'Could not request notification permission. Please try again.',
+          AppLocalizations.of(context)!.settingsPermissionRequestError,
         );
       }
     } finally {
@@ -510,18 +588,22 @@ class _NotificationPermissionSectionState
     final open = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Device notifications are blocked'),
-        content: const Text(
-          'You can enable notifications from your device settings to receive your reminders.',
+        title: Text(
+          AppLocalizations.of(context)!.settingsPermissionBlockedTitle,
+        ),
+        content: Text(
+          AppLocalizations.of(context)!.settingsPermissionBlockedBody,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Maybe later'),
+            child: Text(AppLocalizations.of(context)!.settingsMaybeLater),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Open settings'),
+            child: Text(
+              AppLocalizations.of(context)!.settingsOpenDeviceSettings,
+            ),
           ),
         ],
       ),
@@ -530,11 +612,17 @@ class _NotificationPermissionSectionState
     try {
       final opened = await ref.read(permissionServiceProvider).openSettings();
       if (!opened && mounted) {
-        AppFeedback.showSnackBar(context, 'Could not open device settings.');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.settingsOpenDeviceSettingsError,
+        );
       }
     } catch (_) {
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Could not open device settings.');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.settingsOpenDeviceSettingsError,
+        );
       }
     }
   }
@@ -558,7 +646,7 @@ class _NotificationPermissionSectionState
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          'Could not update notification preference.',
+          AppLocalizations.of(context)!.settingsNotificationSaveError,
         );
       }
     }
@@ -568,6 +656,7 @@ class _NotificationPermissionSectionState
   Widget build(BuildContext context) {
     final permission = ref.watch(notificationPermissionProvider);
     final settings = ref.watch(userSettingsProvider);
+    final strings = AppLocalizations.of(context)!;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -585,10 +674,13 @@ class _NotificationPermissionSectionState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Notifications', style: AppTypography.headlineSmall),
+          Text(
+            strings.settingsNotifications,
+            style: AppTypography.headlineSmall,
+          ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Control Nuvora notifications separately from device permissions.',
+            strings.settingsNotificationsDescription,
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
@@ -597,17 +689,17 @@ class _NotificationPermissionSectionState
           settings.when(
             loading: () => const LinearProgressIndicator(),
             error: (error, stack) =>
-                const Text('Could not load notification preferences.'),
+                Text(strings.settingsNotificationsLoadError),
             data: (value) => Material(
               color: Colors.transparent,
               child: SwitchListTile.adaptive(
                 key: const ValueKey('settings-notifications-enabled'),
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Notifications in Nuvora'),
+                title: Text(strings.settingsNotificationsInApp),
                 subtitle: Text(
                   value.notificationsEnabled
-                      ? 'Scheduled reminders are allowed.'
-                      : 'Scheduled reminders are paused.',
+                      ? strings.settingsNotificationsAllowed
+                      : strings.settingsNotificationsPaused,
                 ),
                 value: value.notificationsEnabled,
                 onChanged: settings.isLoading ? null : _setNotificationsEnabled,
@@ -615,38 +707,46 @@ class _NotificationPermissionSectionState
             ),
           ),
           const Divider(),
-          const Text('Device permission', style: AppTypography.labelLarge),
+          Text(strings.settingsPermission, style: AppTypography.labelLarge),
           const SizedBox(height: AppSpacing.xs),
           permission.when(
-            loading: () => const Text('Checking permission...'),
+            loading: () => Text(strings.settingsPermissionChecking),
             error: (error, stack) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Could not check notification permission.'),
+                Text(strings.settingsPermissionCheckError),
                 TextButton(
                   onPressed: () =>
                       ref.invalidate(notificationPermissionProvider),
-                  child: const Text('Retry'),
+                  child: Text(strings.retry),
                 ),
               ],
             ),
             data: (status) {
               final label = switch (status) {
-                NotificationPermissionStatus.granted => 'Granted',
-                NotificationPermissionStatus.denied => 'Denied',
-                NotificationPermissionStatus.permanentlyDenied => 'Blocked',
-                NotificationPermissionStatus.notDetermined => 'Not requested',
-                NotificationPermissionStatus.unknown => 'Unknown',
-                NotificationPermissionStatus.restricted => 'Restricted',
+                NotificationPermissionStatus.granted =>
+                  strings.settingsPermissionGranted,
+                NotificationPermissionStatus.denied =>
+                  strings.settingsPermissionDenied,
+                NotificationPermissionStatus.permanentlyDenied =>
+                  strings.settingsPermissionBlocked,
+                NotificationPermissionStatus.notDetermined =>
+                  strings.settingsPermissionNotRequested,
+                NotificationPermissionStatus.unknown =>
+                  strings.settingsPermissionUnknown,
+                NotificationPermissionStatus.restricted =>
+                  strings.settingsPermissionRestricted,
                 NotificationPermissionStatus.unsupported =>
-                  'Unavailable on this device',
+                  strings.settingsPermissionUnsupported,
               };
               final action = switch (status) {
-                NotificationPermissionStatus.notDetermined => 'Enable',
+                NotificationPermissionStatus.notDetermined =>
+                  strings.settingsPermissionEnable,
                 NotificationPermissionStatus.denied ||
-                NotificationPermissionStatus.unknown => 'Request permission',
+                NotificationPermissionStatus.unknown =>
+                  strings.settingsPermissionRequest,
                 NotificationPermissionStatus.permanentlyDenied =>
-                  'Open settings',
+                  strings.settingsOpenDeviceSettings,
                 _ => null,
               };
               return Column(
@@ -654,7 +754,7 @@ class _NotificationPermissionSectionState
                 children: [
                   Text(label, style: AppTypography.bodyMedium),
                   if (status == NotificationPermissionStatus.restricted)
-                    const Text('Notifications are restricted by your device.'),
+                    Text(strings.settingsNotificationsRestricted),
                   if (action != null)
                     TextButton(
                       onPressed: _busy
@@ -668,7 +768,7 @@ class _NotificationPermissionSectionState
                   if (status == NotificationPermissionStatus.unknown)
                     TextButton(
                       onPressed: _busy ? null : _openSettings,
-                      child: const Text('Open settings'),
+                      child: Text(strings.settingsOpenDeviceSettings),
                     ),
                 ],
               );
@@ -685,6 +785,7 @@ class _ProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -711,10 +812,13 @@ class _ProfileCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Nuvora User', style: AppTypography.headlineMedium),
+                Text(
+                  strings.settingsProfileName,
+                  style: AppTypography.headlineMedium,
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Focused on clarity, planning, and steady progress.',
+                  strings.settingsProfileDescription,
                   style: AppTypography.bodySmall,
                 ),
               ],
@@ -874,6 +978,7 @@ class _NuvoraProCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -900,42 +1005,42 @@ class _NuvoraProCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Premium planning tools designed for deeper clarity and momentum.',
+            strings.settingsProDescription,
             style: AppTypography.bodySmall.copyWith(
               color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Advanced Insights',
+            strings.settingsProInsights,
             style: AppTypography.bodySmall.copyWith(
               color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Unlimited Statistics',
+            strings.settingsProStatistics,
             style: AppTypography.bodySmall.copyWith(
               color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Smart Planning',
+            strings.settingsProPlanning,
             style: AppTypography.bodySmall.copyWith(
               color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Cloud Sync',
+            strings.settingsProCloud,
             style: AppTypography.bodySmall.copyWith(
               color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'AI Assistant',
+            strings.settingsProAssistant,
             style: AppTypography.bodySmall.copyWith(
               color: Colors.white.withValues(alpha: 0.7),
             ),

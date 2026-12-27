@@ -8,6 +8,7 @@ import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class CreateReminderScreen extends ConsumerStatefulWidget {
   const CreateReminderScreen({
@@ -96,11 +97,14 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
   }
 
   String _formatDate(DateTime date) {
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    return MaterialLocalizations.of(context).formatMediumDate(date);
   }
 
   String _formatTime(TimeOfDay time) {
-    return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      time,
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -114,7 +118,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
           ? _selectedDate
           : earliestDate,
       lastDate: _selectedDate.isAfter(latestDate) ? _selectedDate : latestDate,
-      helpText: 'Select reminder date',
+      helpText: AppLocalizations.of(context)!.remindersSelectDate,
     );
 
     if (selected == null || !mounted) {
@@ -130,7 +134,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
     final selected = await showTimePicker(
       context: context,
       initialTime: _selectedTime,
-      helpText: 'Select reminder time',
+      helpText: AppLocalizations.of(context)!.remindersSelectTime,
     );
 
     if (selected == null || !mounted) {
@@ -196,7 +200,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          'Data changed. Open the reminder again.',
+          AppLocalizations.of(context)!.remindersStale,
         );
         Navigator.of(context).pop(false);
       }
@@ -204,7 +208,9 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          _isEditing ? 'Could not update reminder' : 'Could not save reminder',
+          _isEditing
+              ? AppLocalizations.of(context)!.remindersUpdateError
+              : AppLocalizations.of(context)!.remindersSaveError,
         );
       }
     } finally {
@@ -218,17 +224,17 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Reminder'),
-        content: const Text('Are you sure you want to delete this reminder?'),
+        title: Text(AppLocalizations.of(context)!.remindersDeleteDialogTitle),
+        content: Text(AppLocalizations.of(context)!.remindersDeleteQuestion),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context)!.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(
-              'Delete',
+              AppLocalizations.of(context)!.delete,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
@@ -252,7 +258,10 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Could not delete reminder');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.remindersDeleteError,
+        );
         setState(() => _isDeleting = false);
       }
     }
@@ -260,9 +269,12 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Reminder' : 'Create Reminder'),
+        title: Text(
+          _isEditing ? strings.remindersEdit : strings.remindersCreateTitle,
+        ),
         titleTextStyle: AppTypography.headlineLarge,
         actions: [
           if (_isSaving || _isDeleting)
@@ -280,7 +292,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
             IconButton(
               icon: const Icon(Icons.delete_outline),
               onPressed: _isDeleting ? null : _delete,
-              tooltip: 'Delete reminder',
+              tooltip: strings.remindersDeleteTooltip,
             ),
         ],
       ),
@@ -295,7 +307,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 // Title Field
                 ExcludeSemantics(
                   child: Text(
-                    'Title',
+                    strings.notesTitleField,
                     style: AppTypography.labelLarge.copyWith(
                       color: context.appTextPrimary,
                     ),
@@ -303,17 +315,17 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
-                  label: 'Title',
+                  label: strings.notesTitleField,
                   child: TextFormField(
                     controller: _titleController,
                     decoration: InputDecoration(
-                      hintText: 'Enter reminder title',
+                      hintText: strings.remindersTitleHint,
                       prefixIcon: Icon(Icons.title, color: context.appPrimary),
                     ),
                     style: AppTypography.bodyMedium,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Title is required';
+                        return strings.notesTitleRequired;
                       }
                       return null;
                     },
@@ -323,7 +335,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 // Description Field
                 ExcludeSemantics(
                   child: Text(
-                    'Description',
+                    strings.remindersDescription,
                     style: AppTypography.labelLarge.copyWith(
                       color: context.appTextPrimary,
                     ),
@@ -331,11 +343,11 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
-                  label: 'Description',
+                  label: strings.remindersDescription,
                   child: TextFormField(
                     controller: _descriptionController,
                     decoration: InputDecoration(
-                      hintText: 'Enter reminder details (optional)',
+                      hintText: strings.remindersDescriptionHint,
                       prefixIcon: Icon(
                         Icons.description,
                         color: context.appPrimary,
@@ -349,7 +361,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 // Date Picker
                 Text(
-                  'Date',
+                  strings.remindersDate,
                   style: AppTypography.labelLarge.copyWith(
                     color: context.appTextPrimary,
                   ),
@@ -363,7 +375,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 // Time Picker
                 Text(
-                  'Time',
+                  strings.remindersTime,
                   style: AppTypography.labelLarge.copyWith(
                     color: context.appTextPrimary,
                   ),
@@ -377,21 +389,21 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 // Type Selector
                 Text(
-                  'Type',
+                  strings.remindersType,
                   style: AppTypography.labelLarge.copyWith(
                     color: context.appTextPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 SegmentedButton<ReminderType>(
-                  segments: const <ButtonSegment<ReminderType>>[
+                  segments: <ButtonSegment<ReminderType>>[
                     ButtonSegment<ReminderType>(
                       value: ReminderType.task,
-                      label: Text('Task'),
+                      label: Text(strings.remindersTask),
                     ),
                     ButtonSegment<ReminderType>(
                       value: ReminderType.note,
-                      label: Text('Note'),
+                      label: Text(strings.remindersNote),
                     ),
                   ],
                   selected: <ReminderType>{_selectedType},
@@ -404,7 +416,7 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                 const SizedBox(height: AppSpacing.xl),
                 // Active Switch
                 Text(
-                  'Status',
+                  strings.remindersStatus,
                   style: AppTypography.labelLarge.copyWith(
                     color: context.appTextPrimary,
                   ),
@@ -414,7 +426,10 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text('Active', style: AppTypography.bodyMedium),
+                        child: Text(
+                          strings.remindersActive,
+                          style: AppTypography.bodyMedium,
+                        ),
                       ),
                       Switch(
                         value: _isActive,
@@ -442,10 +457,10 @@ class _CreateReminderScreenState extends ConsumerState<CreateReminderScreen> {
                         : const Icon(Icons.check),
                     label: Text(
                       _isSaving
-                          ? 'Saving...'
+                          ? strings.remindersSaving
                           : _isEditing
-                          ? 'Update Reminder'
-                          : 'Create Reminder',
+                          ? strings.remindersUpdate
+                          : strings.remindersCreateTitle,
                     ),
                   ),
                 ),

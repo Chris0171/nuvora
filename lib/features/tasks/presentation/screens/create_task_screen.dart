@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/errors/app_error.dart';
@@ -12,6 +13,7 @@ import 'package:nuvora/features/tasks/application/controllers/category_provider.
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class CreateTaskScreen extends ConsumerStatefulWidget {
   const CreateTaskScreen({super.key, this.initialDueDate, this.onCreate});
@@ -43,21 +45,22 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
   }
 
   String _repeatLabel(RepeatType repeatType) {
+    final strings = AppLocalizations.of(context)!;
     switch (repeatType) {
       case RepeatType.none:
-        return 'No repeat';
+        return strings.taskRepeatNone;
       case RepeatType.daily:
-        return 'Daily';
+        return strings.taskRepeatDaily;
       case RepeatType.weekly:
-        return 'Weekly';
+        return strings.taskRepeatWeekly;
       case RepeatType.monthly:
-        return 'Monthly';
+        return strings.taskRepeatMonthly;
     }
   }
 
   String _categoryLabel(List<Category> categories) {
     if (_selectedCategoryId == null) {
-      return 'No category';
+      return AppLocalizations.of(context)!.taskNoCategory;
     }
 
     for (final category in categories) {
@@ -66,7 +69,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
       }
     }
 
-    return 'No category';
+    return AppLocalizations.of(context)!.taskNoCategory;
   }
 
   Future<Category?> _showCreateCategoryDialog() async {
@@ -79,32 +82,34 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Create category'),
+              title: Text(AppLocalizations.of(context)!.taskCreateCategory),
               content: TextField(
                 controller: controller,
                 autofocus: true,
                 decoration: InputDecoration(
-                  hintText: 'Category name',
+                  hintText: AppLocalizations.of(context)!.taskCategoryName,
                   errorText: errorText,
                 ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
+                  child: Text(AppLocalizations.of(context)!.cancel),
                 ),
                 ElevatedButton(
                   onPressed: () {
                     final name = controller.text.trim();
                     if (name.isEmpty) {
                       setDialogState(() {
-                        errorText = 'Category name is required';
+                        errorText = AppLocalizations.of(
+                          context,
+                        )!.taskCategoryNameRequired;
                       });
                       return;
                     }
                     Navigator.of(context).pop(Category(id: '', name: name));
                   },
-                  child: const Text('Create'),
+                  child: Text(AppLocalizations.of(context)!.remindersCreate),
                 ),
               ],
             );
@@ -130,7 +135,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: const Text('No category'),
+                title: Text(AppLocalizations.of(context)!.taskNoCategory),
                 leading: _selectedCategoryId == null
                     ? Icon(Icons.check_circle, color: context.appPrimary)
                     : const Icon(Icons.circle_outlined),
@@ -147,7 +152,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
               ),
               ListTile(
                 leading: const Icon(Icons.add),
-                title: const Text('Create category'),
+                title: Text(AppLocalizations.of(context)!.taskCreateCategory),
                 onTap: () => Navigator.of(context).pop('__create__'),
               ),
             ],
@@ -186,7 +191,10 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
         });
       } catch (_) {
         if (mounted) {
-          AppFeedback.showSnackBar(context, 'Could not create category');
+          AppFeedback.showSnackBar(
+            context,
+            AppLocalizations.of(context)!.taskCreateCategoryError,
+          );
         }
       }
       return;
@@ -213,7 +221,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
           ? initialDate
           : earliestDate,
       lastDate: initialDate.isAfter(latestDate) ? initialDate : latestDate,
-      helpText: 'Select due date',
+      helpText: AppLocalizations.of(context)!.taskSelectDueDate,
     );
 
     if (selected == null || !mounted) {
@@ -232,21 +240,9 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
   }
 
   String _formatDueDate(DateTime date) {
-    const months = <String>[
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${date.day.toString().padLeft(2, '0')} ${months[date.month - 1]} ${date.year}';
+    return DateFormat.yMMMd(
+      Localizations.localeOf(context).toString(),
+    ).format(date);
   }
 
   @override
@@ -300,12 +296,15 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
         });
         AppFeedback.showSnackBar(
           context,
-          'Data changed. Select the category again.',
+          AppLocalizations.of(context)!.taskStaleCategory,
         );
       }
     } catch (_) {
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Could not save task');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.taskSaveError,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -314,6 +313,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final categoriesAsync = ref.watch(categoriesProvider);
     final categories = categoriesAsync.maybeWhen(
       data: (items) => items,
@@ -322,7 +322,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New Task'),
+        title: Text(strings.taskNew),
         titleTextStyle: AppTypography.headlineLarge,
       ),
       body: AppResponsiveFormScrollView(
@@ -336,7 +336,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 // Title Field
                 ExcludeSemantics(
                   child: Text(
-                    'Title',
+                    strings.notesTitleField,
                     style: AppTypography.labelLarge.copyWith(
                       color: context.appTextPrimary,
                     ),
@@ -344,17 +344,17 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
-                  label: 'Title',
+                  label: strings.notesTitleField,
                   child: TextFormField(
                     controller: _titleController,
                     decoration: InputDecoration(
-                      hintText: 'Enter task title',
+                      hintText: strings.taskTitleHint,
                       prefixIcon: Icon(Icons.title, color: context.appPrimary),
                     ),
                     style: AppTypography.bodyMedium,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Title is required';
+                        return strings.notesTitleRequired;
                       }
                       return null;
                     },
@@ -364,7 +364,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 // Description Field
                 ExcludeSemantics(
                   child: Text(
-                    'Description',
+                    strings.remindersDescription,
                     style: AppTypography.labelLarge.copyWith(
                       color: context.appTextPrimary,
                     ),
@@ -372,11 +372,11 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
-                  label: 'Description',
+                  label: strings.remindersDescription,
                   child: TextFormField(
                     controller: _descriptionController,
                     decoration: InputDecoration(
-                      hintText: 'Add task details',
+                      hintText: strings.taskDescriptionHint,
                       prefixIcon: Icon(
                         Icons.description,
                         color: context.appPrimary,
@@ -389,7 +389,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 Text(
-                  'Repeat',
+                  strings.taskRepeat,
                   style: AppTypography.labelLarge.copyWith(
                     color: context.appTextPrimary,
                   ),
@@ -415,7 +415,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 Text(
-                  'Category',
+                  strings.taskCategory,
                   style: AppTypography.labelLarge.copyWith(
                     color: context.appTextPrimary,
                   ),
@@ -452,7 +452,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 Text(
-                  'Due date',
+                  strings.taskDueDate,
                   style: AppTypography.labelLarge.copyWith(
                     color: context.appTextPrimary,
                   ),
@@ -470,7 +470,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                       Expanded(
                         child: Text(
                           _selectedDueDate == null
-                              ? 'No due date'
+                              ? strings.homeNoDueDate
                               : _formatDueDate(_selectedDueDate!),
                           key: const ValueKey('create-task-due-date-label'),
                           style: AppTypography.bodyMedium.copyWith(
@@ -485,7 +485,9 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                         onPressed: _pickDueDate,
                         icon: const Icon(Icons.calendar_today_outlined),
                         label: Text(
-                          _selectedDueDate == null ? 'Select date' : 'Change',
+                          _selectedDueDate == null
+                              ? strings.taskSelectDate
+                              : strings.taskChangeDate,
                         ),
                       ),
                       if (_selectedDueDate != null)
@@ -493,7 +495,7 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                           key: const ValueKey('create-task-clear-date-button'),
                           onPressed: _clearDueDate,
                           icon: const Icon(Icons.close),
-                          tooltip: 'Remove due date',
+                          tooltip: strings.taskRemoveDueDate,
                         ),
                     ],
                   ),
@@ -526,9 +528,9 @@ class _CreateTaskScreenState extends ConsumerState<CreateTaskScreen> {
                                 ),
                               ),
                             )
-                          : const Text(
-                              key: ValueKey('task-create-label'),
-                              'Create Task',
+                          : Text(
+                              key: const ValueKey('task-create-label'),
+                              strings.homeCreateTask,
                               style: AppTypography.labelLarge,
                             ),
                     ),

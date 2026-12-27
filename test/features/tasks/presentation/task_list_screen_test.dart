@@ -17,6 +17,7 @@ import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_list_screen.dart';
 import 'package:nuvora/features/tasks/presentation/widgets/task_item.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 // ---------------------------------------------------------------------------
 // Fake repository
@@ -119,6 +120,7 @@ Widget _buildSubject({
   required List<Task> tasks,
   required TaskController controller,
   _FakeCategoryRepo? categoryRepo,
+  Locale locale = const Locale('en'),
 }) => ProviderScope(
   overrides: [
     tasksProvider.overrideWith((_) => Future.value(tasks)),
@@ -140,7 +142,12 @@ Widget _buildSubject({
       (ref) async => (categoryRepo ?? _FakeCategoryRepo()).getCategories(),
     ),
   ],
-  child: const MaterialApp(home: Scaffold(body: TaskListScreen())),
+  child: MaterialApp(
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: const Scaffold(body: TaskListScreen()),
+  ),
 );
 
 Widget _buildError(Object err) => ProviderScope(
@@ -156,7 +163,12 @@ Widget _buildError(Object err) => ProviderScope(
     ),
     categoriesProvider.overrideWith((ref) async => const <Category>[]),
   ],
-  child: const MaterialApp(home: Scaffold(body: TaskListScreen())),
+  child: const MaterialApp(
+    locale: Locale('en'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(body: TaskListScreen()),
+  ),
 );
 
 Widget _buildLoading() => ProviderScope(
@@ -172,12 +184,36 @@ Widget _buildLoading() => ProviderScope(
     ),
     categoriesProvider.overrideWith((ref) async => const <Category>[]),
   ],
-  child: const MaterialApp(home: Scaffold(body: TaskListScreen())),
+  child: const MaterialApp(
+    locale: Locale('en'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(body: TaskListScreen()),
+  ),
 );
 
 // ---------------------------------------------------------------------------
 void main() {
   group('TaskListScreen', () {
+    testWidgets('localizes list filters and deletion in Spanish', (
+      tester,
+    ) async {
+      final task = _makeTask(title: 'User task');
+      await tester.pumpWidget(
+        _buildSubject(
+          tasks: [task],
+          controller: TaskController(repository: _FakeRepo(tasks: [task])),
+          locale: const Locale('es'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Tareas activas'), findsOneWidget);
+      expect(find.text('User task'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tasks-open-filters')));
+      await tester.pumpAndSettle();
+      expect(find.text('Filtrar tareas'), findsOneWidget);
+      expect(find.text('Todas las prioridades'), findsOneWidget);
+    });
     testWidgets('shows CircularProgressIndicator while loading', (
       tester,
     ) async {
@@ -502,7 +538,7 @@ void main() {
 
       expect(find.text('Pending task'), findsOneWidget);
       expect(find.text('Completed task'), findsNothing);
-      expect(find.text('1 results'), findsOneWidget);
+      expect(find.text('1 result'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('tasks-clear-filters')));
       await tester.pumpAndSettle();

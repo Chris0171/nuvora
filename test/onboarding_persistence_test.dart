@@ -45,6 +45,7 @@ import 'package:nuvora/features/tasks/data/repositories/task_repository_impl.dar
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/main.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:nuvora/services/permission_service.dart';
@@ -213,17 +214,48 @@ ProviderContainer _container(
   ],
 );
 
+Future<void> _localizedPageBack(WidgetTester tester) async {
+  final context = tester.element(find.byType(TextFormField).first);
+  final label = MaterialLocalizations.of(context).backButtonTooltip;
+  await tester.tap(find.byTooltip(label));
+}
+
+Finder _onboardingText(String english, String spanish) =>
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is Text && (widget.data == english || widget.data == spanish),
+    );
+
+Finder _onboardingTextContaining(String english, String spanish) =>
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          (widget.data?.contains(english) == true ||
+              widget.data?.contains(spanish) == true),
+    );
+
+Finder _onboardingTooltip(String english, String spanish) =>
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is Tooltip &&
+          (widget.message == english || widget.message == spanish),
+    );
+
 Future<void> _reachReminder(WidgetTester tester) async {
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Skip'));
+  await tester.tap(_onboardingText('Skip', 'Omitir'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Skip for now'));
+  await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
   await tester.pumpAndSettle();
 }
 
 Future<void> _openReminderForm(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Create my first reminder'));
-  await tester.tap(find.text('Create my first reminder'));
+  await tester.ensureVisible(
+    _onboardingText('Create my first reminder', 'Crear mi primer recordatorio'),
+  );
+  await tester.tap(
+    _onboardingText('Create my first reminder', 'Crear mi primer recordatorio'),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -776,16 +808,33 @@ void main() {
             child: const MyApp(),
           ),
         );
-        await pumpUntil(find.text('Start with one task'));
-        expect(find.text('Start with one task'), findsOneWidget);
-        await tester.tap(find.text('Create my first task'));
+        await pumpUntil(
+          _onboardingText('Start with one task', 'Empieza con una tarea'),
+        );
+        expect(
+          _onboardingText('Start with one task', 'Empieza con una tarea'),
+          findsOneWidget,
+        );
+        await tester.tap(
+          _onboardingText('Create my first task', 'Crear mi primera tarea'),
+        );
         await pumpUntil(find.byType(TextFormField));
-        await tester.pageBack();
-        await pumpUntil(find.text('Start with one task'));
-        expect(find.text('Start with one task'), findsOneWidget);
-        await tester.tap(find.text('Skip for now'));
-        await pumpUntil(find.text('Remember what matters'));
-        expect(find.text('Remember what matters'), findsOneWidget);
+        await _localizedPageBack(tester);
+        await pumpUntil(
+          _onboardingText('Start with one task', 'Empieza con una tarea'),
+        );
+        expect(
+          _onboardingText('Start with one task', 'Empieza con una tarea'),
+          findsOneWidget,
+        );
+        await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
+        await pumpUntil(
+          _onboardingText('Remember what matters', 'Recuerda lo importante'),
+        );
+        expect(
+          _onboardingText('Remember what matters', 'Recuerda lo importante'),
+          findsOneWidget,
+        );
         expect((await fixture.settings.getSettings()).onboardingTaskId, isNull);
 
         await fixture.container
@@ -799,16 +848,40 @@ void main() {
             child: const MyApp(),
           ),
         );
-        await pumpUntil(find.text('Remember what matters'));
-        expect(find.text('Remember what matters'), findsOneWidget);
-        await tester.ensureVisible(find.text('Create my first reminder'));
-        await tester.tap(find.text('Create my first reminder'));
+        await pumpUntil(
+          _onboardingText('Remember what matters', 'Recuerda lo importante'),
+        );
+        expect(
+          _onboardingText('Remember what matters', 'Recuerda lo importante'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(
+          _onboardingText(
+            'Create my first reminder',
+            'Crear mi primer recordatorio',
+          ),
+        );
+        await tester.tap(
+          _onboardingText(
+            'Create my first reminder',
+            'Crear mi primer recordatorio',
+          ),
+        );
         await pumpUntil(find.byType(TextFormField));
-        await tester.pageBack();
-        await pumpUntil(find.text('Remember what matters'));
-        expect(find.text('Remember what matters'), findsOneWidget);
-        await tester.ensureVisible(find.text('Skip reminder'));
-        await tester.tap(find.text('Skip reminder'));
+        await _localizedPageBack(tester);
+        await pumpUntil(
+          _onboardingText('Remember what matters', 'Recuerda lo importante'),
+        );
+        expect(
+          _onboardingText('Remember what matters', 'Recuerda lo importante'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(
+          _onboardingText('Skip reminder', 'Omitir recordatorio'),
+        );
+        await tester.tap(
+          _onboardingText('Skip reminder', 'Omitir recordatorio'),
+        );
         await pumpUntil(find.byType(AppShell));
         expect(find.byType(AppShell), findsOneWidget);
         final settings = await fixture.settings.getSettings();
@@ -881,9 +954,18 @@ void main() {
             child: const MyApp(),
           ),
         );
-        await pumpUntil(find.text('Your reminder is ready'));
-        await tester.tap(find.byTooltip('Back to first task'));
-        await pumpUntil(find.text('Start with one task'));
+        await pumpUntil(
+          _onboardingText(
+            'Your reminder is ready',
+            'Tu recordatorio está listo',
+          ),
+        );
+        await tester.tap(
+          _onboardingTooltip('Back to first task', 'Volver a la primera tarea'),
+        );
+        await pumpUntil(
+          _onboardingText('Start with one task', 'Empieza con una tarea'),
+        );
         var settings = await fixture.settings.getSettings();
         expect(settings.onboardingStage, OnboardingStage.taskReview);
         expect(settings.onboardingTaskId, taskId);
@@ -897,10 +979,17 @@ void main() {
             child: const MyApp(),
           ),
         );
-        await pumpUntil(find.text('Start with one task'));
-        expect(find.text('Continue'), findsOneWidget);
-        await tester.tap(find.text('Continue'));
-        await pumpUntil(find.text('Your reminder is ready'));
+        await pumpUntil(
+          _onboardingText('Start with one task', 'Empieza con una tarea'),
+        );
+        expect(_onboardingText('Continue', 'Continuar'), findsOneWidget);
+        await tester.tap(_onboardingText('Continue', 'Continuar'));
+        await pumpUntil(
+          _onboardingText(
+            'Your reminder is ready',
+            'Tu recordatorio está listo',
+          ),
+        );
         expect(
           (await fixture.settings.getSettings()).onboardingStage,
           OnboardingStage.reminder,
@@ -914,17 +1003,31 @@ void main() {
             child: const MyApp(),
           ),
         );
-        await pumpUntil(find.text('Your reminder is ready'));
+        await pumpUntil(
+          _onboardingText(
+            'Your reminder is ready',
+            'Tu recordatorio está listo',
+          ),
+        );
         await tester.binding.handlePopRoute();
-        await pumpUntil(find.text('Start with one task'));
-        await tester.tap(find.text('Skip for now'));
-        await pumpUntil(find.text('Your reminder is ready'));
+        await pumpUntil(
+          _onboardingText('Start with one task', 'Empieza con una tarea'),
+        );
+        await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
+        await pumpUntil(
+          _onboardingText(
+            'Your reminder is ready',
+            'Tu recordatorio está listo',
+          ),
+        );
         expect(await fixture.tasks.getTasksForExport(), hasLength(1));
         final reminders = await fixture.reminders.getRemindersForExport();
         expect(reminders, hasLength(1));
         expect(reminders.single.id, reminderId);
         expect(reminders.single.relatedItemId, taskId);
-        await tester.tap(find.text('Finish setup'));
+        await tester.tap(
+          _onboardingText('Finish setup', 'Terminar configuración'),
+        );
         await pumpUntil(find.byType(AppShell));
 
         await tester.pumpWidget(const SizedBox.shrink());
@@ -969,20 +1072,27 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Back to first task'));
+    await tester.tap(
+      _onboardingTooltip('Back to first task', 'Volver a la primera tarea'),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(FirstReminderScreen), findsOneWidget);
     expect(
-      find.text('Could not save progress. Please try again.'),
+      _onboardingText(
+        'Could not save progress. Please try again.',
+        'No se pudo guardar el progreso. Inténtalo de nuevo.',
+      ),
       findsOneWidget,
     );
     expect(settings.settings.onboardingStage, OnboardingStage.reminder);
     settings.failWrite = false;
-    await tester.tap(find.byTooltip('Back to first task'));
+    await tester.tap(
+      _onboardingTooltip('Back to first task', 'Volver a la primera tarea'),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(FirstTaskScreen), findsOneWidget);
     expect(settings.settings.onboardingStage, OnboardingStage.taskReview);
-    await tester.tap(find.text('Skip for now'));
+    await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
     await tester.pumpAndSettle();
     expect(find.byType(FirstReminderScreen), findsOneWidget);
   });
@@ -1506,7 +1616,7 @@ void main() {
       UncontrolledProviderScope(container: first, child: const MyApp()),
     );
     await tester.pump();
-    expect(find.bySemanticsLabel('Loading settings'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cargando ajustes'), findsOneWidget);
     expect(find.byType(AppShell), findsNothing);
     expect(find.byType(OnboardingScreen), findsNothing);
 
@@ -1514,16 +1624,18 @@ void main() {
     repository.load = null;
     await tester.pumpAndSettle();
     expect(find.byType(OnboardingScreen), findsOneWidget);
-    await tester.tap(find.text('Skip'));
+    await tester.tap(_onboardingText('Skip', 'Omitir'));
     await tester.pumpAndSettle();
     expect(find.byType(FirstTaskScreen), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
-    await tester.tap(find.text('Skip for now'));
+    await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
     await tester.pumpAndSettle();
     expect(find.byType(FirstReminderScreen), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
-    await tester.ensureVisible(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pumpAndSettle();
     expect(find.byType(AppShell), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isTrue);
@@ -1552,9 +1664,157 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
+    expect(
+      _onboardingText('Track your productivity', 'Sigue tu productividad'),
+      findsOneWidget,
+    );
+    expect(_onboardingText('Start', 'Comenzar'), findsOneWidget);
+  });
+
+  testWidgets('language changes retain welcome progress and survive restart', (
+    tester,
+  ) async {
+    final repository = _SettingsRepository();
+    final container = _container(repository);
+    addTearDown(container.dispose);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const MyApp()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Te damos la bienvenida a Nuvora'), findsOneWidget);
+    expect(find.bySemanticsLabel('Página 1 de 3'), findsOneWidget);
+    await tester.tap(find.text('Continuar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Organiza tu vida'), findsOneWidget);
+    expect(find.bySemanticsLabel('Página 2 de 3'), findsOneWidget);
+
+    await container
+        .read(settingsControllerProvider.notifier)
+        .updateSettings(language: 'en');
+    await tester.pumpAndSettle();
+    expect(find.text('Organize your life'), findsOneWidget);
+    expect(find.bySemanticsLabel('Page 2 of 3'), findsOneWidget);
+    expect(repository.settings.onboardingWelcomePage, 1);
+    expect(repository.settings.language, 'en');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Track your productivity'), findsOneWidget);
+    expect(find.bySemanticsLabel('Page 3 of 3'), findsOneWidget);
+
+    final restarted = _container(repository);
+    addTearDown(restarted.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: restarted, child: const MyApp()),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Track your productivity'), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
+    expect(repository.settings.onboardingWelcomePage, 2);
+    expect(repository.settings.language, 'en');
+    semantics.dispose();
   });
+
+  for (final language in ['es', 'en']) {
+    testWidgets('onboarding stages and save errors are localized in $language', (
+      tester,
+    ) async {
+      final spanish = language == 'es';
+      final repository = _SettingsRepository()
+        ..settings = UserSettings(language: language);
+      final permissions = _PermissionService()
+        ..value = NotificationPermissionStatus.denied;
+      final container = _container(repository, permissions: permissions);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: container, child: const MyApp()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(spanish ? 'Omitir' : 'Skip'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(spanish ? 'Empieza con una tarea' : 'Start with one task'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.text(spanish ? 'Omitir por ahora' : 'Skip for now'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(spanish ? 'Recuerda lo importante' : 'Remember what matters'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          spanish
+              ? 'El permiso de notificaciones del dispositivo está denegado. Aun así, puedes guardar recordatorios.'
+              : 'Device notifications are denied. You can still save reminders.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byTooltip(
+          spanish ? 'Volver a la primera tarea' : 'Back to first task',
+        ),
+        findsOneWidget,
+      );
+      repository.failWrite = true;
+      final skip = find.text(spanish ? 'Omitir recordatorio' : 'Skip reminder');
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          spanish
+              ? 'No se pudo guardar el progreso. Inténtalo de nuevo.'
+              : 'Could not save progress. Please try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(repository.settings.hasCompletedOnboarding, isFalse);
+      repository.failWrite = false;
+      ScaffoldMessenger.of(tester.element(skip)).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      expect(repository.settings.hasCompletedOnboarding, isTrue);
+    });
+
+    testWidgets('reminder completion is localized in $language', (
+      tester,
+    ) async {
+      final container = _container(_SettingsRepository());
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            locale: Locale(language),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: FirstReminderScreen(
+              initialReminderCreated: true,
+              onFinish: () async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          language == 'es'
+              ? 'Tu recordatorio está listo'
+              : 'Your reminder is ready',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(language == 'es' ? 'Terminar configuración' : 'Finish setup'),
+        findsOneWidget,
+      );
+    });
+  }
 
   for (final scenario in [
     'task saved',
@@ -1639,11 +1899,20 @@ void main() {
           scenario == 'task missing' ? findsNothing : findsOneWidget,
         );
         expect(
-          find.text('Your reminder is ready'),
+          _onboardingText(
+            'Your reminder is ready',
+            'Tu recordatorio está listo',
+          ),
           scenario == 'reminder saved' ? findsOneWidget : findsNothing,
         );
         if (scenario == 'reminder missing') {
-          expect(find.text('Create my first reminder'), findsOneWidget);
+          expect(
+            _onboardingText(
+              'Create my first reminder',
+              'Crear mi primer recordatorio',
+            ),
+            findsOneWidget,
+          );
         }
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -1674,12 +1943,18 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Could not recover onboarding.'), findsOneWidget);
+    expect(
+      _onboardingText(
+        'Could not recover onboarding.',
+        'No se pudo recuperar la configuración inicial.',
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(OnboardingScreen), findsNothing);
     expect(find.byType(AppShell), findsNothing);
     expect(tasks.tasks, isEmpty);
     tasks.failRead = false;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(_onboardingText('Try again', 'Inténtalo de nuevo'));
     await tester.pumpAndSettle();
     expect(find.byType(FirstTaskScreen), findsOneWidget);
     expect(tasks.tasks, isEmpty);
@@ -1798,7 +2073,7 @@ void main() {
               : findsNothing,
         );
         expect(
-          find.text('Could not load settings.'),
+          find.text('No se pudieron cargar los ajustes.'),
           scenario == 'migration failure' ||
                   scenario == 'invalid onboarding state' ||
                   scenario == 'unreadable database'
@@ -1835,34 +2110,41 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Could not load settings.'), findsOneWidget);
+    expect(find.text('No se pudieron cargar los ajustes.'), findsOneWidget);
     expect(find.byType(AppShell), findsNothing);
 
     repository.failRead = false;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Reintentar'));
     await tester.pumpAndSettle();
     expect(find.byType(OnboardingScreen), findsOneWidget);
-    await tester.tap(find.text('Skip'));
+    await tester.tap(_onboardingText('Skip', 'Omitir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip for now'));
+    await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
     await tester.pumpAndSettle();
     repository.failWrite = true;
-    await tester.ensureVisible(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pumpAndSettle();
     expect(find.byType(FirstReminderScreen), findsOneWidget);
     expect(
-      find.text('Could not save progress. Please try again.'),
+      _onboardingText(
+        'Could not save progress. Please try again.',
+        'No se pudo guardar el progreso. Inténtalo de nuevo.',
+      ),
       findsOneWidget,
     );
     expect(repository.settings.hasCompletedOnboarding, isFalse);
     repository.failWrite = false;
     ScaffoldMessenger.of(
-      tester.element(find.text('Skip reminder')),
+      tester.element(_onboardingText('Skip reminder', 'Omitir recordatorio')),
     ).hideCurrentSnackBar();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pumpAndSettle();
     expect(find.byType(AppShell), findsOneWidget);
   });
@@ -1876,17 +2158,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (var index = 0; index < 2; index++) {
-      await tester.tap(find.text('Continue'));
+      await tester.tap(_onboardingText('Continue', 'Continuar'));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.text('Start'));
+    await tester.tap(_onboardingText('Start', 'Comenzar'));
     await tester.pumpAndSettle();
     expect(find.byType(FirstTaskScreen), findsOneWidget);
-    await tester.tap(find.text('Skip for now'));
+    await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
     await tester.pumpAndSettle();
     expect(find.byType(FirstReminderScreen), findsOneWidget);
-    await tester.ensureVisible(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pumpAndSettle();
     expect(repository.settings.hasCompletedOnboarding, isTrue);
     expect(find.byType(AppShell), findsOneWidget);
@@ -1903,29 +2187,35 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (var index = 0; index < 2; index++) {
-      await tester.tap(find.text('Continue'));
+      await tester.tap(_onboardingText('Continue', 'Continuar'));
       await tester.pumpAndSettle();
     }
 
-    await tester.ensureVisible(find.text('Manage my reminders'));
-    await tester.tap(find.text('Manage my reminders'));
+    await tester.ensureVisible(
+      _onboardingText('Manage my reminders', 'Gestionar mis recordatorios'),
+    );
+    await tester.tap(
+      _onboardingText('Manage my reminders', 'Gestionar mis recordatorios'),
+    );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Dark'));
-    await tester.tap(find.text('Dark'));
+    await tester.ensureVisible(find.text('Oscuro'));
+    await tester.tap(find.text('Oscuro'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Rose'));
-    await tester.tap(find.text('Rose'));
+    await tester.ensureVisible(find.text('Rosa'));
+    await tester.tap(find.text('Rosa'));
     await tester.pumpAndSettle();
     expect(repository.settings.userGoal?.goal, UserGoal.manageReminders);
     expect(repository.settings.themePreference, ThemePreference.dark);
     expect(repository.settings.accentColor, AccentColorPreference.rose);
 
-    await tester.tap(find.text('Start'));
+    await tester.tap(_onboardingText('Start', 'Comenzar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip for now'));
+    await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pumpAndSettle();
     expect(find.byType(AppShell), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isTrue);
@@ -1953,18 +2243,30 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (var index = 0; index < 2; index++) {
-      await tester.tap(find.text('Continue'));
+      await tester.tap(_onboardingText('Continue', 'Continuar'));
       await tester.pumpAndSettle();
     }
     repository.failWrite = true;
-    await tester.ensureVisible(find.text('Manage my reminders'));
-    await tester.tap(find.text('Manage my reminders'));
+    await tester.ensureVisible(
+      _onboardingText('Manage my reminders', 'Gestionar mis recordatorios'),
+    );
+    await tester.tap(
+      _onboardingText('Manage my reminders', 'Gestionar mis recordatorios'),
+    );
     await tester.pump();
-    expect(find.text('Could not save your goal.'), findsOneWidget);
+    expect(
+      _onboardingText(
+        'Could not save your goal.',
+        'No se pudo guardar tu objetivo.',
+      ),
+      findsOneWidget,
+    );
     expect(repository.settings.userGoal, isNull);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
     repository.failWrite = false;
-    await tester.tap(find.text('Manage my reminders'));
+    await tester.tap(
+      _onboardingText('Manage my reminders', 'Gestionar mis recordatorios'),
+    );
     await tester.pumpAndSettle();
     expect(repository.settings.userGoal?.goal, UserGoal.manageReminders);
   });
@@ -1976,6 +2278,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: MediaQuery(
             data: const MediaQueryData(disableAnimations: true),
             child: OnboardingScreen(onComplete: () {}, onSkip: () {}),
@@ -1990,9 +2295,12 @@ void main() {
           .duration,
       Duration.zero,
     );
-    await tester.tap(find.text('Continue'));
+    await tester.tap(_onboardingText('Continue', 'Continuar'));
     await tester.pump();
-    expect(find.text('Organize your life'), findsOneWidget);
+    expect(
+      _onboardingText('Organize your life', 'Organiza tu vida'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('welcome preferences fit narrow screens with large text', (
@@ -2014,13 +2322,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       for (var index = 0; index < 2; index++) {
-        await tester.tap(find.text('Continue'));
+        await tester.tap(_onboardingText('Continue', 'Continuar'));
         await tester.pumpAndSettle();
       }
-      await tester.ensureVisible(find.text('Manage my reminders'));
+      await tester.ensureVisible(
+        _onboardingText('Manage my reminders', 'Gestionar mis recordatorios'),
+      );
       await tester.pumpAndSettle();
       expect(
-        tester.getSize(find.text('Manage my reminders')).height,
+        tester
+            .getSize(
+              _onboardingText(
+                'Manage my reminders',
+                'Gestionar mis recordatorios',
+              ),
+            )
+            .height,
         greaterThan(0),
       );
       await tester.ensureVisible(find.text('Rose'));
@@ -2046,20 +2363,24 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip'));
+    await tester.tap(_onboardingText('Skip', 'Omitir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Create my first task'));
+    await tester.tap(
+      _onboardingText('Create my first task', 'Crear mi primera tarea'),
+    );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'My first task');
-    await tester.ensureVisible(find.text('Create Task'));
-    await tester.tap(find.text('Create Task'));
+    await tester.ensureVisible(find.byKey(const ValueKey('task-create-label')));
+    await tester.tap(find.byKey(const ValueKey('task-create-label')));
     await tester.pumpAndSettle();
     expect(tasks.tasks.single.title, 'My first task');
     expect(find.byType(FirstReminderScreen), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
     final writesBeforeCompletion = repository.writes;
-    await tester.ensureVisible(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pumpAndSettle();
     expect(repository.settings.hasCompletedOnboarding, isTrue);
     expect(repository.settings.userGoal?.goal, UserGoal.organizeTasks);
@@ -2102,30 +2423,34 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip'));
+    await tester.tap(_onboardingText('Skip', 'Omitir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Create my first task'));
+    await tester.tap(
+      _onboardingText('Create my first task', 'Crear mi primera tarea'),
+    );
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await _localizedPageBack(tester);
     await tester.pumpAndSettle();
     expect(find.byType(FirstTaskScreen), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
-    await tester.tap(find.text('Create my first task'));
+    await tester.tap(
+      _onboardingText('Create my first task', 'Crear mi primera tarea'),
+    );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Retry task');
-    await tester.ensureVisible(find.text('Create Task'));
-    await tester.tap(find.text('Create Task'));
+    await tester.ensureVisible(find.byKey(const ValueKey('task-create-label')));
+    await tester.tap(find.byKey(const ValueKey('task-create-label')));
     await tester.pump();
-    expect(find.text('Could not save task'), findsOneWidget);
+    expect(find.text('No se pudo guardar la tarea'), findsOneWidget);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
     expect(tasks.tasks, isEmpty);
     ScaffoldMessenger.of(
-      tester.element(find.text('Create Task')),
+      tester.element(find.byKey(const ValueKey('task-create-label'))),
     ).hideCurrentSnackBar();
     await tester.pumpAndSettle();
     tasks.failWrite = false;
-    await tester.ensureVisible(find.text('Create Task'));
-    await tester.tap(find.text('Create Task'));
+    await tester.ensureVisible(find.byKey(const ValueKey('task-create-label')));
+    await tester.tap(find.byKey(const ValueKey('task-create-label')));
     await tester.pumpAndSettle();
     expect(tasks.tasks.single.title, 'Retry task');
     expect(find.byType(FirstReminderScreen), findsOneWidget);
@@ -2148,16 +2473,30 @@ void main() {
         UncontrolledProviderScope(container: container, child: const MyApp()),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Skip'));
+      await tester.tap(_onboardingText('Skip', 'Omitir'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Create my first task'));
+      await tester.tap(
+        _onboardingText('Create my first task', 'Crear mi primera tarea'),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, 'Saved task');
-      await tester.ensureVisible(find.text('Create Task'));
-      await tester.tap(find.text('Create Task'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('task-create-label')),
+      );
+      await tester.tap(find.byKey(const ValueKey('task-create-label')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Create my first reminder'));
-      await tester.tap(find.text('Create my first reminder'));
+      await tester.ensureVisible(
+        _onboardingText(
+          'Create my first reminder',
+          'Crear mi primer recordatorio',
+        ),
+      );
+      await tester.tap(
+        _onboardingText(
+          'Create my first reminder',
+          'Crear mi primer recordatorio',
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextFormField).first,
@@ -2167,19 +2506,35 @@ void main() {
       await tester.ensureVisible(find.byType(ElevatedButton));
       await tester.tap(find.byType(ElevatedButton));
       await tester.pumpAndSettle();
-      expect(find.text('Your reminder is ready'), findsOneWidget);
-      expect(find.text('Create my first reminder'), findsNothing);
+      expect(
+        _onboardingText('Your reminder is ready', 'Tu recordatorio está listo'),
+        findsOneWidget,
+      );
+      expect(
+        _onboardingText(
+          'Create my first reminder',
+          'Crear mi primer recordatorio',
+        ),
+        findsNothing,
+      );
       expect(repository.settings.hasCompletedOnboarding, isFalse);
       expect(tasks.tasks, hasLength(1));
       expect(reminders.reminders, hasLength(1));
       repository.failOnWriteNumber = null;
-      await tester.tap(find.byTooltip('Back to first task'));
+      await tester.tap(
+        _onboardingTooltip('Back to first task', 'Volver a la primera tarea'),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('Continue'), findsOneWidget);
-      await tester.tap(find.text('Continue'));
+      expect(_onboardingText('Continue', 'Continuar'), findsOneWidget);
+      await tester.tap(_onboardingText('Continue', 'Continuar'));
       await tester.pumpAndSettle();
-      expect(find.text('Your reminder is ready'), findsOneWidget);
-      await tester.tap(find.text('Finish setup'));
+      expect(
+        _onboardingText('Your reminder is ready', 'Tu recordatorio está listo'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        _onboardingText('Finish setup', 'Terminar configuración'),
+      );
       await tester.pumpAndSettle();
       expect(tasks.tasks, hasLength(1));
       expect(reminders.reminders, hasLength(1));
@@ -2208,17 +2563,25 @@ void main() {
         UncontrolledProviderScope(container: container, child: const MyApp()),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Skip'));
+      await tester.tap(_onboardingText('Skip', 'Omitir'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Create my first task'));
+      await tester.tap(
+        _onboardingText('Create my first task', 'Crear mi primera tarea'),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, 'My task');
-      await tester.ensureVisible(find.text('Create Task'));
-      await tester.tap(find.text('Create Task'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('task-create-label')),
+      );
+      await tester.tap(find.byKey(const ValueKey('task-create-label')));
       await tester.pumpAndSettle();
       expect(settings.settings.hasCompletedOnboarding, isFalse);
-      await tester.ensureVisible(find.text('No linked task'));
-      await tester.tap(find.text('No linked task'));
+      await tester.ensureVisible(
+        _onboardingText('No linked task', 'Sin tarea vinculada'),
+      );
+      await tester.tap(
+        _onboardingText('No linked task', 'Sin tarea vinculada'),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('My task').last);
       await tester.pumpAndSettle();
@@ -2276,11 +2639,14 @@ void main() {
     );
     await _reachReminder(tester);
     expect(
-      find.text('No task needed: create a standalone reminder.'),
+      _onboardingText(
+        'No task needed: create a standalone reminder.',
+        'No hace falta una tarea: crea un recordatorio independiente.',
+      ),
       findsOneWidget,
     );
     await _openReminderForm(tester);
-    await tester.pageBack();
+    await _localizedPageBack(tester);
     await tester.pumpAndSettle();
     expect(find.byType(FirstReminderScreen), findsOneWidget);
     expect(settings.settings.hasCompletedOnboarding, isFalse);
@@ -2288,9 +2654,9 @@ void main() {
     await tester.ensureVisible(find.byType(ElevatedButton));
     await tester.tap(find.byType(ElevatedButton));
     await tester.pumpAndSettle();
-    expect(find.text('Title is required'), findsOneWidget);
+    expect(find.text('El título es obligatorio'), findsOneWidget);
     await _saveReminder(tester, 'Standalone reminder');
-    expect(find.text('Could not save reminder'), findsOneWidget);
+    expect(find.text('No se pudo guardar el recordatorio'), findsOneWidget);
     expect(reminders.reminders, isEmpty);
     expect(settings.settings.hasCompletedOnboarding, isFalse);
     ScaffoldMessenger.of(
@@ -2328,7 +2694,10 @@ void main() {
     expect(settings.settings.hasCompletedOnboarding, isTrue);
     expect(find.byType(AppShell), findsOneWidget);
     expect(
-      find.textContaining('some notifications could not be scheduled'),
+      _onboardingTextContaining(
+        'some notifications could not be scheduled',
+        'no se pudieron programar algunas notificaciones',
+      ),
       findsOneWidget,
     );
     expect(scheduler.reports, 1);
@@ -2359,18 +2728,33 @@ void main() {
         expect(permissions.requests, 0);
         if (status == NotificationPermissionStatus.granted) {
           expect(
-            find.text('Device notifications are allowed.'),
+            _onboardingText(
+              'Device notifications are allowed.',
+              'Las notificaciones del dispositivo están permitidas.',
+            ),
             findsOneWidget,
           );
-          expect(find.text('Allow notifications'), findsNothing);
+          expect(
+            _onboardingText('Allow notifications', 'Permitir notificaciones'),
+            findsNothing,
+          );
         } else if (status == NotificationPermissionStatus.permanentlyDenied) {
           expect(
-            find.textContaining('Device notifications are blocked.'),
+            _onboardingTextContaining(
+              'Device notifications are blocked.',
+              'Las notificaciones del dispositivo están bloqueadas.',
+            ),
             findsOneWidget,
           );
-          expect(find.text('Allow notifications'), findsNothing);
+          expect(
+            _onboardingText('Allow notifications', 'Permitir notificaciones'),
+            findsNothing,
+          );
         } else {
-          expect(find.text('Allow notifications'), findsOneWidget);
+          expect(
+            _onboardingText('Allow notifications', 'Permitir notificaciones'),
+            findsOneWidget,
+          );
         }
         await _openReminderForm(tester);
         await _saveReminder(tester, 'Permission-independent reminder');
@@ -2395,17 +2779,29 @@ void main() {
     );
     await _reachReminder(tester);
     expect(permissions.requests, 0);
-    await tester.ensureVisible(find.text('Allow notifications'));
-    await tester.tap(find.text('Allow notifications'));
+    await tester.ensureVisible(
+      _onboardingText('Allow notifications', 'Permitir notificaciones'),
+    );
+    await tester.tap(
+      _onboardingText('Allow notifications', 'Permitir notificaciones'),
+    );
     await tester.pumpAndSettle();
     expect(permissions.requests, 1);
-    expect(find.textContaining('Permission not granted'), findsOneWidget);
+    expect(
+      _onboardingTextContaining(
+        'Permission not granted',
+        'No se ha concedido el permiso',
+      ),
+      findsOneWidget,
+    );
     ScaffoldMessenger.of(
-      tester.element(find.text('Skip reminder')),
+      tester.element(_onboardingText('Skip reminder', 'Omitir recordatorio')),
     ).hideCurrentSnackBar();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pumpAndSettle();
     expect(settings.settings.hasCompletedOnboarding, isTrue);
   });
@@ -2427,10 +2823,16 @@ void main() {
     );
     await _reachReminder(tester);
     expect(
-      find.textContaining('Notifications are off in Settings'),
+      _onboardingTextContaining(
+        'Notifications are off in Settings',
+        'Las notificaciones están desactivadas en Ajustes',
+      ),
       findsOneWidget,
     );
-    expect(find.text('Allow notifications'), findsNothing);
+    expect(
+      _onboardingText('Allow notifications', 'Permitir notificaciones'),
+      findsNothing,
+    );
     await _openReminderForm(tester);
     await _saveReminder(tester, 'Saved with notifications off');
     expect(reminders.reminders, hasLength(1));
@@ -2647,6 +3049,59 @@ void main() {
     expect(find.text('Explore tasks'), findsNothing);
   });
 
+  testWidgets('first-week panel localizes Spanish counts and priority', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final settings = UserSettings(
+      language: 'es',
+      hasCompletedOnboarding: true,
+      firstWeekStartDate: DateTime(now.year, now.month, now.day),
+    );
+    final container = _container(_SettingsRepository()..settings = settings);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: FirstWeekPanel(
+                settings: settings,
+                tasks: [
+                  Task(
+                    id: 'one',
+                    title: 'User title',
+                    createdAt: now,
+                    dueDate: now,
+                    isCompleted: false,
+                    priority: Priority.high,
+                    repeatType: RepeatType.none,
+                  ),
+                ],
+                onOpenTasks: () {},
+                onOpenCalendar: () {},
+                onPlanTomorrow: () {},
+                onOpenInsights: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tu primera semana · Día 1 de 7'), findsOneWidget);
+    expect(find.text('User title · prioridad alta'), findsOneWidget);
+    expect(
+      find.text('0 recordatorios activos guardados con fecha de hoy'),
+      findsOneWidget,
+    );
+    expect(find.text('Planificar mañana'), findsOneWidget);
+  });
+
   testWidgets('first-week panel expires at midnight without restarting', (
     tester,
   ) async {
@@ -2661,6 +3116,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: FirstWeekPanel(
               settings: settings,
@@ -2729,6 +3187,9 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             theme: ThemeData(brightness: brightness),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(
@@ -2789,6 +3250,9 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             theme: ThemeData(brightness: brightness),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(
@@ -2801,10 +3265,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Create my first reminder'));
+      await tester.ensureVisible(
+        _onboardingText(
+          'Create my first reminder',
+          'Crear mi primer recordatorio',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
-        tester.getSemantics(find.text('Create my first reminder')),
+        tester.getSemantics(
+          _onboardingText(
+            'Create my first reminder',
+            'Crear mi primer recordatorio',
+          ),
+        ),
         matchesSemantics(
           label: 'Create my first reminder',
           isButton: true,
@@ -2815,7 +3289,10 @@ void main() {
           hasFocusAction: true,
         ),
       );
-      expect(find.text('Skip reminder'), findsOneWidget);
+      expect(
+        _onboardingText('Skip reminder', 'Omitir recordatorio'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     }
     semantics.dispose();
@@ -2835,15 +3312,17 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip'));
+    await tester.tap(_onboardingText('Skip', 'Omitir'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip for now'));
+    await tester.tap(_onboardingText('Skip for now', 'Omitir por ahora'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Skip reminder'));
+    await tester.ensureVisible(
+      _onboardingText('Skip reminder', 'Omitir recordatorio'),
+    );
     final writesBeforeCompletion = repository.writes;
     repository.writeGate = Completer<void>();
-    await tester.tap(find.text('Skip reminder'));
-    await tester.tap(find.text('Skip reminder'));
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
+    await tester.tap(_onboardingText('Skip reminder', 'Omitir recordatorio'));
     await tester.pump();
     expect(repository.writes, writesBeforeCompletion + 1);
     expect(repository.settings.hasCompletedOnboarding, isFalse);
@@ -2866,6 +3345,9 @@ void main() {
       for (final brightness in Brightness.values) {
         await tester.pumpWidget(
           MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             theme: ThemeData(brightness: brightness),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(
@@ -2877,12 +3359,22 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Create my first task'), findsOneWidget);
-        expect(find.text('Skip for now'), findsOneWidget);
-        await tester.ensureVisible(find.text('Create my first task'));
+        expect(
+          _onboardingText('Create my first task', 'Crear mi primera tarea'),
+          findsOneWidget,
+        );
+        expect(
+          _onboardingText('Skip for now', 'Omitir por ahora'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(
+          _onboardingText('Create my first task', 'Crear mi primera tarea'),
+        );
         await tester.pumpAndSettle();
         expect(
-          tester.getSemantics(find.text('Create my first task')),
+          tester.getSemantics(
+            _onboardingText('Create my first task', 'Crear mi primera tarea'),
+          ),
           matchesSemantics(
             label: 'Create my first task',
             isButton: true,

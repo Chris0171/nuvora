@@ -8,6 +8,7 @@ import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/core/widgets/destructive_confirmation.dart';
+import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/application/task_filters.dart';
@@ -17,6 +18,7 @@ import 'package:nuvora/features/tasks/domain/services/task_metrics_calculator.da
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
 import 'package:nuvora/features/tasks/presentation/widgets/task_item.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class TaskListScreen extends ConsumerStatefulWidget {
   const TaskListScreen({super.key});
@@ -32,6 +34,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final horizontalPadding = AppResponsive.pagePadding(context);
     final motionDuration = AppMotion.resolvedDuration(
       context,
@@ -64,14 +67,14 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                 ? Icons.archive_outlined
                 : Icons.check_circle_outline,
             title: _showArchived
-                ? 'No archived tasks'
-                : 'Start planning your day',
+                ? strings.taskNoneArchived
+                : strings.taskStartPlanning,
             detail: _showArchived
-                ? 'Archive tasks to see them here'
-                : 'No tasks yet',
+                ? strings.taskArchiveHint
+                : strings.taskNoneYet,
             description: _showArchived
-                ? 'Archived tasks remain available for reference'
-                : 'Create your first task to get started',
+                ? strings.taskArchiveReference
+                : strings.taskCreateFirstDescription,
             button: _showArchived
                 ? null
                 : ElevatedButton.icon(
@@ -83,7 +86,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
                       );
                     },
                     icon: const Icon(Icons.add),
-                    label: const Text('Create your first task'),
+                    label: Text(strings.taskCreateFirst),
                   ),
           );
         }
@@ -93,14 +96,14 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
           return AppEmptyState(
             key: const ValueKey('tasks-filtered-empty'),
             icon: Icons.filter_alt_off_outlined,
-            title: 'No matching tasks',
-            detail: 'No tasks match the selected filters',
-            description: 'Adjust your filters or clear them to see tasks.',
+            title: strings.taskNoMatch,
+            detail: strings.taskNoMatchDetail,
+            description: strings.taskAdjustFilters,
             button: TextButton.icon(
               key: const ValueKey('tasks-clear-filters-empty'),
               onPressed: _clearFilters,
               icon: const Icon(Icons.clear_all),
-              label: const Text('Clear filters'),
+              label: Text(strings.clearFilters),
             ),
           );
         }
@@ -116,9 +119,9 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
             ),
             children: [
               _TaskPrioritySection(
-                title: 'Archived',
+                title: strings.notesArchived,
                 tasks: filteredTasks,
-                emptyText: 'No archived tasks',
+                emptyText: strings.taskNoneArchived,
                 childBuilder: (task) => _taskTile(context, task, categoryById),
               ),
             ],
@@ -128,7 +131,9 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
         final progress = const TaskMetricsCalculator().calculateCompletionRate(
           tasks,
         );
-        final progressLabel = '${(progress * 100).round()}% complete today';
+        final progressLabel = strings.taskCompletionToday(
+          (progress * 100).round(),
+        );
 
         final mustDoNow = filteredTasks
             .where(
@@ -177,8 +182,8 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Daily completion score',
+                  Text(
+                    strings.taskDailyScore,
                     style: AppTypography.headlineMedium,
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -212,21 +217,21 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
             ),
             const SizedBox(height: AppSpacing.xl),
             _TaskPrioritySection(
-              title: 'Must do now',
+              title: strings.taskMustDo,
               tasks: mustDoNow,
-              emptyText: 'No urgent tasks right now',
+              emptyText: strings.taskNoUrgent,
               childBuilder: (task) => _taskTile(context, task, categoryById),
             ),
             _TaskPrioritySection(
-              title: 'Upcoming',
+              title: strings.remindersUpcoming,
               tasks: upcoming,
-              emptyText: 'No upcoming tasks available',
+              emptyText: strings.taskNoUpcoming,
               childBuilder: (task) => _taskTile(context, task, categoryById),
             ),
             _TaskPrioritySection(
-              title: 'Completed today',
+              title: strings.taskCompletedToday,
               tasks: completedToday,
-              emptyText: 'No completed tasks yet',
+              emptyText: strings.taskNoneCompleted,
               childBuilder: (task) => _taskTile(context, task, categoryById),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -237,36 +242,41 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
         key: ValueKey(
           _showArchived ? 'tasks-archived-loading' : 'tasks-active-loading',
         ),
-        label: _showArchived ? 'Loading archived tasks...' : 'Loading tasks...',
+        label: _showArchived
+            ? strings.taskLoadingArchived
+            : strings.homeTasksLoading,
       ),
-      error: (error, _) => Center(
-        key: ValueKey(
-          _showArchived ? 'tasks-archived-error' : 'tasks-active-error',
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, size: 48, color: context.appError),
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                _showArchived
-                    ? 'Error loading archived tasks'
-                    : 'Error loading tasks',
-                style: AppTypography.headlineMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                error.toString(),
-                style: AppTypography.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-            ],
+      error: (error, stack) {
+        const AppLogger('Tasks').error('Could not load tasks', error, stack);
+        return Center(
+          key: ValueKey(
+            _showArchived ? 'tasks-archived-error' : 'tasks-active-error',
           ),
-        ),
-      ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.error_outline, size: 48, color: context.appError),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  _showArchived
+                      ? strings.taskLoadArchivedError
+                      : strings.taskLoadError,
+                  style: AppTypography.headlineMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  strings.loadDataRetry,
+                  style: AppTypography.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
 
     final lifecycleTabs = Padding(
@@ -281,7 +291,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
           Expanded(
             child: ChoiceChip(
               key: const ValueKey('tasks-filter-active'),
-              label: const Text('Active Tasks'),
+              label: Text(strings.taskActiveTasks),
               selected: !_showArchived,
               onSelected: (selected) {
                 if (!selected) return;
@@ -295,7 +305,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
           Expanded(
             child: ChoiceChip(
               key: const ValueKey('tasks-filter-archived'),
-              label: const Text('Archived'),
+              label: Text(strings.notesArchived),
               selected: _showArchived,
               onSelected: (selected) {
                 if (!selected) return;
@@ -329,13 +339,13 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
             icon: const Icon(Icons.tune),
             label: Text(
               _filters.activeFilterCount == 0
-                  ? 'Filters'
-                  : 'Filters (${_filters.activeFilterCount})',
+                  ? strings.notesFilters
+                  : strings.notesFilterCount(_filters.activeFilterCount),
             ),
           ),
           if (resultCount != null)
             Text(
-              '$resultCount results',
+              strings.notesResults(resultCount),
               style: AppTypography.bodySmall.copyWith(
                 color: context.appTextSecondary,
               ),
@@ -345,7 +355,7 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
               key: const ValueKey('tasks-clear-filters'),
               onPressed: _clearFilters,
               icon: const Icon(Icons.clear_all),
-              label: const Text('Clear all'),
+              label: Text(strings.clearAll),
             ),
         ],
       ),
@@ -443,16 +453,20 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
             ref.invalidate(archivedTasksProvider);
           } catch (_) {
             if (context.mounted) {
-              AppFeedback.showSnackBar(context, 'Could not update task');
+              AppFeedback.showSnackBar(
+                context,
+                AppLocalizations.of(context)!.taskUpdateError,
+              );
             }
           }
         },
         onDelete: () async {
           final confirmed = await showDestructiveConfirmation(
             context,
-            title: 'Delete task?',
-            message:
-                'This task will be removed from your task list. This action cannot be undone in the app.',
+            title: AppLocalizations.of(context)!.taskDeleteTitle,
+            message: AppLocalizations.of(context)!.taskDeleteMessage,
+            cancelLabel: AppLocalizations.of(context)!.cancel,
+            deleteLabel: AppLocalizations.of(context)!.delete,
           );
           if (!confirmed || !context.mounted) return;
           try {
@@ -465,7 +479,10 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
             ref.invalidate(archivedTasksProvider);
           } catch (_) {
             if (context.mounted) {
-              AppFeedback.showSnackBar(context, 'Could not delete task');
+              AppFeedback.showSnackBar(
+                context,
+                AppLocalizations.of(context)!.taskDeleteError,
+              );
             }
           }
         },
@@ -485,8 +502,8 @@ class _TaskListScreenState extends ConsumerState<TaskListScreen> {
               AppFeedback.showSnackBar(
                 context,
                 willBeArchived
-                    ? 'Could not archive task'
-                    : 'Could not unarchive task',
+                    ? AppLocalizations.of(context)!.taskArchiveError
+                    : AppLocalizations.of(context)!.taskUnarchiveError,
               );
             }
           }
@@ -529,6 +546,7 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final categoriesAsync = ref.watch(categoriesProvider);
     final categories = categoriesAsync.maybeWhen(
       data: (items) => items,
@@ -565,12 +583,12 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Filter tasks',
+                            strings.taskFilterTitle,
                             style: AppTypography.headlineMedium,
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Close filters',
+                          tooltip: strings.notesCloseFilters,
                           onPressed: () => Navigator.pop(context),
                           icon: const Icon(Icons.close),
                         ),
@@ -583,7 +601,9 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                         key: const ValueKey('task-filter-status-dropdown'),
                         initialValue: _status,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Status'),
+                        decoration: InputDecoration(
+                          labelText: strings.remindersStatus,
+                        ),
                         items: TaskStatusFilter.values
                             .map(
                               (status) => DropdownMenuItem(
@@ -608,9 +628,9 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                         key: const ValueKey('task-filter-priority-dropdown'),
                         initialValue: _priority,
                         isExpanded: true,
-                        hint: const Text('All priorities'),
-                        decoration: const InputDecoration(
-                          labelText: 'Priority',
+                        hint: Text(strings.taskAllPriorities),
+                        decoration: InputDecoration(
+                          labelText: strings.taskPriority,
                         ),
                         items: Priority.values
                             .map(
@@ -635,17 +655,17 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                         key: const ValueKey('task-filter-category-dropdown'),
                         initialValue: categoryValue,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Category',
+                        decoration: InputDecoration(
+                          labelText: strings.taskCategory,
                         ),
                         items: [
-                          const DropdownMenuItem(
-                            value: _CategoryOption.all(),
-                            child: Text('All categories'),
+                          DropdownMenuItem(
+                            value: const _CategoryOption.all(),
+                            child: Text(strings.taskAllCategories),
                           ),
-                          const DropdownMenuItem(
-                            value: _CategoryOption.uncategorized(),
-                            child: Text('Uncategorized'),
+                          DropdownMenuItem(
+                            value: const _CategoryOption.uncategorized(),
+                            child: Text(strings.taskUncategorized),
                           ),
                           ...categories.map(
                             (category) => DropdownMenuItem(
@@ -666,14 +686,14 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                     ),
                     categoriesAsync.when(
                       data: (_) => const SizedBox.shrink(),
-                      loading: () => const Padding(
-                        padding: EdgeInsets.only(top: AppSpacing.xs),
-                        child: Text('Loading categories...'),
+                      loading: () => Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.xs),
+                        child: Text(strings.taskCategoriesLoading),
                       ),
                       error: (_, _) => Padding(
                         padding: const EdgeInsets.only(top: AppSpacing.xs),
                         child: Text(
-                          'Could not load categories',
+                          strings.taskCategoriesError,
                           style: AppTypography.bodySmall.copyWith(
                             color: context.appError,
                           ),
@@ -687,8 +707,8 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                         key: const ValueKey('task-filter-date-dropdown'),
                         initialValue: _date,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Due date',
+                        decoration: InputDecoration(
+                          labelText: strings.taskDueDate,
                         ),
                         items: TaskDateFilter.values
                             .map(
@@ -729,7 +749,7 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                         TextButton(
                           key: const ValueKey('task-filter-clear-all'),
                           onPressed: _clearDraft,
-                          child: const Text('Clear all'),
+                          child: Text(strings.clearAll),
                         ),
                         FilledButton(
                           key: const ValueKey('task-filter-apply'),
@@ -755,7 +775,7 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
                               ),
                             );
                           },
-                          child: const Text('Show results'),
+                          child: Text(strings.showResults),
                         ),
                       ],
                     ),
@@ -815,7 +835,7 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
     final start = _customStartDate;
     final end = _customEndDate;
     if (start == null || end == null) {
-      return 'Choose date range';
+      return AppLocalizations.of(context)!.chooseDateRange;
     }
     final localizations = MaterialLocalizations.of(context);
     return '${localizations.formatMediumDate(start)} – '
@@ -837,47 +857,50 @@ class _TaskFiltersSheetState extends ConsumerState<_TaskFiltersSheet> {
   String _statusLabel(TaskStatusFilter status) {
     switch (status) {
       case TaskStatusFilter.active:
-        return 'Active';
+        return AppLocalizations.of(context)!.remindersActive;
       case TaskStatusFilter.pending:
-        return 'Pending';
+        return AppLocalizations.of(context)!.taskPending;
       case TaskStatusFilter.completed:
-        return 'Completed';
+        return AppLocalizations.of(context)!.homeCompleted;
       case TaskStatusFilter.archived:
-        return 'Archived';
+        return AppLocalizations.of(context)!.notesArchived;
     }
   }
 
   String _priorityLabel(Priority priority) {
     switch (priority) {
       case Priority.low:
-        return 'Low';
+        return _capitalize(AppLocalizations.of(context)!.priorityLow);
       case Priority.medium:
-        return 'Medium';
+        return _capitalize(AppLocalizations.of(context)!.priorityMedium);
       case Priority.high:
-        return 'High';
+        return _capitalize(AppLocalizations.of(context)!.priorityHigh);
       case Priority.urgent:
-        return 'Urgent';
+        return _capitalize(AppLocalizations.of(context)!.priorityUrgent);
     }
   }
 
   String _dateLabel(TaskDateFilter date) {
     switch (date) {
       case TaskDateFilter.any:
-        return 'Any date';
+        return AppLocalizations.of(context)!.notesAnyDate;
       case TaskDateFilter.today:
-        return 'Today';
+        return AppLocalizations.of(context)!.notesToday;
       case TaskDateFilter.tomorrow:
-        return 'Tomorrow';
+        return AppLocalizations.of(context)!.remindersTomorrow;
       case TaskDateFilter.thisWeek:
-        return 'This week';
+        return AppLocalizations.of(context)!.remindersThisWeek;
       case TaskDateFilter.upcoming:
-        return 'Upcoming';
+        return AppLocalizations.of(context)!.remindersUpcoming;
       case TaskDateFilter.overdue:
-        return 'Overdue';
+        return AppLocalizations.of(context)!.homeOverdue;
       case TaskDateFilter.custom:
-        return 'Custom range';
+        return AppLocalizations.of(context)!.notesCustomRange;
     }
   }
+
+  String _capitalize(String value) =>
+      value[0].toUpperCase() + value.substring(1);
 }
 
 enum _CategoryOptionKind { all, uncategorized, category }

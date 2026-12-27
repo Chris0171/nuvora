@@ -23,6 +23,7 @@ import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
 import 'package:nuvora/features/calendar/presentation/screens/calendar_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 Widget _app({
   DateTime? initialDate,
@@ -34,6 +35,7 @@ Widget _app({
   Future<List<Reminder>> Function()? loadReminders,
   TaskController? taskController,
   ReminderController? reminderController,
+  Locale locale = const Locale('en'),
 }) {
   final theme = brightness == Brightness.dark
       ? AppTheme.dark()
@@ -53,6 +55,9 @@ Widget _app({
       categoriesProvider.overrideWith((_) async => const <Category>[]),
     ],
     child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: theme,
       home: CalendarScreen(initialDate: initialDate, clock: clock),
     ),
@@ -256,6 +261,31 @@ String _summaryValue(WidgetTester tester, String label) => tester
     .data!;
 
 void main() {
+  testWidgets('Spanish calendar localizes views, weekdays and task data', (
+    tester,
+  ) async {
+    final date = DateTime(2026, 6, 17);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(
+        locale: const Locale('es'),
+        initialDate: date,
+        clock: () => date,
+        tasks: [_task(id: 'one', title: 'User task', dueDate: date)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Planificación'), findsOneWidget);
+    expect(find.text('Mes'), findsOneWidget);
+    expect(find.bySemanticsLabel('lunes'), findsWidgets);
+    expect(find.text('User task'), findsOneWidget);
+    expect(find.byTooltip('Periodo anterior'), findsOneWidget);
+    await tester.tap(find.text('Día'));
+    await tester.pumpAndSettle();
+    expect(find.text('Añadir tarea'), findsOneWidget);
+    expect(find.byTooltip('Marcar User task como completada'), findsOneWidget);
+    semantics.dispose();
+  });
   testWidgets(
     'renders a six-week month grid and highlights today and selection',
     (tester) async {
@@ -907,7 +937,7 @@ void main() {
             find.byKey(const ValueKey('create-task-due-date-label')),
           )
           .data,
-      '17 Jun 2026',
+      'Jun 17, 2026',
     );
     await tester.enterText(find.byType(TextFormField).first, 'Created task');
     await tester.ensureVisible(find.text('Create Task'));
@@ -923,7 +953,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('calendar-create-reminder')));
     await tester.pumpAndSettle();
     expect(find.byType(CreateReminderScreen), findsOneWidget);
-    expect(find.text('2026-06-17'), findsOneWidget);
+    final reminderDateLabel = MaterialLocalizations.of(
+      tester.element(find.byType(CreateReminderScreen)),
+    ).formatMediumDate(selectedDate);
+    expect(find.text(reminderDateLabel), findsOneWidget);
     await tester.enterText(
       find.byType(TextFormField).first,
       'Created reminder',
@@ -1019,6 +1052,9 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             theme: AppTheme.light(),
             home: CalendarScreen(
               initialDate: DateTime(2026, 6, 17),
@@ -1035,7 +1071,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(CreateReminderScreen), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(OutlinedButton, '2026-06-17'));
+      final reminderDateLabel = MaterialLocalizations.of(
+        tester.element(find.byType(CreateReminderScreen)),
+      ).formatMediumDate(DateTime(2026, 6, 17));
+      await tester.tap(find.widgetWithText(OutlinedButton, reminderDateLabel));
       await tester.pumpAndSettle();
       await tester.tap(find.text('18'));
       await tester.tap(find.text('OK'));
@@ -1080,6 +1119,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           theme: AppTheme.light(),
           home: CalendarScreen(
             initialDate: DateTime(2026, 6, 17),

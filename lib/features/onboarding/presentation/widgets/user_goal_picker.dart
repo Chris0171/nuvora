@@ -5,15 +5,16 @@ import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/settings/domain/entities/user_goal.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
-String _goalLabel(UserGoal goal) => switch (goal) {
-  UserGoal.organizeTasks => 'Organize my tasks',
-  UserGoal.improveProductivity => 'Improve my productivity',
-  UserGoal.buildOrganizationHabits => 'Build organization habits',
-  UserGoal.manageReminders => 'Manage my reminders',
-  UserGoal.organizeWorkOrStudy => 'Organize work or study',
-  UserGoal.overviewActivities => 'See an overview of my activities',
-  UserGoal.other => 'Other',
+String _goalLabel(AppLocalizations strings, UserGoal goal) => switch (goal) {
+  UserGoal.organizeTasks => strings.onboardingGoalOrganizeTasks,
+  UserGoal.improveProductivity => strings.onboardingGoalProductivity,
+  UserGoal.buildOrganizationHabits => strings.onboardingGoalHabits,
+  UserGoal.manageReminders => strings.onboardingGoalReminders,
+  UserGoal.organizeWorkOrStudy => strings.onboardingGoalWorkStudy,
+  UserGoal.overviewActivities => strings.onboardingGoalOverview,
+  UserGoal.other => strings.onboardingGoalOther,
 };
 
 class UserGoalPicker extends ConsumerStatefulWidget {
@@ -25,7 +26,7 @@ class UserGoalPicker extends ConsumerStatefulWidget {
 
 class _UserGoalPickerState extends ConsumerState<UserGoalPicker> {
   String? _draft;
-  String? _validationError;
+  bool _descriptionTooLong = false;
 
   Future<void> _save(UserGoalSelection? goal) async {
     try {
@@ -33,13 +34,17 @@ class _UserGoalPickerState extends ConsumerState<UserGoalPicker> {
       if (mounted) setState(() => _draft = null);
     } catch (error) {
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Could not save your goal.');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.onboardingGoalSaveError,
+        );
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final settings = ref.watch(userSettingsProvider);
     final current = settings.valueOrNull;
     if (current == null) {
@@ -47,26 +52,25 @@ class _UserGoalPickerState extends ConsumerState<UserGoalPicker> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Could not load your goal.'),
+            Text(strings.onboardingGoalLoadError),
             TextButton(
               onPressed: () => ref.invalidate(userSettingsProvider),
-              child: const Text('Try again'),
+              child: Text(strings.calendarTryAgain),
             ),
           ],
         );
       }
-      return const LinearProgressIndicator(semanticsLabel: 'Loading goal');
+      return LinearProgressIndicator(
+        semanticsLabel: strings.onboardingGoalLoading,
+      );
     }
     final selected = current.userGoal;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Your goal', style: AppTypography.headlineSmall),
+        Text(strings.onboardingGoalTitle, style: AppTypography.headlineSmall),
         const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Optional. Choose what you would like to achieve.',
-          style: AppTypography.bodyMedium,
-        ),
+        Text(strings.onboardingGoalOptional, style: AppTypography.bodyMedium),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.sm,
@@ -75,14 +79,14 @@ class _UserGoalPickerState extends ConsumerState<UserGoalPicker> {
             final isSelected = selected?.goal == goal;
             return ChoiceChip(
               key: ValueKey('user-goal-${goal.name}'),
-              label: Text(_goalLabel(goal)),
+              label: Text(_goalLabel(strings, goal)),
               selected: isSelected,
               onSelected: settings.isLoading
                   ? null
                   : (_) {
                       setState(() {
                         _draft = null;
-                        _validationError = null;
+                        _descriptionTooLong = false;
                       });
                       _save(isSelected ? null : UserGoalSelection(goal: goal));
                     },
@@ -112,12 +116,16 @@ class _UserGoalPickerState extends ConsumerState<UserGoalPicker> {
                   );
                 },
             decoration: InputDecoration(
-              labelText: 'Describe your goal (optional)',
-              errorText: _validationError,
+              labelText: strings.onboardingGoalDescription,
+              errorText: _descriptionTooLong
+                  ? strings.onboardingGoalTooLong(
+                      UserGoalSelection.maxDescriptionLength,
+                    )
+                  : null,
             ),
             onChanged: (value) => setState(() {
               _draft = value;
-              _validationError = null;
+              _descriptionTooLong = false;
             }),
           ),
           Align(
@@ -131,7 +139,7 @@ class _UserGoalPickerState extends ConsumerState<UserGoalPicker> {
                       if (description.trim().runes.length >
                           UserGoalSelection.maxDescriptionLength) {
                         setState(() {
-                          _validationError = 'Use at most 120 characters.';
+                          _descriptionTooLong = true;
                         });
                         return;
                       }
@@ -142,7 +150,7 @@ class _UserGoalPickerState extends ConsumerState<UserGoalPicker> {
                         ),
                       );
                     },
-              child: const Text('Save goal description'),
+              child: Text(strings.onboardingGoalSaveDescription),
             ),
           ),
         ],

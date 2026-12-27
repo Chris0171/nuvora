@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/features/insights/domain/entities/analytics_period.dart';
@@ -7,6 +8,8 @@ import 'package:nuvora/features/insights/domain/models/productivity_metrics.dart
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
+import 'package:nuvora/l10n/generated/app_localizations_en.dart';
 
 /// Five pending tasks avoids advice over a short list; three overdue or
 /// same-category tasks indicates a cluster. Focus requires five completed
@@ -37,7 +40,9 @@ class InsightsRecommendationEngine {
     required Iterable<Category> categories,
     required Iterable<Reminder> reminders,
     required DateTime now,
+    AppLocalizations? localizations,
   }) {
+    final strings = localizations ?? AppLocalizationsEn();
     final generatedAt = now;
     final selectedPeriod = metrics.selectedPeriod;
     final recommendations = <InsightRecommendation>[];
@@ -56,6 +61,7 @@ class InsightsRecommendationEngine {
         tasks: tasks,
         categories: categories.toList(growable: false),
         generatedAt: generatedAt,
+        strings: strings,
       );
       _addReminderRecommendations(
         recommendations,
@@ -63,6 +69,7 @@ class InsightsRecommendationEngine {
         now: now,
         generatedAt: generatedAt,
         period: selectedPeriod,
+        strings: strings,
       );
     }
 
@@ -71,6 +78,8 @@ class InsightsRecommendationEngine {
         recommendations,
         metrics: metrics,
         generatedAt: generatedAt,
+        strings: strings,
+        localizedDates: localizations != null,
       );
     }
 
@@ -102,6 +111,7 @@ class InsightsRecommendationEngine {
     required List<Task> tasks,
     required List<Category> categories,
     required DateTime generatedAt,
+    required AppLocalizations strings,
   }) {
     final period = metrics.selectedPeriod;
     final pendingTasks = tasks.where((task) => !task.isCompleted).toList();
@@ -113,22 +123,20 @@ class InsightsRecommendationEngine {
         _recommendation(
           id: 'tasks.pending_backlog',
           category: InsightRecommendationCategory.taskManagement,
-          title: 'Review your pending tasks',
-          explanation:
-              'You have $pendingCount active tasks still pending. Consider '
-              'reviewing and prioritizing the list.',
+          title: strings.insightsRecPendingTitle,
+          explanation: strings.insightsRecPendingExplanation(pendingCount),
           priority: InsightRecommendationPriority.suggested,
           period: period,
           generatedAt: generatedAt,
           evidence: [
             RecommendationEvidence(
-              label: 'Pending active tasks',
-              value: '$pendingCount of ${tasks.length}',
-              source: 'Current active tasks',
+              label: strings.insightsRecPendingEvidence,
+              value: strings.insightsRecOfTotal(pendingCount, tasks.length),
+              source: strings.insightsRecCurrentTasks,
             ),
           ],
           action: InsightRecommendationAction.tasks,
-          actionLabel: 'Open Tasks',
+          actionLabel: strings.insightsRecOpenTasks,
         ),
       );
     }
@@ -141,22 +149,22 @@ class InsightsRecommendationEngine {
         _recommendation(
           id: 'tasks.overdue',
           category: InsightRecommendationCategory.taskManagement,
-          title: 'Review overdue tasks',
-          explanation:
-              'You have $overdueTasks active tasks past their due date. '
-              'Review whether their dates still fit your plans.',
+          title: strings.insightsRecOverdueTitle,
+          explanation: strings.insightsRecOverdueExplanation(overdueTasks),
           priority: InsightRecommendationPriority.attention,
           period: period,
           generatedAt: generatedAt,
           evidence: [
             RecommendationEvidence(
-              label: 'Overdue active tasks',
-              value: '$overdueTasks',
-              source: 'Current active tasks and due dates',
+              label: strings.insightsRecOverdueEvidence,
+              value: NumberFormat.decimalPattern(
+                strings.localeName,
+              ).format(overdueTasks),
+              source: strings.insightsRecTasksDueDates,
             ),
           ],
           action: InsightRecommendationAction.tasks,
-          actionLabel: 'Review Tasks',
+          actionLabel: strings.insightsRecReviewTasks,
         ),
       );
     }
@@ -174,23 +182,22 @@ class InsightsRecommendationEngine {
         _recommendation(
           id: 'tasks.high_priority_pending',
           category: InsightRecommendationCategory.taskManagement,
-          title: 'Check your high-priority task list',
-          explanation:
-              '$highPriorityCount active pending tasks are marked high or '
-              'urgent. Review whether their priority labels still reflect '
-              'what matters most.',
+          title: strings.insightsRecHighTitle,
+          explanation: strings.insightsRecHighExplanation(highPriorityCount),
           priority: InsightRecommendationPriority.suggested,
           period: period,
           generatedAt: generatedAt,
           evidence: [
             RecommendationEvidence(
-              label: 'High or urgent pending tasks',
-              value: '$highPriorityCount',
-              source: 'Current active tasks',
+              label: strings.insightsRecHighEvidence,
+              value: NumberFormat.decimalPattern(
+                strings.localeName,
+              ).format(highPriorityCount),
+              source: strings.insightsRecCurrentTasks,
             ),
           ],
           action: InsightRecommendationAction.tasks,
-          actionLabel: 'Open Tasks',
+          actionLabel: strings.insightsRecOpenTasks,
         ),
       );
     }
@@ -201,6 +208,7 @@ class InsightsRecommendationEngine {
       categories: categories,
       period: period,
       generatedAt: generatedAt,
+      strings: strings,
     );
 
     final focus = metrics.focus;
@@ -212,26 +220,36 @@ class InsightsRecommendationEngine {
       if (dominantCategory.share >=
           InsightsRecommendationThresholds.dominantCategoryShare) {
         final sharePercent = (dominantCategory.share * 100).round();
+        final categoryNames = {
+          for (final category in categories) category.id: category.name,
+        };
+        final label = _localizedCategoryLabel(
+          dominantCategory.categoryId,
+          categoryNames,
+          strings,
+        );
         output.add(
           _recommendation(
             id: 'focus.completed_category_concentration',
             category: InsightRecommendationCategory.focus,
-            title: 'Your completed tasks are concentrated in one category',
-            explanation:
-                '$sharePercent% of your ${focus.completedTaskCount} currently '
-                'completed active tasks are in ${dominantCategory.label}. '
-                'This describes task distribution, not time spent or '
-                'productivity.',
+            title: strings.insightsRecFocusTitle,
+            explanation: strings.insightsRecFocusExplanation(
+              sharePercent,
+              focus.completedTaskCount!,
+              label,
+            ),
             priority: InsightRecommendationPriority.informational,
             period: period,
             generatedAt: generatedAt,
             evidence: [
               RecommendationEvidence(
-                label: dominantCategory.label,
-                value:
-                    '${dominantCategory.taskCount} of '
-                    '${focus.completedTaskCount} ($sharePercent%)',
-                source: 'Current completed active tasks',
+                label: label,
+                value: strings.insightsRecFocusValue(
+                  dominantCategory.taskCount,
+                  focus.completedTaskCount!,
+                  sharePercent,
+                ),
+                source: strings.insightsRecCompletedTasks,
               ),
             ],
           ),
@@ -246,6 +264,7 @@ class InsightsRecommendationEngine {
     required List<Category> categories,
     required AnalyticsPeriod period,
     required DateTime generatedAt,
+    required AppLocalizations strings,
   }) {
     if (pendingTasks.isEmpty) return;
     final categoryNames = {
@@ -269,27 +288,30 @@ class InsightsRecommendationEngine {
         InsightsRecommendationThresholds.minimumPendingTasksInCategory) {
       return;
     }
-    final label = _categoryLabel(leading.key, categoryNames);
+    final label = _localizedCategoryLabel(leading.key, categoryNames, strings);
     output.add(
       _recommendation(
         id: 'tasks.category_backlog',
         category: InsightRecommendationCategory.taskManagement,
-        title: 'Review pending tasks in $label',
-        explanation:
-            '${leading.value} active pending tasks are in $label. '
-            'Consider reviewing this category as a group.',
+        title: strings.insightsRecCategoryTitle(label),
+        explanation: strings.insightsRecCategoryExplanation(
+          leading.value,
+          label,
+        ),
         priority: InsightRecommendationPriority.suggested,
         period: period,
         generatedAt: generatedAt,
         evidence: [
           RecommendationEvidence(
-            label: 'Pending tasks in $label',
-            value: '${leading.value}',
-            source: 'Current active tasks by category',
+            label: strings.insightsRecCategoryEvidence(label),
+            value: NumberFormat.decimalPattern(
+              strings.localeName,
+            ).format(leading.value),
+            source: strings.insightsRecTasksByCategory,
           ),
         ],
         action: InsightRecommendationAction.tasks,
-        actionLabel: 'Open Tasks',
+        actionLabel: strings.insightsRecOpenTasks,
       ),
     );
   }
@@ -300,6 +322,7 @@ class InsightsRecommendationEngine {
     required DateTime now,
     required DateTime generatedAt,
     required AnalyticsPeriod period,
+    required AppLocalizations strings,
   }) {
     final localNow = now.toLocal();
     final overdue = reminders
@@ -310,23 +333,22 @@ class InsightsRecommendationEngine {
         _recommendation(
           id: 'reminders.overdue',
           category: InsightRecommendationCategory.reminders,
-          title: 'Review past-due reminders',
-          explanation:
-              '$overdue active reminders are scheduled in the past. '
-              'Check whether they are still needed; a past time does not '
-              'indicate whether a reminder was acted on.',
+          title: strings.insightsRecReminderOverdueTitle,
+          explanation: strings.insightsRecReminderOverdueExplanation(overdue),
           priority: InsightRecommendationPriority.attention,
           period: period,
           generatedAt: generatedAt,
           evidence: [
             RecommendationEvidence(
-              label: 'Active reminders scheduled in the past',
-              value: '$overdue',
-              source: 'Current active reminders',
+              label: strings.insightsRecReminderOverdueEvidence,
+              value: NumberFormat.decimalPattern(
+                strings.localeName,
+              ).format(overdue),
+              source: strings.insightsRecCurrentReminders,
             ),
           ],
           action: InsightRecommendationAction.calendar,
-          actionLabel: 'Open Calendar',
+          actionLabel: strings.insightsRecOpenCalendar,
         ),
       );
     }
@@ -346,22 +368,22 @@ class InsightsRecommendationEngine {
         _recommendation(
           id: 'reminders.upcoming_cluster',
           category: InsightRecommendationCategory.reminders,
-          title: 'Several reminders are coming up',
-          explanation:
-              '$upcoming active reminders are scheduled in the next seven '
-              'days. Check your calendar to review what is coming up.',
+          title: strings.insightsRecUpcomingTitle,
+          explanation: strings.insightsRecUpcomingExplanation(upcoming),
           priority: InsightRecommendationPriority.informational,
           period: period,
           generatedAt: generatedAt,
           evidence: [
             RecommendationEvidence(
-              label: 'Active reminders in the next seven days',
-              value: '$upcoming',
-              source: 'Current active reminders and scheduled dates',
+              label: strings.insightsRecUpcomingEvidence,
+              value: NumberFormat.decimalPattern(
+                strings.localeName,
+              ).format(upcoming),
+              source: strings.insightsRecReminderDates,
             ),
           ],
           action: InsightRecommendationAction.calendar,
-          actionLabel: 'Open Calendar',
+          actionLabel: strings.insightsRecOpenCalendar,
         ),
       );
     }
@@ -371,6 +393,8 @@ class InsightsRecommendationEngine {
     List<InsightRecommendation> output, {
     required ProductivityMetrics metrics,
     required DateTime generatedAt,
+    required AppLocalizations strings,
+    required bool localizedDates,
   }) {
     final trend = metrics.trends;
     final current = trend.periodResult.latestSnapshot!;
@@ -393,52 +417,74 @@ class InsightsRecommendationEngine {
         (rateChanged && rateChange < 0) ||
         (pendingChanged && pendingChange > 0);
     if (rateChanged) {
-      final direction = rateChange > 0 ? 'rose' : 'fell';
+      final change = NumberFormat(
+        '0.0',
+        strings.localeName,
+      ).format(rateChange.abs());
       observations.add(
-        'The recorded completion rate $direction by '
-        '${rateChange.abs().toStringAsFixed(1)} percentage points.',
+        rateChange > 0
+            ? strings.insightsRecRateRise(change)
+            : strings.insightsRecRateFall(change),
       );
       evidence.add(
         RecommendationEvidence(
-          label: 'Recorded completion rate',
-          value:
-              '${(current.completionRate * 100).round()}% vs '
-              '${(previous.completionRate * 100).round()}%',
-          source: 'Latest saved task-state snapshots',
+          label: strings.insightsRecRecordedRate,
+          value: strings.insightsRecVersus(
+            '${(current.completionRate * 100).round()}%',
+            '${(previous.completionRate * 100).round()}%',
+          ),
+          source: strings.insightsRecLatestStates,
         ),
       );
     }
     if (pendingChanged) {
-      final direction = pendingChange > 0 ? 'rose' : 'fell';
       observations.add(
-        'The recorded pending-task count $direction by '
-        '${pendingChange.abs()}.',
+        pendingChange > 0
+            ? strings.insightsRecPendingRise(pendingChange.abs())
+            : strings.insightsRecPendingFall(pendingChange.abs()),
       );
       evidence.add(
         RecommendationEvidence(
-          label: 'Recorded pending-task count',
-          value: '${current.pendingTasks} vs ${previous.pendingTasks}',
-          source: 'Latest saved task-state snapshots',
+          label: strings.insightsRecRecordedPending,
+          value: strings.insightsRecVersus(
+            NumberFormat.decimalPattern(
+              strings.localeName,
+            ).format(current.pendingTasks),
+            NumberFormat.decimalPattern(
+              strings.localeName,
+            ).format(previous.pendingTasks),
+          ),
+          source: strings.insightsRecLatestStates,
         ),
       );
     }
     evidence
       ..add(
         RecommendationEvidence(
-          label: 'Snapshot dates',
-          value: '${current.periodDate} vs ${previous.periodDate}',
-          source: 'Selected and previous equivalent periods',
+          label: strings.insightsRecSnapshotDates,
+          value: strings.insightsRecVersus(
+            localizedDates
+                ? DateFormat.yMMMd(
+                    strings.localeName,
+                  ).format(DateTime.parse(current.periodDate))
+                : current.periodDate,
+            localizedDates
+                ? DateFormat.yMMMd(
+                    strings.localeName,
+                  ).format(DateTime.parse(previous.periodDate))
+                : previous.periodDate,
+          ),
+          source: strings.insightsRecEquivalentPeriods,
         ),
       )
       ..add(
         RecommendationEvidence(
-          label: 'Coverage',
-          value:
-              '${trend.periodResult.availableSnapshotCount}/'
-              '${trend.periodResult.expectedSnapshotCount} vs '
-              '${trend.comparisonPeriodResult.availableSnapshotCount}/'
-              '${trend.comparisonPeriodResult.expectedSnapshotCount} days',
-          source: 'Daily snapshots',
+          label: strings.insightsRecCoverage,
+          value: strings.insightsRecCoverageValue(
+            '${trend.periodResult.availableSnapshotCount}/${trend.periodResult.expectedSnapshotCount}',
+            '${trend.comparisonPeriodResult.availableSnapshotCount}/${trend.comparisonPeriodResult.expectedSnapshotCount}',
+          ),
+          source: strings.insightsRecDailySnapshots,
         ),
       );
 
@@ -447,12 +493,11 @@ class InsightsRecommendationEngine {
         id: 'trends.task_state_change',
         category: InsightRecommendationCategory.productivityTrends,
         title: negativeChange
-            ? 'Review the recorded task-state change'
-            : 'Task-state snapshots changed',
-        explanation:
-            '${observations.join(' ')} These are differences between saved '
-            'states, not task completion events; historical totals include '
-            'archived tasks.',
+            ? strings.insightsRecTrendNegativeTitle
+            : strings.insightsRecTrendTitle,
+        explanation: strings.insightsRecTrendExplanation(
+          observations.join(' '),
+        ),
         priority: negativeChange
             ? InsightRecommendationPriority.suggested
             : InsightRecommendationPriority.informational,
@@ -462,7 +507,7 @@ class InsightsRecommendationEngine {
         action: negativeChange
             ? InsightRecommendationAction.tasks
             : InsightRecommendationAction.none,
-        actionLabel: negativeChange ? 'Open Tasks' : null,
+        actionLabel: negativeChange ? strings.insightsRecOpenTasks : null,
       ),
     );
   }
@@ -522,6 +567,15 @@ class InsightsRecommendationEngine {
   String _categoryLabel(String? categoryId, Map<String, String> categoryNames) {
     if (categoryId == null) return 'Uncategorized';
     return categoryNames[categoryId] ?? 'Unknown category';
+  }
+
+  String _localizedCategoryLabel(
+    String? categoryId,
+    Map<String, String> categoryNames,
+    AppLocalizations strings,
+  ) {
+    if (categoryId == null) return strings.insightsUncategorized;
+    return categoryNames[categoryId] ?? strings.insightsUnknownCategory;
   }
 
   int _compareRecommendations(

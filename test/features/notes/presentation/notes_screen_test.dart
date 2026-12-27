@@ -7,6 +7,7 @@ import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/domain/repositories/note_repository.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
 import 'package:nuvora/features/notes/presentation/screens/notes_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class _FakeRepo implements NoteRepository {
   final List<Note> notes;
@@ -94,7 +95,11 @@ Note _note({
   );
 }
 
-Widget _app({required NoteController controller, required List<Note> notes}) {
+Widget _app({
+  required NoteController controller,
+  required List<Note> notes,
+  Locale locale = const Locale('en'),
+}) {
   return ProviderScope(
     overrides: [
       noteControllerProvider.overrideWithValue(controller),
@@ -108,14 +113,24 @@ Widget _app({required NoteController controller, required List<Note> notes}) {
         (_) async => notes.where((n) => n.archived).toList(),
       ),
     ],
-    child: const MaterialApp(home: NotesScreen()),
+    child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const NotesScreen(),
+    ),
   );
 }
 
 Widget _appLive({required NoteController controller}) {
   return ProviderScope(
     overrides: [noteControllerProvider.overrideWithValue(controller)],
-    child: const MaterialApp(home: NotesScreen()),
+    child: const MaterialApp(
+      locale: Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: NotesScreen(),
+    ),
   );
 }
 
@@ -137,6 +152,27 @@ Future<void> _selectDropdownOption(
 }
 
 void main() {
+  testWidgets('Spanish notes display localized actions and user content', (
+    tester,
+  ) async {
+    final notes = [_note(title: 'User title')];
+    await tester.pumpWidget(
+      _app(
+        controller: NoteController(repository: _FakeRepo(notes)),
+        notes: notes,
+        locale: const Locale('es'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('User title'), findsOneWidget);
+    expect(find.text('Notas activas'), findsWidgets);
+    expect(find.text('1 resultado'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notes-open-filters')));
+    await tester.pumpAndSettle();
+    expect(find.text('Filtrar notas'), findsOneWidget);
+    expect(find.byTooltip('Cerrar filtros'), findsOneWidget);
+  });
+
   testWidgets('shows empty message', (tester) async {
     final controller = NoteController(repository: _FakeRepo([]));
     await tester.pumpWidget(_app(controller: controller, notes: []));
@@ -534,7 +570,7 @@ void main() {
     expect(find.text('Pinned today'), findsOneWidget);
     expect(find.text('Unpinned today'), findsNothing);
     expect(find.text('Pinned old'), findsNothing);
-    expect(find.text('1 results'), findsOneWidget);
+    expect(find.text('1 result'), findsOneWidget);
   });
 
   testWidgets(
@@ -668,13 +704,18 @@ void main() {
             (_) => Future.error('Database connection lost'),
           ),
         ],
-        child: const MaterialApp(home: NotesScreen()),
+        child: const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NotesScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Error loading notes'), findsOneWidget);
-    expect(find.text('Database connection lost'), findsOneWidget);
+    expect(find.text('Please try again.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
 }

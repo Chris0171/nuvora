@@ -10,6 +10,7 @@ import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/domain/repositories/reminder_repository.dart';
 import 'package:nuvora/features/reminders/presentation/screens/calendar_screen.dart';
 import 'package:nuvora/features/reminders/presentation/widgets/reminder_item.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class _FakeReminderRepository implements ReminderRepository {
   final List<Reminder> reminders;
@@ -125,20 +126,31 @@ Future<void> _selectDropdownOption(
 Widget _buildSubject({
   required ReminderController controller,
   required List<Reminder> reminders,
+  Locale locale = const Locale('en'),
 }) {
   return ProviderScope(
     overrides: [
       reminderControllerProvider.overrideWithValue(controller),
       remindersProvider.overrideWith((_) => Future.value(reminders)),
     ],
-    child: const MaterialApp(home: RemindersScreen()),
+    child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const RemindersScreen(),
+    ),
   );
 }
 
 Widget _buildLiveSubject({required ReminderController controller}) {
   return ProviderScope(
     overrides: [reminderControllerProvider.overrideWithValue(controller)],
-    child: const MaterialApp(home: RemindersScreen()),
+    child: const MaterialApp(
+      locale: Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: RemindersScreen(),
+    ),
   );
 }
 
@@ -147,19 +159,49 @@ Widget _buildLoading() {
     overrides: [
       remindersProvider.overrideWith((_) => Completer<List<Reminder>>().future),
     ],
-    child: const MaterialApp(home: RemindersScreen()),
+    child: const MaterialApp(
+      locale: Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: RemindersScreen(),
+    ),
   );
 }
 
 Widget _buildError(Object err) {
   return ProviderScope(
     overrides: [remindersProvider.overrideWith((_) => Future.error(err))],
-    child: const MaterialApp(home: RemindersScreen()),
+    child: const MaterialApp(
+      locale: Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: RemindersScreen(),
+    ),
   );
 }
 
 void main() {
   group('RemindersScreen / CalendarScreen', () {
+    testWidgets('Spanish reminders localize the list and filters', (
+      tester,
+    ) async {
+      final reminders = [_makeReminder(title: 'User title')];
+      await tester.pumpWidget(
+        _buildSubject(
+          controller: ReminderController(
+            repository: _FakeReminderRepository(reminders),
+          ),
+          reminders: reminders,
+          locale: const Locale('es'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Recordatorios'), findsOneWidget);
+      expect(find.text('User title'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('reminders-open-filters')));
+      await tester.pumpAndSettle();
+      expect(find.text('Filtrar recordatorios'), findsOneWidget);
+    });
     testWidgets('shows loading state while fetching reminders', (tester) async {
       await tester.pumpWidget(_buildLoading());
       await tester.pump();
@@ -436,7 +478,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Error loading reminders'), findsOneWidget);
-      expect(find.text('Network error'), findsOneWidget);
+      expect(find.text('Please try again.'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
     });
 

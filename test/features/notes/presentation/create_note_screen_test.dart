@@ -9,6 +9,7 @@ import 'package:nuvora/features/notes/application/controllers/note_provider.dart
 import 'package:nuvora/features/notes/domain/entities/note.dart';
 import 'package:nuvora/features/notes/domain/repositories/note_repository.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class _FakeRepo implements NoteRepository {
   bool throwCreate;
@@ -58,7 +59,11 @@ class _FakeRepo implements NoteRepository {
   }
 }
 
-Widget _app(NoteController controller, {Note? initial}) {
+Widget _app(
+  NoteController controller, {
+  Note? initial,
+  Locale locale = const Locale('en'),
+}) {
   return ProviderScope(
     overrides: [
       noteControllerProvider.overrideWithValue(controller),
@@ -67,6 +72,9 @@ Widget _app(NoteController controller, {Note? initial}) {
       archivedNotesProvider.overrideWith((_) async => []),
     ],
     child: MaterialApp(
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         body: Builder(
           builder: (context) => ElevatedButton(
@@ -89,6 +97,21 @@ Future<void> _open(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Spanish note form localizes validation and tooltips', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(NoteController(repository: _FakeRepo()), locale: const Locale('es')),
+    );
+    await _open(tester);
+    expect(find.text('Nueva nota'), findsOneWidget);
+    expect(find.byTooltip('Fijar nota'), findsOneWidget);
+    await tester.tap(find.text('Crear nota'));
+    await tester.pumpAndSettle();
+    expect(find.text('El título es obligatorio'), findsOneWidget);
+    expect(find.text('El contenido es obligatorio'), findsOneWidget);
+  });
+
   testWidgets('validates title and content required', (tester) async {
     final c = NoteController(repository: _FakeRepo());
     await tester.pumpWidget(_app(c));

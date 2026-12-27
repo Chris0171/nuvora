@@ -4,6 +4,7 @@ import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/presentation/widgets/task_item.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 Task _makeTask({
   String id = 'tid',
@@ -11,16 +12,15 @@ Task _makeTask({
   String? description,
   bool isCompleted = false,
   RepeatType repeatType = RepeatType.none,
-}) =>
-    Task(
-      id: id,
-      title: title,
-      description: description,
-      createdAt: DateTime(2026, 6, 14),
-      isCompleted: isCompleted,
-      priority: Priority.medium,
-      repeatType: repeatType,
-    );
+}) => Task(
+  id: id,
+  title: title,
+  description: description,
+  createdAt: DateTime(2026, 6, 14),
+  isCompleted: isCompleted,
+  priority: Priority.medium,
+  repeatType: repeatType,
+);
 
 Widget _buildSubject(
   Task task, {
@@ -28,21 +28,37 @@ Widget _buildSubject(
   VoidCallback? onDelete,
   ValueChanged<bool>? onToggleArchived,
   ValueChanged<bool>? onToggleCompleted,
-}) =>
-    MaterialApp(
-      home: Scaffold(
-        body: TaskItem(
-          task: task,
-          onTap: onTap,
-          onDelete: onDelete,
-          onToggleArchived: onToggleArchived,
-          onToggleCompleted: onToggleCompleted,
-        ),
-      ),
-    );
+  Locale locale = const Locale('en'),
+}) => MaterialApp(
+  locale: locale,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(
+    body: TaskItem(
+      task: task,
+      onTap: onTap,
+      onDelete: onDelete,
+      onToggleArchived: onToggleArchived,
+      onToggleCompleted: onToggleCompleted,
+    ),
+  ),
+);
 
 void main() {
   group('TaskItem', () {
+    testWidgets('localizes actions without translating the task title', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildSubject(
+          _makeTask(title: 'Buy groceries', repeatType: RepeatType.weekly),
+          locale: const Locale('es'),
+        ),
+      );
+      expect(find.text('Buy groceries'), findsOneWidget);
+      expect(find.text('SEMANALMENTE'), findsOneWidget);
+      expect(find.byTooltip('Eliminar tarea Buy groceries'), findsOneWidget);
+    });
     testWidgets('renders task title', (tester) async {
       await tester.pumpWidget(_buildSubject(_makeTask(title: 'Buy groceries')));
       expect(find.text('Buy groceries'), findsOneWidget);
@@ -60,60 +76,60 @@ void main() {
       // Only the title Text should exist inside our custom widget.
       // find.descendant scopes the search to TaskItem's subtree.
       expect(
-        find.descendant(
-          of: find.byType(TaskItem),
-          matching: find.byType(Text),
-        ),
+        find.descendant(of: find.byType(TaskItem), matching: find.byType(Text)),
         findsOneWidget,
       );
     });
 
     testWidgets('checkbox is checked when task is completed', (tester) async {
-      await tester
-          .pumpWidget(_buildSubject(_makeTask(isCompleted: true)));
+      await tester.pumpWidget(_buildSubject(_makeTask(isCompleted: true)));
       final checkbox = tester.widget<Checkbox>(find.byType(Checkbox));
       expect(checkbox.value, isTrue);
     });
 
-    testWidgets('checkbox is unchecked when task is not completed',
-        (tester) async {
-      await tester
-          .pumpWidget(_buildSubject(_makeTask(isCompleted: false)));
+    testWidgets('checkbox is unchecked when task is not completed', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildSubject(_makeTask(isCompleted: false)));
       final checkbox = tester.widget<Checkbox>(find.byType(Checkbox));
       expect(checkbox.value, isFalse);
     });
 
     testWidgets(
-        'calls onToggleCompleted(true) when tapping unchecked checkbox',
-        (tester) async {
-      bool? received;
-      await tester.pumpWidget(
-        _buildSubject(
-          _makeTask(isCompleted: false),
-          onToggleCompleted: (v) => received = v,
-        ),
-      );
-      await tester.tap(find.byType(Checkbox));
-      await tester.pump();
-      expect(received, isTrue);
-    });
+      'calls onToggleCompleted(true) when tapping unchecked checkbox',
+      (tester) async {
+        bool? received;
+        await tester.pumpWidget(
+          _buildSubject(
+            _makeTask(isCompleted: false),
+            onToggleCompleted: (v) => received = v,
+          ),
+        );
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
+        expect(received, isTrue);
+      },
+    );
 
     testWidgets(
-        'calls onToggleCompleted(false) when tapping checked checkbox',
-        (tester) async {
-      bool? received;
-      await tester.pumpWidget(
-        _buildSubject(
-          _makeTask(isCompleted: true),
-          onToggleCompleted: (v) => received = v,
-        ),
-      );
-      await tester.tap(find.byType(Checkbox));
-      await tester.pump();
-      expect(received, isFalse);
-    });
+      'calls onToggleCompleted(false) when tapping checked checkbox',
+      (tester) async {
+        bool? received;
+        await tester.pumpWidget(
+          _buildSubject(
+            _makeTask(isCompleted: true),
+            onToggleCompleted: (v) => received = v,
+          ),
+        );
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
+        expect(received, isFalse);
+      },
+    );
 
-    testWidgets('calls onDelete when delete icon button tapped', (tester) async {
+    testWidgets('calls onDelete when delete icon button tapped', (
+      tester,
+    ) async {
       bool called = false;
       await tester.pumpWidget(
         _buildSubject(_makeTask(), onDelete: () => called = true),
@@ -138,8 +154,9 @@ void main() {
       expect(find.byIcon(Icons.close), findsOneWidget);
     });
 
-    testWidgets('does not show repeat badge when repeat is none',
-      (tester) async {
+    testWidgets('does not show repeat badge when repeat is none', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _buildSubject(_makeTask(repeatType: RepeatType.none)),
       );
@@ -155,8 +172,9 @@ void main() {
       expect(find.text('WEEKLY'), findsOneWidget);
     });
 
-    testWidgets('calls onToggleArchived(true) when tapping archive icon',
-      (tester) async {
+    testWidgets('calls onToggleArchived(true) when tapping archive icon', (
+      tester,
+    ) async {
       bool? received;
       await tester.pumpWidget(
         _buildSubject(
@@ -171,7 +189,9 @@ void main() {
       expect(received, isTrue);
     });
 
-    testWidgets('shows archive action semantics/tooltip labels', (tester) async {
+    testWidgets('shows archive action semantics/tooltip labels', (
+      tester,
+    ) async {
       await tester.pumpWidget(_buildSubject(_makeTask()));
       expect(find.byTooltip('Archive task Test Task'), findsOneWidget);
 

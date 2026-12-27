@@ -20,6 +20,7 @@ import 'package:nuvora/features/tasks/application/controllers/category_provider.
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 class _Settings implements SettingsRepository {
@@ -100,6 +101,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Consumer(
             builder: (context, ref, _) =>
                 AppShell(key: ValueKey(ref.watch(restoreRevisionProvider))),

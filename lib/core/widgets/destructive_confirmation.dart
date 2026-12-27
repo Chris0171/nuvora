@@ -4,6 +4,8 @@ Future<bool> showDestructiveConfirmation(
   BuildContext context, {
   required String title,
   required String message,
+  String cancelLabel = 'Cancel',
+  String deleteLabel = 'Delete',
 }) async {
   return await showDialog<bool>(
         context: context,
@@ -13,11 +15,11 @@ Future<bool> showDestructiveConfirmation(
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(cancelLabel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Delete'),
+              child: Text(deleteLabel),
             ),
           ],
         ),

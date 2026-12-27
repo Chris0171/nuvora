@@ -3,6 +3,18 @@
 Nuvora targets Android and iOS. Desktop SQLite FFI remains available for local
 development tests; Web and desktop are not supported product platforms.
 
+## Language
+
+New installations start in Spanish. Settings can switch between Spanish and
+English and saves the selection with the existing preferences. Existing
+language values are preserved: a stored `en` cannot be distinguished from an
+earlier default. Unsupported stored values remain unchanged and can be
+replaced in Settings; the app uses Spanish until then. Translation beyond the
+language selector and basic Settings heading is still in progress.
+
+Localization resources are in `lib/l10n`. After editing the ARB files, run
+`flutter gen-l10n` to regenerate the Dart localization classes.
+
 ## Mobile builds
 
 Run `flutter pub get`, `flutter analyze`, and `flutter test` before building.

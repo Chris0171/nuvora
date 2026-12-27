@@ -23,6 +23,7 @@ import 'package:nuvora/features/tasks/application/controllers/category_provider.
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 class _MemorySettingsRepository implements SettingsRepository {
@@ -66,6 +67,7 @@ Widget _app({
   ThemeData? theme,
   bool disableAnimations = false,
   _MemoryInsightsSnapshotRepository? snapshotRepository,
+  Locale locale = const Locale('en'),
 }) {
   return ProviderScope(
     overrides: [
@@ -88,6 +90,9 @@ Widget _app({
     ],
     child: MaterialApp(
       theme: theme ?? AppTheme.light(),
+      locale: locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: Builder(
         builder: (context) => MediaQuery(
           data: MediaQuery.of(
@@ -106,6 +111,36 @@ void _setViewport(WidgetTester tester, Size size) {
 }
 
 void main() {
+  testWidgets('navigation updates language without changing destinations', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(390, 844));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(_app(locale: const Locale('es')));
+    await tester.pumpAndSettle();
+    final bar = tester.widget<AppNavigationBar>(find.byType(AppNavigationBar));
+    expect(bar.destinations.map((destination) => destination.label), [
+      'Inicio',
+      'Tareas',
+      'Notas',
+      'Insights',
+      'Calendario',
+      'Ajustes',
+      'Buscar',
+    ]);
+    expect(
+      find.byKey(const ValueKey('navigation-destination-Tasks')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('navigation-destination-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Más secciones'), findsOneWidget);
+    expect(find.byTooltip('Cerrar secciones'), findsOneWidget);
+  });
+
   testWidgets('adapts navigation from mobile through tablet to desktop', (
     tester,
   ) async {
@@ -527,6 +562,9 @@ void main() {
     _setViewport(tester, const Size(812, 375));
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         theme: AppTheme.light(),
         home: OnboardingScreen(onComplete: () {}, onSkip: () {}),
       ),

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/presentation/widgets/reminder_item.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 Reminder _makeReminder({
   String id = 'rem-1',
@@ -33,8 +34,12 @@ Widget _buildSubject(
   VoidCallback? onDelete,
   ValueChanged<bool>? onToggleActive,
   VoidCallback? onTapRelatedItem,
+  Locale locale = const Locale('en'),
 }) {
   return MaterialApp(
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     home: Scaffold(
       body: ReminderItem(
         reminder: reminder,
@@ -49,6 +54,21 @@ Widget _buildSubject(
 
 void main() {
   group('ReminderItem', () {
+    testWidgets('Spanish reminder labels preserve user title', (tester) async {
+      await tester.pumpWidget(
+        _buildSubject(
+          _makeReminder(title: 'User title', type: ReminderType.note),
+          locale: const Locale('es'),
+          onDelete: () {},
+        ),
+      );
+      expect(find.text('User title'), findsOneWidget);
+      expect(find.text('NOTA'), findsOneWidget);
+      expect(
+        find.byTooltip('Eliminar recordatorio User title'),
+        findsOneWidget,
+      );
+    });
     testWidgets('renders title, description, and type badge', (tester) async {
       final reminder = _makeReminder(
         title: 'Call Doctor',
@@ -68,7 +88,7 @@ void main() {
       );
       await tester.pumpWidget(_buildSubject(reminder));
 
-      expect(find.textContaining('14:30'), findsOneWidget);
+      expect(find.textContaining('2:30 PM'), findsOneWidget);
     });
 
     testWidgets('switch is ON when reminder isActive is true', (tester) async {

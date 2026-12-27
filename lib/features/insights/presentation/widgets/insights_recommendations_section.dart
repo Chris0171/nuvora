@@ -9,6 +9,7 @@ import 'package:nuvora/features/insights/domain/services/insights_recommendation
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class InsightsRecommendationsSection extends ConsumerWidget {
   const InsightsRecommendationsSection({
@@ -24,7 +25,11 @@ class InsightsRecommendationsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
 
-    final recommendations = ref.watch(insightsRecommendationsProvider);
+    final recommendations = ref.watch(
+      insightsRecommendationsProvider(
+        Localizations.localeOf(context).languageCode,
+      ),
+    );
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -36,23 +41,26 @@ class InsightsRecommendationsSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Recommendations', style: AppTypography.headlineSmall),
+          Text(
+            AppLocalizations.of(context)!.insightsRecommendations,
+            style: AppTypography.headlineSmall,
+          ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Current task and reminder records are used when the selected '
-            'period includes today. Historical comparisons use saved '
-            'snapshots.',
+            AppLocalizations.of(context)!.insightsRecommendationsIntro,
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           recommendations.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+            loading: () => Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Center(
                 child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading recommendations',
+                  semanticsLabel: AppLocalizations.of(
+                    context,
+                  )!.insightsRecommendationsLoading,
                 ),
               ),
             ),
@@ -75,21 +83,21 @@ class InsightsRecommendationsSection extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Rules use minimum evidence: '
-            '${InsightsRecommendationThresholds.minimumPendingTasks} pending tasks, '
-            '${InsightsRecommendationThresholds.minimumOverdueTasks} overdue tasks, '
-            '${InsightsRecommendationThresholds.minimumHighPriorityPendingTasks} high/urgent tasks, '
-            '${InsightsRecommendationThresholds.minimumPendingTasksInCategory} tasks in one category, '
-            '${InsightsRecommendationThresholds.minimumOverdueReminders} overdue or '
-            '${InsightsRecommendationThresholds.minimumUpcomingReminders} upcoming reminders, or '
-            '${(InsightsRecommendationThresholds.dominantCategoryShare * 100).round()}% of '
-            '${InsightsRecommendationThresholds.minimumCompletedTasksForFocus} completed tasks in one category. '
-            'Trends require complete snapshot coverage and changes of at least '
-            '${InsightsRecommendationThresholds.minimumCompletionRateChangePercentagePoints.round()} percentage points '
-            'or ${InsightsRecommendationThresholds.minimumPendingTaskStateChange} pending tasks. '
-            'Consistency and streaks are withheld because task completion '
-            'dates are not recorded; note timestamps are not treated as proof '
-            'of work.',
+            AppLocalizations.of(context)!.insightsRecommendationsThresholds(
+              InsightsRecommendationThresholds.minimumPendingTasks,
+              InsightsRecommendationThresholds.minimumOverdueTasks,
+              InsightsRecommendationThresholds.minimumHighPriorityPendingTasks,
+              InsightsRecommendationThresholds.minimumPendingTasksInCategory,
+              InsightsRecommendationThresholds.minimumOverdueReminders,
+              InsightsRecommendationThresholds.minimumUpcomingReminders,
+              (InsightsRecommendationThresholds.dominantCategoryShare * 100)
+                  .round(),
+              InsightsRecommendationThresholds.minimumCompletedTasksForFocus,
+              InsightsRecommendationThresholds
+                  .minimumCompletionRateChangePercentagePoints
+                  .round(),
+              InsightsRecommendationThresholds.minimumPendingTaskStateChange,
+            ),
             style: AppTypography.bodySmall.copyWith(
               color: context.appTextSecondary,
             ),
@@ -118,18 +126,18 @@ class _RecommendationContent extends StatelessWidget {
       return _EmptyRecommendations(
         icon: Icons.insights_outlined,
         message: current
-            ? 'There is not enough current task or reminder data to suggest '
-                  'an action.'
-            : 'Historical snapshots do not provide complete coverage for a '
-                  'reliable comparison.',
+            ? AppLocalizations.of(
+                context,
+              )!.insightsRecommendationsInsufficientCurrent
+            : AppLocalizations.of(
+                context,
+              )!.insightsRecommendationsInsufficientHistory,
       );
     }
     if (result.state == InsightsRecommendationState.noRecommendations) {
-      return const _EmptyRecommendations(
+      return _EmptyRecommendations(
         icon: Icons.check_circle_outline,
-        message:
-            'No patterns crossed the recommendation thresholds for this '
-            'period.',
+        message: AppLocalizations.of(context)!.insightsRecommendationsNone,
       );
     }
 
@@ -219,7 +227,10 @@ class _RecommendationCard extends StatelessWidget {
               Icon(
                 _categoryIcon(recommendation.category),
                 color: priorityColor,
-                semanticLabel: _categoryLabel(recommendation.category),
+                semanticLabel: _categoryLabel(
+                  AppLocalizations.of(context)!,
+                  recommendation.category,
+                ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
@@ -236,7 +247,10 @@ class _RecommendationCard extends StatelessWidget {
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Text(
-                          _priorityLabel(recommendation.priority),
+                          _priorityLabel(
+                            AppLocalizations.of(context)!,
+                            recommendation.priority,
+                          ),
                           style: AppTypography.labelSmall.copyWith(
                             color: priorityColor,
                           ),
@@ -321,7 +335,7 @@ class _RecommendationError extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'Could not load recommendations.',
+            AppLocalizations.of(context)!.insightsRecommendationsError,
             style: AppTypography.bodyMedium.copyWith(
               color: Theme.of(context).colorScheme.error,
             ),
@@ -330,7 +344,7 @@ class _RecommendationError extends StatelessWidget {
         TextButton.icon(
           onPressed: onRetry,
           icon: const Icon(Icons.refresh),
-          label: const Text('Retry'),
+          label: Text(AppLocalizations.of(context)!.retry),
         ),
       ],
     );
@@ -349,20 +363,33 @@ IconData _categoryIcon(InsightRecommendationCategory category) {
   };
 }
 
-String _categoryLabel(InsightRecommendationCategory category) {
+String _categoryLabel(
+  AppLocalizations l10n,
+  InsightRecommendationCategory category,
+) {
   return switch (category) {
-    InsightRecommendationCategory.taskManagement => 'Task management',
-    InsightRecommendationCategory.consistency => 'Consistency',
-    InsightRecommendationCategory.focus => 'Focus',
-    InsightRecommendationCategory.reminders => 'Reminders',
-    InsightRecommendationCategory.productivityTrends => 'Productivity trends',
+    InsightRecommendationCategory.taskManagement =>
+      l10n.insightsRecommendationTaskManagement,
+    InsightRecommendationCategory.consistency =>
+      l10n.insightsRecommendationConsistency,
+    InsightRecommendationCategory.focus => l10n.insightsRecommendationFocus,
+    InsightRecommendationCategory.reminders =>
+      l10n.insightsRecommendationReminders,
+    InsightRecommendationCategory.productivityTrends =>
+      l10n.insightsRecommendationTrends,
   };
 }
 
-String _priorityLabel(InsightRecommendationPriority priority) {
+String _priorityLabel(
+  AppLocalizations l10n,
+  InsightRecommendationPriority priority,
+) {
   return switch (priority) {
-    InsightRecommendationPriority.attention => 'Attention',
-    InsightRecommendationPriority.suggested => 'Suggested',
-    InsightRecommendationPriority.informational => 'For information',
+    InsightRecommendationPriority.attention =>
+      l10n.insightsRecommendationAttention,
+    InsightRecommendationPriority.suggested =>
+      l10n.insightsRecommendationSuggested,
+    InsightRecommendationPriority.informational =>
+      l10n.insightsRecommendationInformational,
   };
 }

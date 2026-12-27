@@ -14,6 +14,7 @@ import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/features/settings/domain/repositories/settings_repository.dart';
 import 'package:nuvora/features/settings/presentation/screens/settings_screen.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 import '../application/backup_document_test.dart' as fixtures;
@@ -23,6 +24,7 @@ class _MemorySettingsRepository implements SettingsRepository {
 
   UserSettings settings;
   Object? loadError;
+  Object? saveError;
 
   @override
   Future<UserSettings> getSettings() async {
@@ -32,6 +34,7 @@ class _MemorySettingsRepository implements SettingsRepository {
 
   @override
   Future<void> saveSettings(UserSettings value) async {
+    if (saveError != null) throw saveError!;
     settings = value;
   }
 }
@@ -115,6 +118,7 @@ void main() {
     Future<String?> Function()? backupPicker,
     Future<void> Function(String)? restore,
     MediaQueryData? mediaQueryData,
+    Locale locale = const Locale('en'),
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -137,6 +141,9 @@ void main() {
           if (restore != null) restoreBackupProvider.overrideWithValue(restore),
         ],
         child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: mediaQueryData == null
               ? const SettingsScreen()
               : MediaQuery(data: mediaQueryData, child: const SettingsScreen()),
@@ -144,9 +151,33 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await _ensureVisibleAfterScrolling(tester, find.text('Notifications'));
+    await _ensureVisibleAfterScrolling(
+      tester,
+      find.text(
+        locale.languageCode == 'es' ? 'Notificaciones' : 'Notifications',
+      ),
+    );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Spanish notification settings explain the permission request', (
+    tester,
+  ) async {
+    final service = _FakePermissionService(
+      NotificationPermissionStatus.notDetermined,
+    );
+    await showSettings(tester, service, locale: const Locale('es'));
+    expect(find.text('No solicitado'), findsOneWidget);
+    await tester.tap(find.text('Activar'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No te pierdas un recordatorio importante'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Ahora no'));
+    await tester.pumpAndSettle();
+    expect(service.requests, 0);
+  });
 
   testWidgets('valid backup shows a summary and cancel preserves data', (
     tester,
@@ -169,12 +200,33 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Restore backup?'), findsOneWidget);
-    expect(find.text('tasks: 1'), findsOneWidget);
-    expect(find.text('analytics: 1'), findsOneWidget);
+    expect(find.text('Tasks: 1'), findsOneWidget);
+    expect(find.text('Analytics: 1'), findsOneWidget);
     await tester.tap(find.text('Cancel').last);
     await tester.pumpAndSettle();
     expect(pickerCalls, 1);
     expect(restoreCalls, 0);
+  });
+
+  testWidgets('Spanish backup confirmation localizes the summary', (
+    tester,
+  ) async {
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      locale: const Locale('es'),
+      backupPicker: () async => jsonEncode(fixtures.fixture()),
+    );
+    final button = find.byKey(const ValueKey('settings-restore-data'));
+    await _ensureVisibleAfterScrolling(tester, button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('¿Restaurar copia?'), findsOneWidget);
+    expect(find.text('Tareas: 1'), findsOneWidget);
+    expect(find.text('Reemplazar datos'), findsOneWidget);
+    await tester.tap(find.text('Cancelar').last);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('corrupt and unsupported backups never request confirmation', (
@@ -193,7 +245,7 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Invalid or unsupported backup:'),
+      find.textContaining('Invalid or unsupported backup.'),
       findsOneWidget,
     );
     expect(find.text('Restore backup?'), findsNothing);
@@ -202,7 +254,7 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Invalid or unsupported backup:'),
+      find.textContaining('Invalid or unsupported backup.'),
       findsOneWidget,
     );
     expect(restoreCalls, 0);
@@ -245,7 +297,60 @@ void main() {
           .value,
       isFalse,
     );
-    expect(find.text('es'), findsOneWidget);
+    expect(
+      tester
+          .widget<DropdownButton<String>>(
+            find.byKey(const ValueKey('settings-language')),
+          )
+          .value,
+      'es',
+    );
+  });
+
+  testWidgets('unsupported saved language is visible and can be changed', (
+    tester,
+  ) async {
+    final repository = _MemorySettingsRepository(
+      const UserSettings(language: 'fr'),
+    );
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      settingsRepository: repository,
+    );
+    final selector = find.byKey(const ValueKey('settings-language'));
+    await _ensureVisibleAfterScrolling(tester, selector);
+    expect(find.text('Unsupported language: fr'), findsOneWidget);
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+    expect(repository.settings.language, 'en');
+  });
+
+  testWidgets('language save failure keeps the previous preference', (
+    tester,
+  ) async {
+    final repository = _MemorySettingsRepository(
+      const UserSettings(language: 'es'),
+    )..saveError = StateError('write failed');
+    await showSettings(
+      tester,
+      _FakePermissionService(NotificationPermissionStatus.granted),
+      settingsRepository: repository,
+    );
+    final selector = find.byKey(const ValueKey('settings-language'));
+    await _ensureVisibleAfterScrolling(tester, selector);
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+    expect(repository.settings.language, 'es');
+    expect(
+      find.text('Could not save the language. Please try again.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'es');
   });
 
   testWidgets('changing accent color persists and updates its selection', (

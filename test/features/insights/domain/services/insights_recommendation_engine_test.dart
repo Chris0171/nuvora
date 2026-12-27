@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
@@ -11,10 +12,211 @@ import 'package:nuvora/features/insights/domain/services/insights_recommendation
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations_en.dart';
+import 'package:nuvora/l10n/generated/app_localizations_es.dart';
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('en');
+    await initializeDateFormatting('es');
+  });
   const engine = InsightsRecommendationEngine();
   final now = DateTime(2025, 3, 12, 12);
+
+  test('localizes task and reminder advice without changing selection', () {
+    final tasks = [
+      for (var index = 0; index < 5; index++)
+        _task(
+          id: '$index',
+          now: now,
+          dueDate: index < 3 ? now.subtract(const Duration(days: 1)) : null,
+          priority: index < 3 ? Priority.high : Priority.medium,
+          categoryId: 'custom',
+        ),
+    ];
+    final metrics = _metrics(now: now, activeTasks: tasks);
+    final categories = [const Category(id: 'custom', name: 'Unknown category')];
+    final en = engine.generate(
+      metrics: metrics,
+      activeTasks: tasks,
+      categories: categories,
+      reminders: const [],
+      now: now,
+      localizations: AppLocalizationsEn(),
+    );
+    final es = engine.generate(
+      metrics: metrics,
+      activeTasks: tasks,
+      categories: categories,
+      reminders: const [],
+      now: now,
+      localizations: AppLocalizationsEs(),
+    );
+    expect(
+      es.recommendations.map((r) => r.id),
+      en.recommendations.map((r) => r.id),
+    );
+    final category = es.recommendations.firstWhere(
+      (r) => r.id == 'tasks.category_backlog',
+    );
+    expect(category.title, contains('Unknown category'));
+    expect(category.explanation, contains('5 tareas activas pendientes'));
+    expect(es.recommendations.first.title, 'Revisa las tareas vencidas');
+    expect(
+      es.recommendations.first.evidence.first.source,
+      'Tareas activas actuales y fechas de vencimiento',
+    );
+
+    final reminders = [
+      for (var i = 0; i < 2; i++)
+        _reminder(
+          id: 'past$i',
+          scheduledAt: now.subtract(const Duration(hours: 1)),
+          now: now,
+        ),
+      for (var i = 0; i < 3; i++)
+        _reminder(
+          id: 'future$i',
+          scheduledAt: now.add(Duration(days: i + 1)),
+          now: now,
+        ),
+    ];
+    final reminderResult = engine.generate(
+      metrics: _metrics(now: now),
+      activeTasks: const [],
+      categories: const [],
+      reminders: reminders,
+      now: now,
+      localizations: AppLocalizationsEs(),
+    );
+    expect(
+      reminderResult.recommendations.map((r) => r.title),
+      containsAll([
+        'Revisa los recordatorios vencidos',
+        'Hay varios recordatorios próximos',
+      ]),
+    );
+    expect(
+      reminderResult.recommendations.first.actionLabel,
+      'Abrir calendario',
+    );
+  });
+
+  test(
+    'localizes trend numbers, dates and evidence without changing rules',
+    () {
+      final period = _day(now.subtract(const Duration(days: 1)));
+      final metrics = _metrics(
+        now: now,
+        selectedPeriod: period,
+        selectedSnapshots: [
+          _snapshot(
+            capturedAt: period.startDate,
+            totalTasks: 6,
+            completedTasks: 4,
+          ),
+        ],
+        comparisonSnapshots: [
+          _snapshot(
+            capturedAt: period.shift(-1).startDate,
+            totalTasks: 6,
+            completedTasks: 2,
+          ),
+        ],
+      );
+      final result = engine.generate(
+        metrics: metrics,
+        activeTasks: const [],
+        categories: const [],
+        reminders: const [],
+        now: now,
+        localizations: AppLocalizationsEs(),
+      );
+      final recommendation = result.recommendations.single;
+      expect(recommendation.id, 'trends.task_state_change');
+      expect(recommendation.explanation, contains('33,3 puntos porcentuales'));
+      expect(
+        recommendation.evidence.first.label,
+        'Tasa de finalización registrada',
+      );
+      expect(recommendation.evidence[1].value, contains('mar'));
+    },
+  );
+
+  test('localizes focus labels without translating user category names', () {
+    final tasks = List.generate(
+      5,
+      (index) => _task(id: '$index', now: now, isCompleted: true),
+    );
+    FocusMetric focus(String? categoryId, String label) => FocusMetric(
+      asOfPeriod: _day(now),
+      availability: ProductivityMetricAvailability.available,
+      explanation: '',
+      completedTaskCount: 5,
+      categories: [
+        FocusCategoryDistribution(
+          categoryId: categoryId,
+          label: label,
+          taskCount: 5,
+          share: 1,
+        ),
+      ],
+    );
+    InsightRecommendation recommendation(
+      String? categoryId,
+      String label,
+      List<Category> categories,
+    ) => engine
+        .generate(
+          metrics: _metrics(
+            now: now,
+            activeTasks: tasks,
+            focus: focus(categoryId, label),
+          ),
+          activeTasks: tasks,
+          categories: categories,
+          reminders: const [],
+          now: now,
+          localizations: AppLocalizationsEs(),
+        )
+        .recommendations
+        .single;
+
+    expect(
+      recommendation('custom', 'Unknown category', const [
+        Category(id: 'custom', name: 'Unknown category'),
+      ]).evidence.single.label,
+      'Unknown category',
+    );
+    expect(
+      recommendation(null, 'Uncategorized', const []).evidence.single.label,
+      'Sin categoría',
+    );
+    expect(
+      recommendation(
+        'missing',
+        'Unknown category',
+        const [],
+      ).evidence.single.label,
+      'Categoría desconocida',
+    );
+    expect(
+      AppLocalizationsEn().insightsRecOfTotal(10000, 12000),
+      '10,000 of 12,000',
+    );
+    expect(
+      AppLocalizationsEs().insightsRecOfTotal(10000, 12000),
+      '10.000 de 12.000',
+    );
+    expect(
+      AppLocalizationsEs().insightsRecordedCoverage(1, 1),
+      contains('1 día.'),
+    );
+    expect(
+      AppLocalizationsEn().insightsRecordedCoverage(1, 1),
+      contains('1 day.'),
+    );
+  });
 
   test('generates evidence-backed recommendations and caps their number', () {
     final tasks = [

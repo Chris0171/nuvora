@@ -12,6 +12,7 @@ import 'package:nuvora/features/insights/presentation/widgets/productivity_metri
 import 'package:nuvora/features/notes/application/controllers/note_provider.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class InsightsScreen extends ConsumerWidget {
   const InsightsScreen({super.key, this.onOpenTasks, this.onOpenCalendar});
@@ -21,6 +22,7 @@ class InsightsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = AppLocalizations.of(context)!;
     final horizontalPadding = AppResponsive.pagePadding(context);
     final maxWidth = AppResponsive.maxContentWidth(context);
     final titleScale = AppResponsive.titleScale(context);
@@ -35,15 +37,31 @@ class InsightsScreen extends ConsumerWidget {
     if (!metricsAsync.hasValue) {
       if (metricsAsync.hasError) {
         final error = metricsAsync.error;
-        final failedSources = error is InsightsDataLoadException
+        final sourceKeys = error is InsightsDataLoadException
             ? error.sources
             : const ['analytics data'];
+        final failedSources = sourceKeys
+            .map(
+              (source) => switch (source) {
+                'tasks' => strings.insightsSourceTasks,
+                'notes' => strings.insightsSourceNotes,
+                'reminders' => strings.insightsSourceReminders,
+                _ => strings.insightsSourceAnalytics,
+              },
+            )
+            .toList();
+        final sourceLabel = failedSources.length == 1
+            ? failedSources.single
+            : strings.insightsSourcesAnd(
+                failedSources.take(failedSources.length - 1).join(', '),
+                failedSources.last,
+              );
         return Scaffold(
           body: AppEmptyState(
             icon: Icons.error_outline,
-            title: 'Could not load insights',
-            detail: 'Could not load ${failedSources.join(' and ')}.',
-            description: 'Please try again.',
+            title: strings.insightsLoadError,
+            detail: strings.insightsLoadSources(sourceLabel),
+            description: strings.loadDataRetry,
             button: ElevatedButton.icon(
               onPressed: () {
                 ref
@@ -52,15 +70,13 @@ class InsightsScreen extends ConsumerWidget {
                   ..invalidate(remindersProvider);
               },
               icon: const Icon(Icons.refresh),
-              label: const Text('Try again'),
+              label: Text(strings.calendarTryAgain),
             ),
           ),
         );
       }
 
-      return const Scaffold(
-        body: AppLoadingState(label: 'Loading insights...'),
-      );
+      return Scaffold(body: AppLoadingState(label: strings.insightsLoading));
     }
 
     final metrics = metricsAsync.requireValue;
@@ -90,7 +106,7 @@ class InsightsScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Insights',
+                      strings.navigationInsights,
                       style: AppTypography.displayLarge.copyWith(
                         fontSize:
                             AppTypography.displayLarge.fontSize! * titleScale,
@@ -98,7 +114,7 @@ class InsightsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'A modern snapshot of your execution rhythm and knowledge flow.',
+                      strings.insightsIntro,
                       style: AppTypography.bodyMedium.copyWith(
                         color: context.appTextSecondary,
                       ),
@@ -127,7 +143,7 @@ class InsightsScreen extends ConsumerWidget {
                         border: Border.all(color: context.appBorder),
                       ),
                       child: Text(
-                        '$totalSignals tracked signals',
+                        strings.insightsSignals(totalSignals),
                         style: AppTypography.labelSmall.copyWith(
                           color: context.appTextSecondary,
                         ),
@@ -135,13 +151,13 @@ class InsightsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     Text(
-                      'Current overview',
+                      strings.insightsCurrentOverview,
                       style: AppTypography.headlineSmall,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     if (!hasAnyData) ...[
                       _InsightsCard(
-                        title: 'Your productivity journey starts here',
+                        title: strings.insightsJourneyStart,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -154,7 +170,7 @@ class InsightsScreen extends ConsumerWidget {
                                 SizedBox(width: AppSpacing.sm),
                                 Expanded(
                                   child: Text(
-                                    'Create tasks and notes to unlock premium progress insights.',
+                                    strings.insightsJourneyHint,
                                     style: AppTypography.bodyMedium,
                                   ),
                                 ),
@@ -164,7 +180,7 @@ class InsightsScreen extends ConsumerWidget {
                             ElevatedButton.icon(
                               onPressed: null,
                               icon: const Icon(Icons.auto_graph),
-                              label: const Text('Generate first insights'),
+                              label: Text(strings.insightsGenerateFirst),
                             ),
                           ],
                         ),
@@ -172,7 +188,7 @@ class InsightsScreen extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.lg),
                     ],
                     _InsightsCard(
-                      title: 'Productivity Score',
+                      title: strings.insightsProductivityScore,
                       child: AnimatedSwitcher(
                         duration: AppMotion.duration,
                         child: hasAnyData
@@ -194,8 +210,7 @@ class InsightsScreen extends ConsumerWidget {
                                         ),
                                         const SizedBox(height: AppSpacing.xs),
                                         Text(
-                                          'Based on saved task totals (including '
-                                          'archived tasks) and note totals.',
+                                          strings.insightsScoreBasis,
                                           style: AppTypography.bodySmall
                                               .copyWith(
                                                 color: context.appTextSecondary,
@@ -206,16 +221,15 @@ class InsightsScreen extends ConsumerWidget {
                                   ),
                                 ],
                               )
-                            : const _CardPlaceholder(
-                                key: ValueKey('score-empty'),
-                                message:
-                                    'Complete a few tasks to unlock your score trend.',
+                            : _CardPlaceholder(
+                                key: const ValueKey('score-empty'),
+                                message: strings.insightsScoreEmpty,
                               ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     _InsightsCard(
-                      title: 'Current totals · includes archived tasks',
+                      title: strings.insightsCurrentTotals,
                       child: GridView.count(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -225,13 +239,16 @@ class InsightsScreen extends ConsumerWidget {
                         childAspectRatio: 1.35,
                         children: [
                           _MiniMetricCard(
-                            label: 'Completed',
-                            value: '$completed',
+                            label: strings.homeCompleted,
+                            value: insightsInteger(context, completed),
                           ),
-                          _MiniMetricCard(label: 'Pending', value: '$pending'),
                           _MiniMetricCard(
-                            label: 'Notes',
-                            value: '${metrics.totalNotes}',
+                            label: strings.taskPending,
+                            value: insightsInteger(context, pending),
+                          ),
+                          _MiniMetricCard(
+                            label: strings.navigationNotes,
+                            value: insightsInteger(context, metrics.totalNotes),
                           ),
                         ],
                       ),
@@ -252,27 +269,27 @@ class InsightsScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Insights Summary',
+                              strings.insightsSummary,
                               style: AppTypography.headlineSmall,
                             ),
                             const SizedBox(height: AppSpacing.md),
                             _MetricRow(
-                              label:
-                                  'Completion rate (includes archived tasks)',
+                              label: strings.insightsCompletionArchived,
                               value: metrics.totalTasks == 0
-                                  ? 'Not available'
+                                  ? strings.insightsNotAvailable
                                   : '${(completionRate * 100).round()}%',
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             _MetricRow(
-                              label: 'Notes created this week',
-                              value: '$createdNotesThisWeek',
+                              label: strings.insightsNotesThisWeek,
+                              value: insightsInteger(
+                                context,
+                                createdNotesThisWeek,
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             Text(
-                              'Task completion dates are not recorded, so '
-                              'historical state changes are not treated as '
-                              'completion events.',
+                              strings.insightsNoCompletionDates,
                               style: AppTypography.bodySmall.copyWith(
                                 color: context.appTextSecondary,
                               ),

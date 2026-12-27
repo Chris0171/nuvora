@@ -12,6 +12,7 @@ import 'package:nuvora/features/reminders/presentation/screens/create_reminder_s
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 class FirstReminderScreen extends ConsumerStatefulWidget {
@@ -104,8 +105,7 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
         if (mounted) {
           AppFeedback.showSnackBar(
             context,
-            'Reminder saved, but some notifications could not be scheduled. '
-            'Try again later.',
+            AppLocalizations.of(context)!.onboardingReminderScheduleError,
           );
         }
       }
@@ -117,7 +117,7 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          'Could not recover the reminder. Please try again.',
+          AppLocalizations.of(context)!.onboardingReminderRecoveryError,
         );
       }
     } finally {
@@ -135,7 +135,7 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
       if (status != NotificationPermissionStatus.granted) {
         AppFeedback.showSnackBar(
           context,
-          'Permission not granted. You can still save reminders.',
+          AppLocalizations.of(context)!.onboardingPermissionNotGranted,
         );
       }
     } catch (error, stack) {
@@ -146,7 +146,7 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
         ref.invalidate(notificationPermissionProvider);
         AppFeedback.showSnackBar(
           context,
-          'Could not request permission. You can still save reminders.',
+          AppLocalizations.of(context)!.onboardingPermissionRequestError,
         );
       }
     } finally {
@@ -156,6 +156,7 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final settings = ref.watch(userSettingsProvider).valueOrNull;
     final permission = ref.watch(notificationPermissionProvider);
     final tasks = ref.watch(activeTasksProvider);
@@ -177,7 +178,7 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: IconButton(
                         onPressed: _busy ? null : _goBack,
-                        tooltip: 'Back to first task',
+                        tooltip: strings.onboardingFirstReminderBack,
                         icon: const Icon(Icons.arrow_back),
                       ),
                     ),
@@ -187,22 +188,21 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
                   Icons.notifications_active_outlined,
                   size: 48,
                   color: context.appPrimary,
-                  semanticLabel: 'Reminders',
+                  semanticLabel: strings.remindersTitle,
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
                   _reminderCreated
-                      ? 'Your reminder is ready'
-                      : 'Remember what matters',
+                      ? strings.onboardingReminderReady
+                      : strings.onboardingReminderTitle,
                   textAlign: TextAlign.center,
                   style: AppTypography.displaySmall,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   _reminderCreated
-                      ? 'Your reminder is saved. Finish setup to continue.'
-                      : 'Create a reminder for a task or activity. '
-                            'Notifications can help you remember at the right time.',
+                      ? strings.onboardingReminderReadyDescription
+                      : strings.onboardingReminderDescription,
                   textAlign: TextAlign.center,
                   style: AppTypography.bodyMedium.copyWith(
                     color: context.appTextSecondary,
@@ -211,43 +211,36 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
                 const SizedBox(height: AppSpacing.lg),
                 if (!_reminderCreated) ...[
                   if (settings?.notificationsEnabled == false)
-                    const Text(
-                      'Notifications are off in Settings. You can still save reminders.',
-                    )
+                    Text(strings.onboardingNotificationsDisabled)
                   else
                     permission.when(
-                      loading: () =>
-                          const Text('Checking notification permission...'),
+                      loading: () => Text(strings.onboardingPermissionChecking),
                       error: (error, stack) => Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Could not check notification permission. You can still save reminders.',
-                          ),
+                          Text(strings.onboardingPermissionCheckError),
                           TextButton(
                             onPressed: _busy
                                 ? null
                                 : () => ref.invalidate(
                                     notificationPermissionProvider,
                                   ),
-                            child: const Text('Retry permission check'),
+                            child: Text(strings.onboardingPermissionRetry),
                           ),
                         ],
                       ),
                       data: (status) {
                         final message = switch (status) {
                           NotificationPermissionStatus.granted =>
-                            'Device notifications are allowed.',
+                            strings.onboardingPermissionGranted,
                           NotificationPermissionStatus.unsupported =>
-                            'Notifications are unavailable on this device.',
+                            strings.onboardingPermissionUnsupported,
                           NotificationPermissionStatus.permanentlyDenied ||
                           NotificationPermissionStatus.restricted =>
-                            'Device notifications are blocked. Check device settings to enable them.',
+                            strings.onboardingPermissionBlocked,
                           NotificationPermissionStatus.denied =>
-                            'Device notifications are denied. You can still save reminders.',
-                          _ =>
-                            'Allow device notifications to receive reminder alerts. '
-                                'You can save reminders without permission.',
+                            strings.onboardingPermissionDenied,
+                          _ => strings.onboardingPermissionPrompt,
                         };
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,38 +251,32 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
                                 .canRequest(status))
                               TextButton(
                                 onPressed: _busy ? null : _requestPermission,
-                                child: const Text('Allow notifications'),
+                                child: Text(strings.onboardingPermissionAllow),
                               ),
                           ],
                         );
                       },
                     ),
                   const SizedBox(height: AppSpacing.md),
-                  const Text(
-                    'Only active reminders set for a future time can send alerts.',
-                  ),
+                  Text(strings.onboardingFutureRemindersOnly),
                   const SizedBox(height: AppSpacing.md),
                   tasks.when(
-                    loading: () => const Text('Loading tasks...'),
+                    loading: () => Text(strings.onboardingTasksLoading),
                     error: (error, stack) => Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Could not load tasks. You can create a standalone reminder.',
-                        ),
+                        Text(strings.onboardingTasksLoadError),
                         TextButton(
                           onPressed: _busy
                               ? null
                               : () => ref.invalidate(activeTasksProvider),
-                          child: const Text('Retry tasks'),
+                          child: Text(strings.onboardingTasksRetry),
                         ),
                       ],
                     ),
                     data: (items) {
                       if (items.isEmpty) {
-                        return const Text(
-                          'No task needed: create a standalone reminder.',
-                        );
+                        return Text(strings.onboardingNoTaskNeeded);
                       }
                       final selection =
                           items.any((task) => task.id == _selectedTaskId)
@@ -299,15 +286,14 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
                         key: ValueKey('first-reminder-task-$selection'),
                         initialValue: selection,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Link a task (optional)',
-                          helperText:
-                              'For a linked task, select Task as the reminder type.',
+                        decoration: InputDecoration(
+                          labelText: strings.onboardingLinkTask,
+                          helperText: strings.onboardingLinkTaskHint,
                         ),
                         items: [
-                          const DropdownMenuItem<String>(
+                          DropdownMenuItem<String>(
                             value: null,
-                            child: Text('No linked task'),
+                            child: Text(strings.onboardingNoLinkedTask),
                           ),
                           for (final task in items)
                             DropdownMenuItem<String>(
@@ -330,17 +316,17 @@ class _FirstReminderScreenState extends ConsumerState<FirstReminderScreen> {
                   ElevatedButton.icon(
                     onPressed: _busy ? null : _createReminder,
                     icon: const Icon(Icons.add_alert_outlined),
-                    label: const Text('Create my first reminder'),
+                    label: Text(strings.onboardingCreateFirstReminder),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   TextButton(
                     onPressed: _busy ? null : _finish,
-                    child: const Text('Skip reminder'),
+                    child: Text(strings.onboardingSkipReminder),
                   ),
                 ] else
                   ElevatedButton(
                     onPressed: _busy ? null : _finish,
-                    child: const Text('Finish setup'),
+                    child: Text(strings.onboardingFinishSetup),
                   ),
               ],
             ),

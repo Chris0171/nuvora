@@ -13,6 +13,7 @@ import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/domain/repositories/category_repository.dart';
 import 'package:nuvora/features/tasks/domain/repositories/task_repository.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 // ---------------------------------------------------------------------------
 // Fake repositories
@@ -83,6 +84,7 @@ class _FakeCategoryRepo implements CategoryRepository {
 Widget _buildSubject(
   TaskController controller, {
   _FakeCategoryRepo? categoryRepo,
+  Locale locale = const Locale('en'),
 }) => ProviderScope(
   overrides: [
     taskControllerProvider.overrideWithValue(controller),
@@ -95,6 +97,9 @@ Widget _buildSubject(
     ),
   ],
   child: MaterialApp(
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     home: Builder(
       builder: (context) => Scaffold(
         body: ElevatedButton(
@@ -126,6 +131,30 @@ DateTime _dateOnly(DateTime value) =>
 // ---------------------------------------------------------------------------
 void main() {
   group('CreateTaskScreen', () {
+    testWidgets('localizes task creation and preserves user input', (
+      tester,
+    ) async {
+      final repo = _FakeRepo();
+      await tester.pumpWidget(
+        _buildSubject(
+          TaskController(repository: repo),
+          locale: const Locale('es'),
+        ),
+      );
+      await _navigateToCreate(tester);
+
+      expect(find.text('Nueva tarea'), findsOneWidget);
+      expect(find.text('Sin repetición'), findsOneWidget);
+      expect(find.text('Sin categoría'), findsOneWidget);
+      expect(find.text('Sin fecha'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, 'My own title');
+      final createButton = find.byKey(const ValueKey('task-create-label'));
+      await tester.ensureVisible(createButton);
+      await tester.tap(createButton);
+      await tester.pumpAndSettle();
+      expect(repo.lastCreated?.title, 'My own title');
+    });
+
     testWidgets('renders title and description fields', (tester) async {
       final controller = TaskController(repository: _FakeRepo());
       await tester.pumpWidget(_buildSubject(controller));

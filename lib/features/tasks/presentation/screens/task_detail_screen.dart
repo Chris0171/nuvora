@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/errors/app_error.dart';
@@ -12,6 +13,7 @@ import 'package:nuvora/features/tasks/application/controllers/category_provider.
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class TaskDetailScreen extends ConsumerStatefulWidget {
   const TaskDetailScreen({super.key, required this.task});
@@ -72,7 +74,10 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     ref.invalidate(activeTasksProvider);
     ref.invalidate(archivedTasksProvider);
     if (mounted) {
-      AppFeedback.showSnackBar(context, 'Data changed. Open the task again.');
+      AppFeedback.showSnackBar(
+        context,
+        AppLocalizations.of(context)!.taskStale,
+      );
       Navigator.of(context).pop(false);
     }
   }
@@ -95,55 +100,45 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
   }
 
   String _priorityLabel(Priority priority) {
+    final strings = AppLocalizations.of(context)!;
     switch (priority) {
       case Priority.high:
-        return 'High';
+        return strings.priorityHigh[0].toUpperCase() +
+            strings.priorityHigh.substring(1);
       case Priority.medium:
-        return 'Medium';
+        return strings.priorityMedium[0].toUpperCase() +
+            strings.priorityMedium.substring(1);
       case Priority.low:
-        return 'Low';
+        return strings.priorityLow[0].toUpperCase() +
+            strings.priorityLow.substring(1);
       case Priority.urgent:
-        return 'Urgent';
+        return strings.priorityUrgent[0].toUpperCase() +
+            strings.priorityUrgent.substring(1);
     }
   }
 
   String _repeatLabel(RepeatType repeatType) {
     switch (repeatType) {
       case RepeatType.none:
-        return 'No repeat';
+        return AppLocalizations.of(context)!.taskRepeatNone;
       case RepeatType.daily:
-        return 'Daily';
+        return AppLocalizations.of(context)!.taskRepeatDaily;
       case RepeatType.weekly:
-        return 'Weekly';
+        return AppLocalizations.of(context)!.taskRepeatWeekly;
       case RepeatType.monthly:
-        return 'Monthly';
+        return AppLocalizations.of(context)!.taskRepeatMonthly;
     }
   }
 
   String _formatDate(DateTime value) {
-    final month = value.month.toString().padLeft(2, '0');
-    final day = value.day.toString().padLeft(2, '0');
-    final hour = value.hour.toString().padLeft(2, '0');
-    final minute = value.minute.toString().padLeft(2, '0');
-    return '${value.year}-$month-$day $hour:$minute';
+    final locale = Localizations.localeOf(context).toString();
+    return DateFormat.yMMMd(locale).add_jm().format(value);
   }
 
   String _formatDueDate(DateTime value) {
-    const months = <String>[
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${value.day.toString().padLeft(2, '0')} ${months[value.month - 1]} ${value.year}';
+    return DateFormat.yMMMd(
+      Localizations.localeOf(context).toString(),
+    ).format(value);
   }
 
   Future<void> _pickDueDate() async {
@@ -155,7 +150,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       initialDate: initialDate,
       firstDate: DateTime(now.year - 10),
       lastDate: DateTime(now.year + 20),
-      helpText: 'Select due date',
+      helpText: AppLocalizations.of(context)!.taskSelectDueDate,
     );
 
     if (selected == null || !mounted) {
@@ -186,7 +181,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 
   String _categoryLabel(List<Category> categories, String? categoryId) {
     if (categoryId == null) {
-      return 'No category';
+      return AppLocalizations.of(context)!.taskNoCategory;
     }
 
     for (final category in categories) {
@@ -195,7 +190,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       }
     }
 
-    return 'No category';
+    return AppLocalizations.of(context)!.taskNoCategory;
   }
 
   Future<Category?> _showCreateCategoryDialog() async {
@@ -208,32 +203,34 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Create category'),
+              title: Text(AppLocalizations.of(context)!.taskCreateCategory),
               content: TextField(
                 controller: controller,
                 autofocus: true,
                 decoration: InputDecoration(
-                  hintText: 'Category name',
+                  hintText: AppLocalizations.of(context)!.taskCategoryName,
                   errorText: errorText,
                 ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
+                  child: Text(AppLocalizations.of(context)!.cancel),
                 ),
                 ElevatedButton(
                   onPressed: () {
                     final name = controller.text.trim();
                     if (name.isEmpty) {
                       setDialogState(() {
-                        errorText = 'Category name is required';
+                        errorText = AppLocalizations.of(
+                          context,
+                        )!.taskCategoryNameRequired;
                       });
                       return;
                     }
                     Navigator.of(context).pop(Category(id: '', name: name));
                   },
-                  child: const Text('Create'),
+                  child: Text(AppLocalizations.of(context)!.remindersCreate),
                 ),
               ],
             );
@@ -259,7 +256,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                title: const Text('No category'),
+                title: Text(AppLocalizations.of(context)!.taskNoCategory),
                 leading: _selectedCategoryId == null
                     ? Icon(Icons.check_circle, color: context.appPrimary)
                     : const Icon(Icons.circle_outlined),
@@ -276,7 +273,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               ),
               ListTile(
                 leading: const Icon(Icons.add),
-                title: const Text('Create category'),
+                title: Text(AppLocalizations.of(context)!.taskCreateCategory),
                 onTap: () => Navigator.of(context).pop('__create__'),
               ),
             ],
@@ -313,7 +310,10 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
         });
       } catch (_) {
         if (mounted) {
-          AppFeedback.showSnackBar(context, 'Could not create category');
+          AppFeedback.showSnackBar(
+            context,
+            AppLocalizations.of(context)!.taskCreateCategoryError,
+          );
         }
       }
       return;
@@ -326,7 +326,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 
   String _dueDateLabel(DateTime? dueDate) {
     if (dueDate == null) {
-      return 'No due date';
+      return AppLocalizations.of(context)!.homeNoDueDate;
     }
 
     final now = DateTime.now();
@@ -334,7 +334,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     final due = DateTime(dueDate.year, dueDate.month, dueDate.day);
 
     if (due == today) {
-      return 'Today';
+      return AppLocalizations.of(context)!.notesToday;
     }
 
     return _formatDueDate(dueDate);
@@ -369,7 +369,10 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       });
     } catch (_) {
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Could not update task');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.taskUpdateError,
+        );
       }
     }
   }
@@ -394,7 +397,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       });
       AppFeedback.showSnackBar(
         context,
-        willArchive ? 'Task archived' : 'Task unarchived',
+        willArchive
+            ? AppLocalizations.of(context)!.taskArchived
+            : AppLocalizations.of(context)!.taskUnarchived,
       );
     } on StaleDataException {
       _handleStaleTask();
@@ -402,7 +407,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       if (mounted) {
         AppFeedback.showSnackBar(
           context,
-          willArchive ? 'Could not archive task' : 'Could not unarchive task',
+          willArchive
+              ? AppLocalizations.of(context)!.taskArchiveError
+              : AppLocalizations.of(context)!.taskUnarchiveError,
         );
       }
     }
@@ -444,12 +451,18 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
         _task = updatedTask.copyWith(updatedAt: now);
         _isEditing = false;
       });
-      AppFeedback.showSnackBar(context, 'Task updated');
+      AppFeedback.showSnackBar(
+        context,
+        AppLocalizations.of(context)!.taskUpdated,
+      );
     } on StaleDataException {
       _handleStaleTask();
     } catch (_) {
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Could not update task');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.taskUpdateError,
+        );
       }
     } finally {
       if (mounted) {
@@ -460,6 +473,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final categoriesAsync = ref.watch(categoriesProvider);
     final categories = categoriesAsync.maybeWhen(
       data: (items) => items,
@@ -474,20 +488,23 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ExcludeSemantics(
-                  child: Text('Title', style: AppTypography.labelLarge),
+                  child: Text(
+                    strings.notesTitleField,
+                    style: AppTypography.labelLarge,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Semantics(
-                  label: 'Title',
+                  label: strings.notesTitleField,
                   child: TextFormField(
                     key: const ValueKey('task-edit-title-field'),
                     controller: _titleController,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter task title',
+                    decoration: InputDecoration(
+                      hintText: strings.taskTitleHint,
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Title is required';
+                        return strings.notesTitleRequired;
                       }
                       return null;
                     },
@@ -495,23 +512,26 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 ExcludeSemantics(
-                  child: Text('Description', style: AppTypography.labelLarge),
+                  child: Text(
+                    strings.remindersDescription,
+                    style: AppTypography.labelLarge,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Semantics(
-                  label: 'Description',
+                  label: strings.remindersDescription,
                   child: TextFormField(
                     key: const ValueKey('task-edit-description-field'),
                     controller: _descriptionController,
                     minLines: 3,
                     maxLines: 5,
-                    decoration: const InputDecoration(
-                      hintText: 'Add task details',
+                    decoration: InputDecoration(
+                      hintText: strings.taskDescriptionHint,
                     ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Priority', style: AppTypography.labelLarge),
+                Text(strings.taskPriority, style: AppTypography.labelLarge),
                 const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<Priority>(
                   key: const ValueKey('task-edit-priority-field'),
@@ -520,13 +540,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                       .map(
                         (priority) => DropdownMenuItem<Priority>(
                           value: priority,
-                          child: Text(
-                            priority == Priority.high
-                                ? 'High'
-                                : priority == Priority.medium
-                                ? 'Medium'
-                                : 'Low',
-                          ),
+                          child: Text(_priorityLabel(priority)),
                         ),
                       )
                       .toList(growable: false),
@@ -536,7 +550,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Repeat', style: AppTypography.labelLarge),
+                Text(strings.taskRepeat, style: AppTypography.labelLarge),
                 const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<RepeatType>(
                   key: const ValueKey('task-edit-repeat-field'),
@@ -557,7 +571,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Category', style: AppTypography.labelLarge),
+                Text(strings.taskCategory, style: AppTypography.labelLarge),
                 const SizedBox(height: AppSpacing.sm),
                 InkWell(
                   key: const ValueKey('task-edit-category-selector'),
@@ -589,7 +603,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Due date', style: AppTypography.labelLarge),
+                Text(strings.taskDueDate, style: AppTypography.labelLarge),
                 const SizedBox(height: AppSpacing.sm),
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -616,7 +630,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                         onPressed: _pickDueDate,
                         icon: const Icon(Icons.calendar_today_outlined),
                         label: Text(
-                          _selectedDueDate == null ? 'Select date' : 'Change',
+                          _selectedDueDate == null
+                              ? strings.taskSelectDate
+                              : strings.taskChangeDate,
                         ),
                       ),
                       if (_selectedDueDate != null)
@@ -624,7 +640,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                           key: const ValueKey('task-edit-clear-date-button'),
                           onPressed: _clearDueDate,
                           icon: const Icon(Icons.close),
-                          tooltip: 'Remove due date',
+                          tooltip: strings.taskRemoveDueDate,
                         ),
                     ],
                   ),
@@ -635,7 +651,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: _isSaving ? null : _cancelEditing,
-                        child: const Text('Cancel'),
+                        child: Text(strings.cancel),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
@@ -650,7 +666,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : const Text('Save changes'),
+                            : Text(strings.taskSaveChanges),
                       ),
                     ),
                   ],
@@ -673,7 +689,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                     border: Border.all(color: context.appBorder),
                   ),
                   child: Text(
-                    'Archived task',
+                    strings.taskArchivedStatus,
                     key: const ValueKey('task-detail-archived-status'),
                     style: AppTypography.labelMedium.copyWith(
                       color: context.appTextSecondary,
@@ -685,7 +701,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               Text(_task.title, style: AppTypography.displaySmall),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                _task.description ?? 'No description',
+                _task.description ?? strings.taskNoDescription,
                 style: AppTypography.bodyMedium.copyWith(
                   color: context.appTextSecondary,
                 ),
@@ -702,11 +718,11 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Priority: ${_priorityLabel(_task.priority)}',
+                      strings.taskPriorityValue(_priorityLabel(_task.priority)),
                       style: AppTypography.bodyMedium,
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text('Repeat', style: AppTypography.labelMedium),
+                    Text(strings.taskRepeat, style: AppTypography.labelMedium),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       _repeatLabel(_task.repeatType),
@@ -718,19 +734,22 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text('Category', style: AppTypography.labelMedium),
+                    Text(
+                      strings.taskCategory,
+                      style: AppTypography.labelMedium,
+                    ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       detailCategoryLabel,
                       key: const ValueKey('task-detail-category-label'),
                       style: AppTypography.bodyMedium.copyWith(
-                        color: detailCategoryLabel == 'No category'
+                        color: detailCategoryLabel == strings.taskNoCategory
                             ? context.appTextSecondary
                             : context.appTextPrimary,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    Text('Due date', style: AppTypography.labelMedium),
+                    Text(strings.taskDueDate, style: AppTypography.labelMedium),
                     const SizedBox(height: AppSpacing.xs),
                     Row(
                       children: [
@@ -757,7 +776,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                               ),
                             ),
                             child: Text(
-                              'Overdue',
+                              strings.homeOverdue,
                               style: AppTypography.labelSmall.copyWith(
                                 color: context.appError,
                               ),
@@ -768,12 +787,12 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Created: ${_formatDate(_task.createdAt)}',
+                      strings.taskCreatedAt(_formatDate(_task.createdAt)),
                       style: AppTypography.bodySmall,
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Updated: ${_formatDate(_task.updatedAt)}',
+                      strings.taskUpdatedAt(_formatDate(_task.updatedAt)),
                       style: AppTypography.bodySmall,
                     ),
                   ],
@@ -782,7 +801,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               const SizedBox(height: AppSpacing.md),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Completed'),
+                title: Text(strings.homeCompleted),
                 value: _task.isCompleted,
                 onChanged: _toggleCompleted,
               ),
@@ -791,13 +810,13 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Task' : 'Task Detail'),
+        title: Text(_isEditing ? strings.taskEdit : strings.taskDetail),
         actions: [
           if (!_isEditing)
             TextButton.icon(
               onPressed: () => _openCreateReminder(),
               icon: const Icon(Icons.add_alarm_outlined),
-              label: const Text('Reminder'),
+              label: Text(strings.taskReminder),
             ),
           if (!_isEditing)
             TextButton.icon(
@@ -808,13 +827,15 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                     ? Icons.unarchive_outlined
                     : Icons.archive_outlined,
               ),
-              label: Text(_task.archived ? 'Unarchive' : 'Archive'),
+              label: Text(
+                _task.archived ? strings.taskUnarchive : strings.taskArchive,
+              ),
             ),
           if (!_isEditing)
             TextButton.icon(
               onPressed: _startEditing,
               icon: const Icon(Icons.edit_outlined),
-              label: const Text('Edit'),
+              label: Text(strings.taskEditAction),
             ),
         ],
       ),

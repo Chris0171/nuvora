@@ -16,6 +16,7 @@ import 'package:nuvora/features/reminders/application/controllers/reminder_provi
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
 import 'package:nuvora/features/settings/application/src/backup_restore_orchestrator.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 void main() async {
@@ -72,25 +73,25 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
           'main',
         ).error('Backup staging cleanup failed', result.cleanupError!);
       }
-      final message = switch (result.status) {
-        BackupRestoreStatus.complete => 'Data restored successfully.',
-        BackupRestoreStatus.pending when result.refreshFailed =>
-          'Data restored, but the app could not refresh. Restart Nuvora; notification sync is pending.',
-        BackupRestoreStatus.pending =>
-          'Data restored. Notification synchronization is pending; another restore is blocked until verified.',
-        BackupRestoreStatus.notCommitted =>
-          'Restore failed. Your previous data was not replaced.',
-        BackupRestoreStatus.indeterminate =>
-          'Restore outcome is uncertain. Restart Nuvora before using your data.',
-      };
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _messengerKey.currentState?.showSnackBar(
+        final messenger = _messengerKey.currentState;
+        if (messenger == null) return;
+        final strings = AppLocalizations.of(messenger.context)!;
+        final message = switch (result.status) {
+          BackupRestoreStatus.complete => strings.settingsRestoreComplete,
+          BackupRestoreStatus.pending when result.refreshFailed =>
+            strings.settingsRestoreRefreshFailed,
+          BackupRestoreStatus.pending => strings.settingsRestorePending,
+          BackupRestoreStatus.notCommitted => strings.settingsRestoreFailed,
+          BackupRestoreStatus.indeterminate => strings.settingsRestoreUncertain,
+        };
+        messenger.showSnackBar(
           SnackBar(
             content: Text(
               result.cleanupError == null
                   ? message
-                  : '$message Temporary backup cleanup failed.',
+                  : strings.settingsRestoreCleanupFailed(message),
             ),
           ),
         );
@@ -177,11 +178,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         'main',
       ).error('Could not save onboarding state', error, stack);
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          const SnackBar(
-            content: Text('Could not save progress. Please try again.'),
-          ),
-        );
+        _showOnboardingSaveError();
       }
     } finally {
       _savingOnboarding = false;
@@ -198,11 +195,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         'main',
       ).error('Could not save onboarding progress', error, stack);
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          const SnackBar(
-            content: Text('Could not save progress. Please try again.'),
-          ),
-        );
+        _showOnboardingSaveError();
       }
     }
   }
@@ -218,11 +211,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         'main',
       ).error('Could not save onboarding progress', error, stack);
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          const SnackBar(
-            content: Text('Could not save progress. Please try again.'),
-          ),
-        );
+        _showOnboardingSaveError();
       }
     }
   }
@@ -245,13 +234,21 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         'main',
       ).error('Could not save onboarding progress', error, stack);
       if (mounted) {
-        _messengerKey.currentState?.showSnackBar(
-          const SnackBar(
-            content: Text('Could not save progress. Please try again.'),
-          ),
-        );
+        _showOnboardingSaveError();
       }
     }
+  }
+
+  void _showOnboardingSaveError() {
+    final messenger = _messengerKey.currentState;
+    if (messenger == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(messenger.context)!.onboardingProgressSaveError,
+        ),
+      ),
+    );
   }
 
   @override
@@ -294,65 +291,98 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
     return MaterialApp(
       title: 'Nuvora',
+      locale: Locale(settings?.language == 'en' ? 'en' : 'es'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: buildAppTheme(seedColor: seedColor),
       darkTheme: buildDarkAppTheme(seedColor: seedColor),
       themeMode: themeMode,
       scaffoldMessengerKey: _messengerKey,
       home: restoring
-          ? Scaffold(
-              body: Center(
-                child:
-                    restoreResult?.status ==
-                            BackupRestoreStatus.indeterminate ||
-                        (restoreResult?.refreshFailed ?? false)
-                    ? const Text('Restore needs attention. Restart Nuvora.')
-                    : const CircularProgressIndicator(
-                        semanticsLabel: 'Restoring data',
-                      ),
+          ? Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child:
+                      restoreResult?.status ==
+                              BackupRestoreStatus.indeterminate ||
+                          (restoreResult?.refreshFailed ?? false)
+                      ? Text(
+                          AppLocalizations.of(
+                            context,
+                          )!.settingsRestoreNeedsAttention,
+                        )
+                      : CircularProgressIndicator(
+                          semanticsLabel: AppLocalizations.of(
+                            context,
+                          )!.settingsRestoring,
+                        ),
+                ),
               ),
             )
           : settings == null
           ? settingsAsync.hasError
-                ? Scaffold(
-                    body: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text('Could not load settings.'),
-                          TextButton(
-                            onPressed: () =>
-                                ref.invalidate(userSettingsProvider),
-                            child: const Text('Try again'),
-                          ),
-                        ],
+                ? Builder(
+                    builder: (context) => Scaffold(
+                      body: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              AppLocalizations.of(context)!.settingsLoadError,
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  ref.invalidate(userSettingsProvider),
+                              child: Text(AppLocalizations.of(context)!.retry),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   )
-                : const Scaffold(
-                    body: Center(
-                      child: CircularProgressIndicator(
-                        semanticsLabel: 'Loading settings',
+                : Builder(
+                    builder: (context) => Scaffold(
+                      body: Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: AppLocalizations.of(
+                            context,
+                          )!.settingsLoadingLabel,
+                        ),
                       ),
                     ),
                   )
           : settings.hasCompletedOnboarding
           ? AppShell(key: ValueKey(restoreRevision))
           : recovery!.when(
-              loading: () => const Scaffold(
-                body: Center(child: CircularProgressIndicator()),
+              loading: () => Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: CircularProgressIndicator(
+                      semanticsLabel: AppLocalizations.of(
+                        context,
+                      )!.onboardingRecoveryLoading,
+                    ),
+                  ),
+                ),
               ),
-              error: (error, stack) => Scaffold(
-                body: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Could not recover onboarding.'),
-                      TextButton(
-                        onPressed: () =>
-                            ref.invalidate(onboardingRecoveryProvider),
-                        child: const Text('Try again'),
-                      ),
-                    ],
+              error: (error, stack) => Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppLocalizations.of(context)!.onboardingRecoveryError,
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              ref.invalidate(onboardingRecoveryProvider),
+                          child: Text(
+                            AppLocalizations.of(context)!.calendarTryAgain,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

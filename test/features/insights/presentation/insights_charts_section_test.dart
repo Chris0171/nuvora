@@ -15,8 +15,40 @@ import 'package:nuvora/features/insights/domain/services/productivity_metrics_ca
 import 'package:nuvora/features/insights/presentation/widgets/insights_charts_section.dart';
 import 'package:nuvora/features/tasks/domain/entities/category.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
+import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 void main() {
+  testWidgets('localizes dates, tooltips and category names in Spanish', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final data = _chartData(
+      now: DateTime(2025, 5, 7, 12),
+      activeTasks: [_task('one', categoryId: 'work', isCompleted: true)],
+      categories: const [Category(id: 'work', name: 'Work')],
+      selectedSnapshots: [
+        _snapshot(DateTime(2025, 5, 5), totalTasks: 4, completedTasks: 2),
+      ],
+      comparisonSnapshots: const [],
+    );
+    await tester.pumpWidget(_app(data, locale: const Locale('es')));
+    await tester.pumpAndSettle();
+    expect(find.text('Gráficos de análisis'), findsOneWidget);
+    expect(find.text('Work'), findsOneWidget);
+    expect(
+      find.byTooltip(
+        '5 may 2025: 2 completadas, 2 pendientes, 4 en total; tasa de finalización del 50%',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Work: 1 tarea completada, 100%'),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
   testWidgets('keeps the chart layout while data is loading', (tester) async {
     final completer = Completer<InsightsChartData>();
     await tester.pumpWidget(_appFrom(() => completer.future));
@@ -69,18 +101,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Recorded completion state · week'), findsOneWidget);
-    expect(find.text('2025-05-05'), findsWidgets);
-    expect(find.text('2025-05-07'), findsWidgets);
-    expect(find.text('2025-05-06'), findsNothing);
+    expect(find.text('May 5, 2025'), findsWidgets);
+    expect(find.text('May 7, 2025'), findsWidgets);
+    expect(find.text('May 6, 2025'), findsNothing);
     expect(
       find.byTooltip(
-        '2025-05-05: 2 completed, 2 pending, 4 total; 50% completion rate',
+        'May 5, 2025: 2 completed, 2 pending, 4 total; 50% completion rate',
       ),
       findsOneWidget,
     );
     expect(
       find.bySemanticsLabel(
-        '2025-05-05: 2 completed, 2 pending, 4 total; 50% completion rate',
+        'May 5, 2025: 2 completed, 2 pending, 4 total; 50% completion rate',
       ),
       findsOneWidget,
     );
@@ -178,17 +210,29 @@ void main() {
   });
 }
 
-Widget _app(InsightsChartData data, {ThemeData? theme}) {
-  return _appFrom(() async => data, theme: theme);
+Widget _app(InsightsChartData data, {ThemeData? theme, Locale? locale}) {
+  return _appFrom(() async => data, theme: theme, locale: locale);
 }
 
 Widget _appFrom(
   Future<InsightsChartData> Function() loadData, {
   ThemeData? theme,
+  Locale? locale,
 }) {
   return ProviderScope(
-    overrides: [insightsChartsDataProvider.overrideWith((ref) => loadData())],
+    overrides: [
+      insightsChartsDataProvider.overrideWith((ref) => loadData()),
+      categoriesProvider.overrideWith(
+        (ref) async => const [
+          Category(id: 'work', name: 'Work'),
+          Category(id: 'home', name: 'Home'),
+        ],
+      ),
+    ],
     child: MaterialApp(
+      locale: locale ?? const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       theme: theme ?? AppTheme.light(),
       home: Scaffold(
         body: SingleChildScrollView(

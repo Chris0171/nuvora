@@ -136,7 +136,9 @@ final class SQLiteSettingsLocalDataSource extends SqliteDatasourceBase
       whereArgs: [_settingsId],
       limit: 1,
     );
-    if (rows.isEmpty) return UserSettings(dataGeneration: generation);
+    if (rows.isEmpty) {
+      return UserSettings(language: 'es', dataGeneration: generation);
+    }
 
     final row = rows.single;
     final onboarding = row['has_completed_onboarding'];

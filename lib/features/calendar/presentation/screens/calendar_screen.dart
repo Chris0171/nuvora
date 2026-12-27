@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_feedback.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
+import 'package:nuvora/core/utils/app_logger.dart';
 import 'package:nuvora/features/reminders/application/controllers/reminder_provider.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
@@ -13,6 +15,7 @@ import 'package:nuvora/features/tasks/application/controllers/task_provider.dart
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
 import 'package:nuvora/features/tasks/presentation/screens/task_detail_screen.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 enum CalendarView { day, week, month }
 
@@ -117,7 +120,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ..invalidate(activeTasksProvider)
         ..invalidate(archivedTasksProvider);
     } catch (_) {
-      if (mounted) AppFeedback.showSnackBar(context, 'Could not update task');
+      if (mounted)
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.taskUpdateError,
+        );
     }
   }
 
@@ -133,7 +140,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ref.invalidate(remindersProvider);
     } catch (_) {
       if (mounted) {
-        AppFeedback.showSnackBar(context, 'Could not update reminder');
+        AppFeedback.showSnackBar(
+          context,
+          AppLocalizations.of(context)!.remindersUpdateError,
+        );
       }
     }
   }
@@ -185,6 +195,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final localizations = MaterialLocalizations.of(context);
@@ -238,13 +249,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Planning',
+                              strings.calendarPlanning,
                               style: theme.textTheme.labelMedium?.copyWith(
                                 color: scheme.primary,
                               ),
                             ),
                             Text(
-                              'Calendar',
+                              strings.navigationCalendar,
                               style: theme.textTheme.headlineMedium,
                             ),
                           ],
@@ -317,7 +328,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               children: [
                 IconButton(
                   key: const ValueKey('calendar-previous'),
-                  tooltip: 'Previous period',
+                  tooltip: AppLocalizations.of(context)!.calendarPrevious,
                   onPressed: () => _movePeriod(-1),
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
@@ -338,7 +349,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
                 IconButton(
                   key: const ValueKey('calendar-next'),
-                  tooltip: 'Next period',
+                  tooltip: AppLocalizations.of(context)!.calendarNext,
                   onPressed: () => _movePeriod(1),
                   icon: const Icon(Icons.chevron_right_rounded),
                 ),
@@ -383,15 +394,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     key: const ValueKey('calendar-today'),
     onPressed: () => _selectDate(_today),
     icon: const Icon(Icons.today_outlined, size: 18),
-    label: const Text('Today'),
+    label: Text(AppLocalizations.of(context)!.notesToday),
   );
 
   Widget _viewSelector(BuildContext context) => SegmentedButton<CalendarView>(
     showSelectedIcon: false,
-    segments: const [
-      ButtonSegment(value: CalendarView.day, label: Text('Day')),
-      ButtonSegment(value: CalendarView.week, label: Text('Week')),
-      ButtonSegment(value: CalendarView.month, label: Text('Month')),
+    segments: [
+      ButtonSegment(
+        value: CalendarView.day,
+        label: Text(AppLocalizations.of(context)!.calendarDay),
+      ),
+      ButtonSegment(
+        value: CalendarView.week,
+        label: Text(AppLocalizations.of(context)!.calendarWeek),
+      ),
+      ButtonSegment(
+        value: CalendarView.month,
+        label: Text(AppLocalizations.of(context)!.calendarMonth),
+      ),
     ],
     selected: {_view},
     onSelectionChanged: (selection) => setState(() => _view = selection.first),
@@ -411,16 +431,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     List<Reminder> reminders,
     AsyncValue<List<Reminder>> remindersAsync,
   ) {
-    const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    const weekdayNames = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
+    final strings = AppLocalizations.of(context)!;
+    final weekdayFormatter = DateFormat.EEEE(
+      Localizations.localeOf(context).toString(),
+    );
     final firstOfMonth = DateTime(_selectedDate.year, _selectedDate.month, 1);
     final firstOffset = firstOfMonth.weekday - DateTime.monday;
     final firstVisible = _addCalendarDays(firstOfMonth, -firstOffset);
@@ -452,11 +466,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       children: [
                         Row(
                           children: [
-                            for (
-                              var index = 0;
-                              index < weekdays.length;
-                              index++
-                            )
+                            for (var index = 0; index < 7; index++)
                               Expanded(
                                 child: Center(
                                   child: Padding(
@@ -464,10 +474,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                       vertical: AppSpacing.sm,
                                     ),
                                     child: Semantics(
-                                      label: weekdayNames[index],
+                                      label: weekdayFormatter.format(
+                                        DateTime(2020, 1, 6 + index),
+                                      ),
                                       excludeSemantics: true,
                                       child: Text(
-                                        weekdays[index],
+                                        localizations.narrowWeekdays[(index +
+                                                1) %
+                                            7],
                                         style: Theme.of(context)
                                             .textTheme
                                             .labelSmall
@@ -524,8 +538,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           tasksAsync,
           startDate: _selectedDate,
           dayCount: 1,
-          title: 'Tasks for ${localizations.formatMediumDate(_selectedDate)}',
-          emptyMessage: 'No tasks due on this day',
+          title: strings.calendarTasksFor(
+            localizations.formatMediumDate(_selectedDate),
+          ),
+          emptyMessage: strings.calendarNoTasksDay,
         ),
         const SizedBox(height: AppSpacing.md),
         _buildRemindersPanel(
@@ -533,9 +549,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           remindersAsync,
           startDate: _selectedDate,
           dayCount: 1,
-          title:
-              'Reminders on ${localizations.formatMediumDate(_selectedDate)}',
-          emptyMessage: 'No reminders scheduled on this day',
+          title: strings.calendarRemindersFor(
+            localizations.formatMediumDate(_selectedDate),
+          ),
+          emptyMessage: strings.calendarNoRemindersDay,
         ),
       ],
     );
@@ -549,6 +566,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     List<Reminder> reminders,
     AsyncValue<List<Reminder>> remindersAsync,
   ) {
+    final strings = AppLocalizations.of(context)!;
     final start = _weekStart(_selectedDate);
     return Column(
       children: [
@@ -601,8 +619,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           tasksAsync,
           startDate: start,
           dayCount: 7,
-          title: 'Tasks this week',
-          emptyMessage: 'No tasks due this week',
+          title: strings.calendarTasksWeek,
+          emptyMessage: strings.calendarNoTasksWeek,
           groupByDay: true,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -611,8 +629,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           remindersAsync,
           startDate: start,
           dayCount: 7,
-          title: 'Reminders this week',
-          emptyMessage: 'No reminders scheduled this week',
+          title: strings.calendarRemindersWeek,
+          emptyMessage: strings.calendarNoRemindersWeek,
           groupByDay: true,
         ),
       ],
@@ -628,6 +646,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     int reminderCount = 0,
     bool compact = false,
   }) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(
@@ -649,10 +668,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       value: taskCount == 0 && reminderCount == 0
           ? null
           : [
-              if (taskCount > 0)
-                '$taskCount ${taskCount == 1 ? 'task' : 'tasks'}',
+              if (taskCount > 0) strings.calendarTaskCount(taskCount),
               if (reminderCount > 0)
-                '$reminderCount ${reminderCount == 1 ? 'reminder' : 'reminders'}',
+                strings.calendarReminderCount(reminderCount),
             ].join(', '),
       child: ExcludeSemantics(
         child: Padding(
@@ -758,6 +776,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     AsyncValue<List<Task>> tasksAsync,
     AsyncValue<List<Reminder>> remindersAsync,
   ) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final dayTasks = tasksAsync.maybeWhen<List<Task>?>(
@@ -810,8 +829,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       ),
                       Text(
                         DateUtils.isSameDay(_selectedDate, _today)
-                            ? 'Today'
-                            : 'Daily plan',
+                            ? strings.notesToday
+                            : strings.calendarDailyPlan,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -834,13 +853,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               key: const ValueKey('calendar-create-task'),
               onPressed: _createTask,
               icon: const Icon(Icons.add_task_outlined),
-              label: const Text('Add task'),
+              label: Text(strings.calendarAddTask),
             ),
             OutlinedButton.icon(
               key: const ValueKey('calendar-create-reminder'),
               onPressed: _createReminder,
               icon: const Icon(Icons.notifications_active_outlined),
-              label: const Text('Add reminder'),
+              label: Text(strings.calendarAddReminder),
             ),
           ],
         ),
@@ -850,7 +869,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             context,
             key: const ValueKey('calendar-daily-empty'),
             icon: Icons.event_available_outlined,
-            message: 'Nothing planned for this day yet',
+            message: strings.calendarEmptyDay,
           )
         else ...[
           _buildTasksPanel(
@@ -858,8 +877,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             tasksAsync,
             startDate: _selectedDate,
             dayCount: 1,
-            title: 'Tasks',
-            emptyMessage: 'No tasks due on this day',
+            title: strings.navigationTasks,
+            emptyMessage: strings.calendarNoTasksDay,
             showCompletionAction: true,
           ),
           const SizedBox(height: AppSpacing.md),
@@ -868,8 +887,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             remindersAsync,
             startDate: _selectedDate,
             dayCount: 1,
-            title: 'Reminders',
-            emptyMessage: 'No reminders scheduled on this day',
+            title: strings.remindersTitle,
+            emptyMessage: strings.calendarNoRemindersDay,
             showDescription: true,
             includeInactive: true,
             showActivationAction: true,
@@ -884,6 +903,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required List<Task>? tasks,
     required List<Reminder>? reminders,
   }) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final pendingCount = tasks?.where((task) => !task.isCompleted).length;
@@ -901,21 +921,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             _dailyMetric(
               theme,
               icon: Icons.radio_button_unchecked,
-              label: 'Pending',
+              label: strings.taskPending,
+              id: 'pending',
               value: pendingCount,
               color: colorScheme.primary,
             ),
             _dailyMetric(
               theme,
               icon: Icons.check_circle_outline,
-              label: 'Completed',
+              label: strings.homeCompleted,
+              id: 'completed',
               value: completedCount,
               color: colorScheme.tertiary,
             ),
             _dailyMetric(
               theme,
               icon: Icons.notifications_active_outlined,
-              label: 'Reminders',
+              label: strings.remindersTitle,
+              id: 'reminders',
               value: reminderCount,
               color: colorScheme.secondary,
             ),
@@ -929,6 +952,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     ThemeData theme, {
     required IconData icon,
     required String label,
+    required String id,
     required int? value,
     required Color color,
   }) => Expanded(
@@ -938,7 +962,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         const SizedBox(height: AppSpacing.xs),
         Text(
           value?.toString() ?? '—',
-          key: ValueKey('calendar-summary-${label.toLowerCase()}'),
+          key: ValueKey('calendar-summary-$id'),
           style: theme.textTheme.titleLarge?.copyWith(
             color: color,
             fontWeight: FontWeight.w700,
@@ -964,6 +988,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     bool groupByDay = false,
     bool showCompletionAction = false,
   }) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     return tasksAsync.when(
       data: (allTasks) {
@@ -1036,19 +1061,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         context,
         key: const ValueKey('calendar-tasks-loading'),
         icon: Icons.hourglass_top_rounded,
-        message: 'Loading tasks...',
+        message: strings.homeTasksLoading,
         loading: true,
       ),
-      error: (error, _) => _taskStateCard(
-        context,
-        key: const ValueKey('calendar-tasks-error'),
-        icon: Icons.error_outline,
-        message: 'Could not load tasks: $error',
-        action: TextButton(
-          onPressed: () => ref.invalidate(activeTasksProvider),
-          child: const Text('Try again'),
-        ),
-      ),
+      error: (error, stack) {
+        const AppLogger('Calendar').error('Could not load tasks', error, stack);
+        return _taskStateCard(
+          context,
+          key: const ValueKey('calendar-tasks-error'),
+          icon: Icons.error_outline,
+          message: strings.calendarLoadTasksError,
+          action: TextButton(
+            onPressed: () => ref.invalidate(activeTasksProvider),
+            child: Text(strings.calendarTryAgain),
+          ),
+        );
+      },
     );
   }
 
@@ -1094,6 +1122,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     bool includeInactive = false,
     bool showActivationAction = false,
   }) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     return remindersAsync.when(
       data: (allReminders) {
@@ -1174,19 +1203,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         context,
         key: const ValueKey('calendar-reminders-loading'),
         icon: Icons.hourglass_top_rounded,
-        message: 'Loading reminders...',
+        message: strings.homeRemindersLoading,
         loading: true,
       ),
-      error: (error, _) => _taskStateCard(
-        context,
-        key: const ValueKey('calendar-reminders-error'),
-        icon: Icons.error_outline,
-        message: 'Could not load reminders: $error',
-        action: TextButton(
-          onPressed: () => ref.invalidate(remindersProvider),
-          child: const Text('Try again'),
-        ),
-      ),
+      error: (error, stack) {
+        const AppLogger(
+          'Calendar',
+        ).error('Could not load reminders', error, stack);
+        return _taskStateCard(
+          context,
+          key: const ValueKey('calendar-reminders-error'),
+          icon: Icons.error_outline,
+          message: strings.calendarLoadRemindersError,
+          action: TextButton(
+            onPressed: () => ref.invalidate(remindersProvider),
+            child: Text(strings.calendarTryAgain),
+          ),
+        );
+      },
     );
   }
 
@@ -1234,6 +1268,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     required bool showDescription,
     bool showActivationAction = false,
   }) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final localizations = MaterialLocalizations.of(context);
@@ -1244,8 +1279,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     return Semantics(
       button: true,
-      label:
-          'Reminder: ${reminder.title}, $time, ${reminder.isActive ? 'active' : 'inactive'}',
+      label: strings.calendarReminderSemantics(
+        reminder.title,
+        time,
+        reminder.isActive
+            ? strings.remindersActive.toLowerCase()
+            : strings.remindersInactiveFilter.toLowerCase(),
+      ),
       child: Card(
         key: ValueKey('calendar-reminder-card-${reminder.id}'),
         color: reminder.isActive
@@ -1267,7 +1307,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   color: reminder.isActive
                       ? scheme.tertiary
                       : scheme.onSurfaceVariant,
-                  semanticLabel: 'Reminder',
+                  semanticLabel: strings.taskReminder,
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -1288,7 +1328,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.xs),
                           child: Text(
-                            reminder.isActive ? 'Active' : 'Inactive',
+                            reminder.isActive
+                                ? strings.remindersActive
+                                : strings.remindersInactiveFilter,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: reminder.isActive
                                   ? scheme.tertiary
@@ -1338,8 +1380,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   IconButton(
                     key: ValueKey('calendar-toggle-reminder-${reminder.id}'),
                     tooltip: reminder.isActive
-                        ? 'Deactivate ${reminder.title}'
-                        : 'Activate ${reminder.title}',
+                        ? strings.calendarDeactivate(reminder.title)
+                        : strings.calendarActivate(reminder.title),
                     onPressed: () => _toggleReminderActive(reminder),
                     icon: Icon(
                       reminder.isActive
@@ -1360,6 +1402,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     Task task, {
     bool showCompletionAction = false,
   }) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final priorityColor = switch (task.priority) {
@@ -1384,8 +1427,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 IconButton(
                   key: ValueKey('calendar-toggle-task-${task.id}'),
                   tooltip: task.isCompleted
-                      ? 'Mark ${task.title} as pending'
-                      : 'Mark ${task.title} as completed',
+                      ? strings.calendarMarkPending(task.title)
+                      : strings.taskMarkCompletedNamed(task.title),
                   onPressed: () => _toggleTaskCompleted(task),
                   icon: Icon(
                     task.isCompleted
@@ -1400,7 +1443,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
                   color: task.isCompleted ? scheme.tertiary : scheme.primary,
-                  semanticLabel: task.isCompleted ? 'Completed' : 'Pending',
+                  semanticLabel: task.isCompleted
+                      ? strings.homeCompleted
+                      : strings.taskPending,
                 ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -1429,7 +1474,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   borderRadius: BorderRadius.circular(AppRadius.full),
                 ),
                 child: Text(
-                  task.priority.name.toUpperCase(),
+                  switch (task.priority) {
+                    Priority.low => strings.priorityLow.toUpperCase(),
+                    Priority.medium => strings.priorityMedium.toUpperCase(),
+                    Priority.high => strings.priorityHigh.toUpperCase(),
+                    Priority.urgent => strings.priorityUrgent.toUpperCase(),
+                  },
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: priorityColor,
                     fontWeight: FontWeight.w700,

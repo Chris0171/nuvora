@@ -4,6 +4,7 @@ import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/core/widgets/app_responsive.dart';
 import 'package:nuvora/features/onboarding/presentation/widgets/user_goal_picker.dart';
 import 'package:nuvora/features/settings/presentation/widgets/appearance_preference_pickers.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -36,24 +37,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   static const List<_OnboardingPageData> _pages = [
     _OnboardingPageData(
-      title: 'Welcome to Nuvora',
-      subtitle:
-          'Build calm momentum every day with a workspace designed for focus, clarity, and progress.',
+      kind: _OnboardingPageKind.welcome,
       icon: Icons.auto_awesome_rounded,
       gradient: AppColors.onboardingWelcomeGradient,
     ),
     _OnboardingPageData(
-      title: 'Organize your life',
-      subtitle:
-          'Manage tasks and capture notes in one place so your priorities stay clear and actionable.',
+      kind: _OnboardingPageKind.organize,
       icon: Icons.dashboard_customize_rounded,
       gradient: AppColors.onboardingOrganizeGradient,
       showFeatureCards: true,
     ),
     _OnboardingPageData(
-      title: 'Track your productivity',
-      subtitle:
-          'See your focus trends, completion rhythm, and progress signals in a clean premium dashboard.',
+      kind: _OnboardingPageKind.insights,
       icon: Icons.insights_rounded,
       gradient: AppColors.onboardingInsightsGradient,
     ),
@@ -84,6 +79,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final backgroundColors = isDark
         ? [AppColors.darkBackground, AppColors.darkSurface]
@@ -115,7 +111,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const Spacer(),
                         TextButton(
                           onPressed: widget.onSkip,
-                          child: const Text('Skip'),
+                          child: Text(strings.onboardingSkip),
                         ),
                       ],
                     ),
@@ -140,32 +136,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       spacing: AppSpacing.md,
                       runSpacing: AppSpacing.sm,
                       children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: List.generate(_pages.length, (i) {
-                            final selected = i == _index;
-                            return AnimatedContainer(
-                              duration: AppMotion.resolvedDuration(
-                                context,
-                                const Duration(milliseconds: 260),
-                              ),
-                              margin: const EdgeInsets.only(
-                                right: AppSpacing.sm,
-                              ),
-                              width: selected ? 28 : 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? context.appPrimary
-                                    : context.appTextTertiary.withValues(
-                                        alpha: 0.35,
-                                      ),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.full,
+                        Semantics(
+                          label: strings.onboardingPageProgress(
+                            _index + 1,
+                            _pages.length,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: List.generate(_pages.length, (i) {
+                              final selected = i == _index;
+                              return AnimatedContainer(
+                                duration: AppMotion.resolvedDuration(
+                                  context,
+                                  const Duration(milliseconds: 260),
                                 ),
-                              ),
-                            );
-                          }),
+                                margin: const EdgeInsets.only(
+                                  right: AppSpacing.sm,
+                                ),
+                                width: selected ? 28 : 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? context.appPrimary
+                                      : context.appTextTertiary.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.full,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
                         ),
                         SizedBox(
                           height: 52,
@@ -174,7 +176,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             icon: Icon(
                               _isLast ? Icons.check : Icons.arrow_forward,
                             ),
-                            label: Text(_isLast ? 'Start' : 'Continue'),
+                            label: Text(
+                              _isLast
+                                  ? strings.onboardingStart
+                                  : strings.onboardingContinue,
+                            ),
                           ),
                         ),
                       ],
@@ -199,6 +205,21 @@ class _OnboardingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final (title, subtitle) = switch (data.kind) {
+      _OnboardingPageKind.welcome => (
+        strings.onboardingWelcomeTitle,
+        strings.onboardingWelcomeDescription,
+      ),
+      _OnboardingPageKind.organize => (
+        strings.onboardingOrganizeTitle,
+        strings.onboardingOrganizeDescription,
+      ),
+      _OnboardingPageKind.insights => (
+        strings.onboardingInsightsTitle,
+        strings.onboardingInsightsDescription,
+      ),
+    };
     return AnimatedSwitcher(
       duration: AppMotion.resolvedDuration(
         context,
@@ -206,7 +227,7 @@ class _OnboardingPage extends StatelessWidget {
       ),
       switchInCurve: Curves.easeOutCubic,
       child: SingleChildScrollView(
-        key: ValueKey(data.title),
+        key: ValueKey(data.kind),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -235,14 +256,14 @@ class _OnboardingPage extends StatelessWidget {
                   Icon(data.icon, size: 38, color: Colors.white),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
-                    data.title,
+                    title,
                     style: AppTypography.displaySmall.copyWith(
                       color: Colors.white,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    data.subtitle,
+                    subtitle,
                     style: AppTypography.bodyMedium.copyWith(
                       color: Colors.white.withValues(alpha: 0.9),
                     ),
@@ -252,16 +273,16 @@ class _OnboardingPage extends StatelessWidget {
             ),
             if (data.showFeatureCards) ...[
               const SizedBox(height: AppSpacing.xl),
-              const _FeatureCard(
+              _FeatureCard(
                 icon: Icons.check_circle_outline,
-                title: 'Tasks',
-                subtitle: 'Prioritize your day with clarity and rhythm.',
+                title: strings.navigationTasks,
+                subtitle: strings.onboardingTasksDescription,
               ),
               const SizedBox(height: AppSpacing.md),
-              const _FeatureCard(
+              _FeatureCard(
                 icon: Icons.note_alt_outlined,
-                title: 'Notes',
-                subtitle: 'Capture ideas before they disappear.',
+                title: strings.navigationNotes,
+                subtitle: strings.onboardingNotesDescription,
               ),
             ],
             if (showPreferences) ...[
@@ -334,17 +355,17 @@ class _FeatureCard extends StatelessWidget {
   }
 }
 
+enum _OnboardingPageKind { welcome, organize, insights }
+
 class _OnboardingPageData {
   const _OnboardingPageData({
-    required this.title,
-    required this.subtitle,
+    required this.kind,
     required this.icon,
     required this.gradient,
     this.showFeatureCards = false,
   });
 
-  final String title;
-  final String subtitle;
+  final _OnboardingPageKind kind;
   final IconData icon;
   final List<Color> gradient;
   final bool showFeatureCards;

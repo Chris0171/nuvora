@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/widgets/app_icon_action_button.dart';
 import 'package:nuvora/core/widgets/app_motion.dart';
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 
 class ReminderItem extends StatefulWidget {
   const ReminderItem({
@@ -35,49 +37,39 @@ class _ReminderItemState extends State<ReminderItem> {
     final yesterday = today.subtract(const Duration(days: 1));
     final targetDate = DateTime(dateTime.year, dateTime.month, dateTime.day);
 
-    final hour = dateTime.hour.toString().padLeft(2, '0');
-    final minute = dateTime.minute.toString().padLeft(2, '0');
-    final timeStr = '$hour:$minute';
-
-    const months = <String>[
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
+    final strings = AppLocalizations.of(context)!;
+    final timeStr = MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(dateTime),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
 
     if (targetDate == today) {
-      return 'Today · $timeStr';
+      return strings.remindersTodayTime(timeStr);
     } else if (targetDate == tomorrow) {
-      return 'Tomorrow · $timeStr';
+      return strings.remindersTomorrowTime(timeStr);
     } else if (targetDate == yesterday) {
-      return 'Yesterday · $timeStr';
-    } else if (dateTime.year == now.year) {
-      return '${dateTime.day} ${months[dateTime.month - 1]} · $timeStr';
-    } else {
-      return '${dateTime.day} ${months[dateTime.month - 1]} ${dateTime.year} · $timeStr';
+      return strings.remindersYesterdayTime(timeStr);
     }
+    final locale = Localizations.localeOf(context).toString();
+    final date = dateTime.year == now.year
+        ? DateFormat.MMMd(locale).format(dateTime)
+        : DateFormat.yMMMd(locale).format(dateTime);
+    return strings.remindersDateTime(date, timeStr);
   }
 
   String _typeLabel(ReminderType type) {
+    final strings = AppLocalizations.of(context)!;
     switch (type) {
       case ReminderType.task:
-        return 'TASK';
+        return strings.remindersTaskBadge;
       case ReminderType.note:
-        return 'NOTE';
+        return strings.remindersNoteBadge;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final scheduledLabel = _formatScheduledDate(widget.reminder.scheduledAt);
     final motionDuration = AppMotion.resolvedDuration(
       context,
@@ -91,9 +83,9 @@ class _ReminderItemState extends State<ReminderItem> {
     final isActive = widget.reminder.isActive;
 
     final toggleSemanticsLabel = isActive
-        ? 'Deactivate reminder ${widget.reminder.title}'
-        : 'Activate reminder ${widget.reminder.title}';
-    final deleteLabel = 'Delete reminder ${widget.reminder.title}';
+        ? strings.remindersDeactivateNamed(widget.reminder.title)
+        : strings.remindersActivateNamed(widget.reminder.title);
+    final deleteLabel = strings.remindersDeleteNamed(widget.reminder.title);
 
     return AnimatedScale(
       duration: shortMotionDuration,
@@ -258,7 +250,7 @@ class _ReminderItemState extends State<ReminderItem> {
                                 Semantics(
                                   button: widget.onTapRelatedItem != null,
                                   enabled: widget.onTapRelatedItem != null,
-                                  label: 'Open related item',
+                                  label: strings.remindersOpenRelated,
                                   onTap: widget.onTapRelatedItem,
                                   excludeSemantics: true,
                                   child: InkWell(
@@ -303,7 +295,7 @@ class _ReminderItemState extends State<ReminderItem> {
                                               width: AppSpacing.xs,
                                             ),
                                             Text(
-                                              'Related',
+                                              strings.remindersRelated,
                                               style: AppTypography.labelSmall
                                                   .copyWith(
                                                     color: context.appWarning,
