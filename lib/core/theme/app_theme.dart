@@ -1,17 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:nuvora/core/theme/app_colors.dart';
-import 'package:nuvora/core/theme/app_radius.dart';
-import 'package:nuvora/core/theme/app_spacing.dart';
-import 'package:nuvora/core/theme/app_typography.dart';
+import 'package:nuvora/core/theme/app_design_system.dart';
 
 class AppTheme {
   const AppTheme._();
 
   static ThemeData light({Color? seedColor}) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seedColor ?? AppColors.primary,
-      brightness: Brightness.light,
-    );
+    final scheme = _scheme(Brightness.light, seedColor);
 
     return _buildTheme(
       colorScheme: scheme,
@@ -22,16 +16,59 @@ class AppTheme {
   }
 
   static ThemeData dark({Color? seedColor}) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seedColor ?? AppColors.primary,
-      brightness: Brightness.dark,
-    );
+    final scheme = _scheme(Brightness.dark, seedColor);
 
     return _buildTheme(
       colorScheme: scheme,
       scaffoldBackgroundColor: AppColors.darkBackground,
       surfaceColor: AppColors.darkSurface,
       onSurfaceColor: AppColors.darkOnSurface,
+    );
+  }
+
+  static ColorScheme _scheme(Brightness brightness, Color? seedColor) {
+    final dark = brightness == Brightness.dark;
+    final accent = ColorScheme.fromSeed(
+      seedColor: seedColor ?? AppColors.primary,
+      brightness: brightness,
+    );
+    final information = ColorScheme.fromSeed(
+      seedColor: AppColors.blue,
+      brightness: brightness,
+    );
+    final warmAccent = ColorScheme.fromSeed(
+      seedColor: AppColors.coral,
+      brightness: brightness,
+    );
+    final surface = dark ? AppColors.darkSurface : AppColors.lightSurface;
+    final surfaceVariant = dark
+        ? AppColors.darkSurfaceVariant
+        : AppColors.lightSurfaceVariant;
+    return accent.copyWith(
+      primary: !dark && seedColor == null ? AppColors.primary : accent.primary,
+      secondary: information.primary,
+      onSecondary: information.onPrimary,
+      secondaryContainer: information.primaryContainer,
+      onSecondaryContainer: information.onPrimaryContainer,
+      tertiary: warmAccent.primary,
+      onTertiary: warmAccent.onPrimary,
+      tertiaryContainer: warmAccent.primaryContainer,
+      onTertiaryContainer: warmAccent.onPrimaryContainer,
+      surface: surface,
+      onSurface: dark ? AppColors.darkOnSurface : AppColors.lightOnSurface,
+      onSurfaceVariant: dark
+          ? AppColors.darkOnSurfaceVariant
+          : AppColors.lightOnSurfaceVariant,
+      surfaceContainerLowest: dark ? AppColors.darkBackground : surface,
+      surfaceContainerLow: Color.lerp(surface, surfaceVariant, 0.15),
+      surfaceContainer: Color.lerp(surface, surfaceVariant, 0.3),
+      surfaceContainerHigh: Color.lerp(surface, surfaceVariant, 0.55),
+      surfaceContainerHighest: surfaceVariant,
+      outline: dark ? AppColors.darkOutline : AppColors.lightOutline,
+      outlineVariant: dark
+          ? AppColors.darkOutlineVariant
+          : AppColors.lightOutlineVariant,
+      error: dark ? AppColors.errorDark : AppColors.errorLight,
     );
   }
 
@@ -44,15 +81,20 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      extensions: [
+        colorScheme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light,
+      ],
       scaffoldBackgroundColor: scaffoldBackgroundColor,
       canvasColor: scaffoldBackgroundColor,
       dividerTheme: DividerThemeData(
         color: colorScheme.outlineVariant.withValues(alpha: 0.65),
         space: 1,
-        thickness: 1,
+        thickness: AppBorder.thin,
       ),
       iconTheme: IconThemeData(
-        color: onSurfaceColor.withValues(alpha: 0.78),
+        color: onSurfaceColor.withValues(alpha: AppOpacity.secondary),
       ),
       appBarTheme: AppBarTheme(
         centerTitle: false,
@@ -69,14 +111,21 @@ class AppTheme {
         color: surfaceColor,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(AppRadius.mainCard),
           side: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
         ),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        shadowColor: Colors.black.withValues(alpha: 0.06),
+        shadowColor: colorScheme.shadow.withValues(
+          alpha: colorScheme.brightness == Brightness.dark ? 0.02 : 0.06,
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -91,20 +140,20 @@ class AppTheme {
           color: colorScheme.onSurfaceVariant,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.field),
           borderSide: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.6),
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.field),
           borderSide: BorderSide(
             color: colorScheme.primary,
-            width: 1.5,
+            width: AppBorder.focused,
           ),
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.field),
           borderSide: BorderSide(
             color: colorScheme.outlineVariant.withValues(alpha: 0.6),
           ),
@@ -112,31 +161,34 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          elevation: 0,
+          elevation: AppElevation.none,
+          minimumSize: const Size(0, AppDimensions.buttonMinHeight),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.xxl,
             vertical: AppSpacing.lg,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: BorderRadius.circular(AppRadius.button),
           ),
           textStyle: AppTypography.themeBody,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          minimumSize: const Size(0, AppDimensions.buttonMinHeight),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.xxl,
             vertical: AppSpacing.lg,
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: BorderRadius.circular(AppRadius.button),
           ),
           textStyle: AppTypography.themeBody,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, AppDimensions.buttonMinHeight),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.xxl,
             vertical: AppSpacing.lg,
@@ -145,7 +197,7 @@ class AppTheme {
             color: colorScheme.outlineVariant.withValues(alpha: 0.7),
           ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: BorderRadius.circular(AppRadius.button),
           ),
           textStyle: AppTypography.themeBody,
         ),

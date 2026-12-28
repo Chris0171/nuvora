@@ -111,4 +111,12 @@ class AppTypography {
     height: 1.4,
     letterSpacing: 0.2,
   );
+
+  static const TextStyle display = displayLarge;
+  static const TextStyle pageTitle = displayMedium;
+  static const TextStyle sectionTitle = displaySmall;
+  static const TextStyle cardTitle = headlineMedium;
+  static const TextStyle primaryText = themeBody;
+  static const TextStyle secondaryText = bodyMedium;
+  static const TextStyle label = labelMedium;
 }

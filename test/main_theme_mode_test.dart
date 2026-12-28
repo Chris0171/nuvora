@@ -439,7 +439,11 @@ void main() {
     expect(app().themeMode, ThemeMode.system);
     expect(
       app().theme!.colorScheme.primary,
-      buildAppTheme().colorScheme.primary,
+      buildAppTheme(
+        seedColor: Color(
+          settingsRepository.settings.accentColor.seedColorValue,
+        ),
+      ).colorScheme.primary,
     );
 
     for (final accent in AccentColorPreference.values) {

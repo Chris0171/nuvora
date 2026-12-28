@@ -23,6 +23,22 @@ app is closed, an already scheduled notification can recreate it with the
 channel text stored when it was scheduled; opening the app refreshes the text.
 System-owned permission dialogs follow the device's language settings.
 
+## Visual system
+
+The visual language is specified in `docs/design/NUVORA_VISUAL_LANGUAGE.md`.
+Shared colors, semantic theme extensions, spacing, radii, dimensions, borders,
+opacity and elevation are exposed through `lib/core/theme/app_design_system.dart`;
+typography, motion and responsive helpers use the existing core tokens.
+Semantic success, warning, information and error colors do not change with the
+selected accent. Existing saved accents, including the default blue preference,
+remain unchanged. The green brand primary is the theme fallback when no accent
+is supplied.
+
+`AppResponsive.windowSizeForWidth` classifies available width independently of
+the existing screen-layout and navigation breakpoints, which remain unchanged.
+Field height is a reusable token rather than a global constraint so existing
+compact fields and scaled text are not clipped.
+
 ## Mobile builds
 
 Run `flutter pub get`, `flutter analyze`, and `flutter test` before building.
