@@ -57,13 +57,14 @@ Task _task(
   bool completed = false,
   bool archived = false,
   int generation = 0,
+  Priority priority = Priority.medium,
 }) => Task(
   id: id,
   title: id,
   createdAt: DateTime(2025),
   dueDate: due,
   isCompleted: completed,
-  priority: Priority.medium,
+  priority: priority,
   repeatType: RepeatType.none,
   archived: archived,
   dataGeneration: generation,
@@ -126,6 +127,10 @@ void main() {
     expect(es.homeTodayCompleted(2, 1), '1 de 2 tareas de hoy completadas');
     expect(en.homeTodayCompleted(1, 1), '1 of 1 task due today completed');
     expect(en.homeTodayCompleted(2, 1), '1 of 2 tasks due today completed');
+    expect(es.homeTodayPending(1), '1 tarea pendiente de hoy');
+    expect(es.homeTodayPending(2), '2 tareas pendientes de hoy');
+    expect(en.homeTodayPending(1), '1 task due today remaining');
+    expect(en.homeTodayPending(2), '2 tasks due today remaining');
     expect(es.homeSeeAllTasks(10000), 'Ver todas las tareas (10.000)');
     expect(en.homeSeeAllTasks(10000), 'See all tasks (10,000)');
   });
@@ -140,6 +145,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Objetivo de hoy'), findsOneWidget);
     expect(find.text('1 de 1 tarea de hoy completada'), findsOneWidget);
+    expect(find.text('0 tareas pendientes de hoy'), findsOneWidget);
     expect(find.text('Mi tarea / My task'), findsOneWidget);
     expect(find.text('Crear recordatorio'), findsOneWidget);
     expect(find.text('No hay próximos recordatorios'), findsOneWidget);
@@ -198,12 +204,28 @@ void main() {
     expect(find.text('No upcoming reminders'), findsOneWidget);
     expect(
       tester
-          .widget<LinearProgressIndicator>(
+          .widget<CircularProgressIndicator>(
             find.byKey(const ValueKey('home-daily-progress')),
           )
           .value,
       0,
     );
+    expect(find.text('0 tasks due today remaining'), findsOneWidget);
+  });
+
+  testWidgets('zero progress keeps today counts and accessible indicator', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      _app(tasks: _Tasks([_task('Pending', due: DateTime.now())])),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0% complete'), findsOneWidget);
+    expect(find.text('0 of 1 task due today completed'), findsOneWidget);
+    expect(find.text('1 task due today remaining'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tasks due today completed'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets(
@@ -236,9 +258,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('50% complete'), findsOneWidget);
       expect(find.text('1 of 2 tasks due today completed'), findsOneWidget);
+      expect(find.text('1 task due today remaining'), findsOneWidget);
       expect(
         tester
-            .widget<LinearProgressIndicator>(
+            .widget<CircularProgressIndicator>(
               find.byKey(const ValueKey('home-daily-progress')),
             )
             .value,
@@ -260,8 +283,27 @@ void main() {
       expect(tasks.lastGeneration, 7);
       expect(find.text('100% complete'), findsOneWidget);
       expect(find.text('2 of 2 tasks due today completed'), findsOneWidget);
+      expect(find.text('0 tasks due today remaining'), findsOneWidget);
     },
   );
+
+  testWidgets('priority and status remain visible in both languages', (
+    tester,
+  ) async {
+    final tasks = _Tasks([
+      _task('Important', due: DateTime.now(), priority: Priority.urgent),
+      _task('Finished', due: DateTime.now(), completed: true),
+    ]);
+    await tester.pumpWidget(_app(tasks: tasks, locale: const Locale('en')));
+    await tester.pumpAndSettle();
+    expect(find.text('Priority: urgent'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
+    await tester.pumpWidget(_app(tasks: tasks, locale: const Locale('es')));
+    await tester.pumpAndSettle();
+    expect(find.text('Prioridad: urgente'), findsOneWidget);
+    expect(find.text('Completada'), findsOneWidget);
+    expect(find.text('Important'), findsOneWidget);
+  });
 
   testWidgets('stale task writes reload and show feedback', (tester) async {
     final tasks = _Tasks([
@@ -288,6 +330,8 @@ void main() {
     await tester.pumpWidget(_app(tasks: tasks));
     await tester.pumpAndSettle();
     final checkbox = find.byKey(const ValueKey('home-task-toggle-Saving task'));
+    await tester.ensureVisible(checkbox);
+    await tester.pumpAndSettle();
     await tester.tap(checkbox);
     await tester.pump();
     expect(tester.widget<Checkbox>(checkbox).onChanged, isNull);
@@ -372,6 +416,31 @@ void main() {
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('large Spanish text fits on a small screen', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _app(
+        tasks: _Tasks([
+          _task(
+            'Tarea importante',
+            due: DateTime.now(),
+            priority: Priority.high,
+          ),
+        ]),
+        locale: const Locale('es'),
+        textScale: 2,
+        disableAnimations: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Crear recordatorio'));
+    expect(find.byType(CreateReminderScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final width in [320.0, 360.0, 390.0, 768.0, 1200.0]) {

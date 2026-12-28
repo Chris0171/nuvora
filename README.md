@@ -15,6 +15,14 @@ language selector and basic Settings heading is still in progress.
 Localization resources are in `lib/l10n`. After editing the ARB files, run
 `flutter gen-l10n` to regenerate the Dart localization classes.
 
+Local reminder notifications contain the title and description entered by the
+user; changing the app language does not translate or reschedule them. Android's
+reminder channel name and description follow the saved language when the app
+loads settings or changes language. If Android removes that channel while the
+app is closed, an already scheduled notification can recreate it with the
+channel text stored when it was scheduled; opening the app refreshes the text.
+System-owned permission dialogs follow the device's language settings.
+
 ## Mobile builds
 
 Run `flutter pub get`, `flutter analyze`, and `flutter test` before building.

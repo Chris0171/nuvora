@@ -1817,6 +1817,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsNotifications => 'Notificaciones';
 
   @override
+  String get notificationChannelDescription =>
+      'Notificaciones de recordatorios y tareas de Nuvora';
+
+  @override
   String get settingsNotificationsDescription =>
       'Controla las notificaciones de Nuvora independientemente de los permisos del dispositivo.';
 
@@ -1991,6 +1995,21 @@ class AppLocalizationsEs extends AppLocalizations {
       locale: localeName,
       other: '$completedString de $totalString tareas de hoy completadas',
       one: '$completedString de $totalString tarea de hoy completada',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeTodayPending(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString tareas pendientes de hoy',
+      one: '$countString tarea pendiente de hoy',
     );
     return '$_temp0';
   }

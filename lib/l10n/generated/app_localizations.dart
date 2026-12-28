@@ -2739,6 +2739,12 @@ abstract class AppLocalizations {
   /// **'Notificaciones'**
   String get settingsNotifications;
 
+  /// No description provided for @notificationChannelDescription.
+  ///
+  /// In es, this message translates to:
+  /// **'Notificaciones de recordatorios y tareas de Nuvora'**
+  String get notificationChannelDescription;
+
   /// No description provided for @settingsNotificationsDescription.
   ///
   /// In es, this message translates to:
@@ -3026,6 +3032,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{total, plural, one{{completed} de {total} tarea de hoy completada} other{{completed} de {total} tareas de hoy completadas}}'**
   String homeTodayCompleted(int total, int completed);
+
+  /// No description provided for @homeTodayPending.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, one{{count} tarea pendiente de hoy} other{{count} tareas pendientes de hoy}}'**
+  String homeTodayPending(int count);
 
   /// No description provided for @homeProgressSemantics.
   ///

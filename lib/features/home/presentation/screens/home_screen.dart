@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/navigation/app_page_route.dart';
 import 'package:nuvora/core/theme/app_design_system.dart';
@@ -223,13 +224,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    MaterialLocalizations.of(context).formatFullDate(now),
-                    style: AppTypography.labelMedium.copyWith(
-                      color: context.appTextSecondary,
-                    ),
+                  Row(
+                    children: [
+                      _IconBadge(
+                        icon: Icons.wb_sunny_outlined,
+                        color: context.appPrimary,
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Text(
+                          MaterialLocalizations.of(context).formatFullDate(now),
+                          style: AppTypography.labelMedium.copyWith(
+                            color: context.appTextSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: AppSpacing.md),
                   Text(_greeting(now), style: AppTypography.displayMedium),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
@@ -245,6 +257,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       error: tasks.hasError,
                       onRetry: () => ref.invalidate(tasksProvider),
                     ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  _SectionHeading(
+                    title: strings.homeQuickActions,
+                    subtitle: strings.homeQuickActionsSubtitle,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final actions = [
+                        _QuickAction(
+                          icon: Icons.add_task_rounded,
+                          label: strings.homeCreateTask,
+                          color: Theme.of(context).colorScheme.primary,
+                          onTap: _createTask,
+                        ),
+                        _QuickAction(
+                          icon: Icons.note_add_outlined,
+                          label: strings.homeCreateNote,
+                          color: Theme.of(context).colorScheme.secondary,
+                          onTap: _createNote,
+                        ),
+                        _QuickAction(
+                          icon: Icons.notification_add_outlined,
+                          label: strings.homeCreateReminder,
+                          color: Theme.of(context).colorScheme.tertiary,
+                          onTap: _createReminder,
+                        ),
+                      ];
+                      if (constraints.maxWidth < 430) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < actions.length; i++) ...[
+                              if (i > 0) const SizedBox(height: AppSpacing.sm),
+                              actions[i],
+                            ],
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          for (var i = 0; i < actions.length; i++) ...[
+                            if (i > 0) const SizedBox(width: AppSpacing.sm),
+                            Expanded(child: actions[i]),
+                          ],
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   LayoutBuilder(
@@ -285,52 +346,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       );
                     },
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-                  _SectionHeading(
-                    title: strings.homeQuickActions,
-                    subtitle: strings.homeQuickActionsSubtitle,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final actions = [
-                        _QuickAction(
-                          icon: Icons.add_task_rounded,
-                          label: strings.homeCreateTask,
-                          onTap: _createTask,
-                        ),
-                        _QuickAction(
-                          icon: Icons.note_add_outlined,
-                          label: strings.homeCreateNote,
-                          onTap: _createNote,
-                        ),
-                        _QuickAction(
-                          icon: Icons.notification_add_outlined,
-                          label: strings.homeCreateReminder,
-                          onTap: _createReminder,
-                        ),
-                      ];
-                      if (constraints.maxWidth < 430) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < actions.length; i++) ...[
-                              if (i > 0) const SizedBox(height: AppSpacing.sm),
-                              actions[i],
-                            ],
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          for (var i = 0; i < actions.length; i++) ...[
-                            if (i > 0) const SizedBox(width: AppSpacing.sm),
-                            Expanded(child: actions[i]),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
                   if (settings?.firstWeekStartDate != null &&
                       availableTasks != null &&
                       widget.onOpenTasks != null &&
@@ -358,10 +373,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 }
 
 class _DashboardCard extends StatelessWidget {
-  const _DashboardCard({required this.child, this.color});
+  const _DashboardCard({required this.child, this.color, this.gradient});
 
   final Widget child;
   final Color? color;
+  final Gradient? gradient;
 
   @override
   Widget build(BuildContext context) {
@@ -370,7 +386,8 @@ class _DashboardCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: color ?? context.appSurface,
+        color: gradient == null ? color ?? context.appSurface : null,
+        gradient: gradient,
         border: Border.all(color: context.appBorder.withValues(alpha: 0.6)),
         borderRadius: BorderRadius.circular(AppRadius.xl),
         boxShadow: [
@@ -409,7 +426,17 @@ class _ProgressCard extends StatelessWidget {
       decimalDigits: 0,
     ).format(progress);
     return _DashboardCard(
-      color: scheme.primaryContainer.withValues(alpha: 0.45),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.alphaBlend(
+            scheme.primaryContainer.withValues(alpha: 0.65),
+            scheme.surface,
+          ),
+          scheme.surface,
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -436,40 +463,98 @@ class _ProgressCard extends StatelessWidget {
                   : strings.homeDashboardLoading,
               onRetry: error ? onRetry : null,
             )
-          else ...[
-            Text(
-              total == 0
-                  ? strings.homeFreshStart
-                  : strings.homeProgress(percent),
-              style: AppTypography.displaySmall,
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final ring = TweenAnimationBuilder<double>(
+                  tween: Tween(end: progress),
+                  duration: AppMotion.resolvedDuration(
+                    context,
+                    AppMotion.duration,
+                  ),
+                  curve: AppMotion.resolvedCurve(context, AppMotion.curve),
+                  builder: (context, value, _) => SizedBox(
+                    width: 104,
+                    height: 104,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            key: const ValueKey('home-daily-progress'),
+                            value: value,
+                            strokeWidth: 9,
+                            strokeCap: StrokeCap.round,
+                            color: context.appPrimary,
+                            backgroundColor: scheme.primary.withValues(
+                              alpha: 0.12,
+                            ),
+                            semanticsLabel: strings.homeProgressSemantics,
+                          ),
+                        ),
+                        ExcludeSemantics(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                percent,
+                                style: AppTypography.headlineMedium,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+                final details = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      total == 0
+                          ? strings.homeFreshStart
+                          : strings.homeProgress(percent),
+                      style: AppTypography.headlineMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      total == 0
+                          ? strings.homeNoTasksToday
+                          : strings.homeTodayCompleted(total, completed),
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: context.appTextSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      strings.homeTodayPending(total - completed),
+                      style: AppTypography.labelMedium.copyWith(
+                        color: context.appTextSecondary,
+                      ),
+                    ),
+                  ],
+                );
+                if (constraints.maxWidth < 300 ||
+                    MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ring,
+                      const SizedBox(height: AppSpacing.md),
+                      details,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    ring,
+                    const SizedBox(width: AppSpacing.xl),
+                    Expanded(child: details),
+                  ],
+                );
+              },
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              total == 0
-                  ? strings.homeNoTasksToday
-                  : strings.homeTodayCompleted(total, completed),
-              style: AppTypography.bodyMedium.copyWith(
-                color: context.appTextSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            TweenAnimationBuilder<double>(
-              tween: Tween(end: progress),
-              duration: AppMotion.resolvedDuration(context, AppMotion.duration),
-              curve: AppMotion.resolvedCurve(context, AppMotion.curve),
-              builder: (context, value, _) => ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.full),
-                child: LinearProgressIndicator(
-                  key: const ValueKey('home-daily-progress'),
-                  value: value,
-                  minHeight: 8,
-                  color: context.appSuccess,
-                  backgroundColor: scheme.surface.withValues(alpha: 0.8),
-                  semanticsLabel: strings.homeProgressSemantics,
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -600,14 +685,25 @@ class _TaskRow extends StatelessWidget {
         : task.dueDate == null
         ? strings.homeNoDueDate
         : strings.homeDueToday;
+    final priority = switch (task.priority) {
+      Priority.low => strings.priorityLow,
+      Priority.medium => strings.priorityMedium,
+      Priority.high => strings.priorityHigh,
+      Priority.urgent => strings.priorityUrgent,
+    };
+    final highlighted =
+        !task.isCompleted &&
+        (task.priority == Priority.high || task.priority == Priority.urgent);
     return AnimatedContainer(
       duration: AppMotion.resolvedDuration(context, AppMotion.shortDuration),
       curve: AppMotion.resolvedCurve(context, AppMotion.curve),
       margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       decoration: BoxDecoration(
         color: task.isCompleted
-            ? context.appSuccess.withValues(alpha: 0.08)
-            : Colors.transparent,
+            ? context.appSuccess.withValues(alpha: 0.07)
+            : highlighted
+            ? context.appWarning.withValues(alpha: 0.08)
+            : context.appSurfaceSecondary.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(
@@ -643,13 +739,28 @@ class _TaskRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      label,
-                      style: AppTypography.bodySmall.copyWith(
-                        color: overdue
-                            ? context.appWarning
-                            : context.appTextSecondary,
-                      ),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          label,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: overdue
+                                ? context.appWarning
+                                : context.appTextSecondary,
+                          ),
+                        ),
+                        Text(
+                          strings.taskPriorityValue(priority),
+                          style: AppTypography.bodySmall.copyWith(
+                            color: highlighted
+                                ? context.appWarning
+                                : context.appTextSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -701,6 +812,12 @@ class _RemindersSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           _DashboardCard(
+            color: Color.alphaBlend(
+              Theme.of(
+                context,
+              ).colorScheme.tertiaryContainer.withValues(alpha: 0.3),
+              context.appSurface,
+            ),
             child: items == null
                 ? _InlineState(
                     text: reminders.hasError
@@ -878,16 +995,36 @@ class _QuickAction extends StatelessWidget {
   const _QuickAction({
     required this.icon,
     required this.label,
+    required this.color,
     required this.onTap,
   });
   final IconData icon;
   final String label;
+  final Color color;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: onTap,
-    icon: Icon(icon, color: context.appPrimary),
-    label: Text(label, textAlign: TextAlign.center),
+  Widget build(BuildContext context) => Material(
+    color: context.appSurface,
+    borderRadius: BorderRadius.circular(AppRadius.lg),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: context.appBorder.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          children: [
+            _IconBadge(icon: icon, color: color),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: Text(label, style: AppTypography.labelLarge)),
+          ],
+        ),
+      ),
+    ),
   );
 }

@@ -17,6 +17,7 @@ import 'package:nuvora/features/settings/application/controllers/settings_provid
 import 'package:nuvora/features/settings/application/src/backup_restore_orchestrator.dart';
 import 'package:nuvora/features/settings/domain/entities/user_settings.dart';
 import 'package:nuvora/l10n/generated/app_localizations.dart';
+import 'package:nuvora/services/notification_service.dart';
 import 'package:nuvora/services/permission_service.dart';
 
 void main() async {
@@ -106,6 +107,11 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
           'main',
         ).error('Could not load user settings', next.error!, next.stackTrace);
       }
+      final previousLanguage = previous?.valueOrNull?.language;
+      final nextLanguage = next.valueOrNull?.language;
+      if (nextLanguage != null && previousLanguage != nextLanguage) {
+        unawaited(_updateNotificationChannelLanguage(nextLanguage));
+      }
       final previousEnabled = previous?.valueOrNull?.notificationsEnabled;
       final nextEnabled = next.valueOrNull?.notificationsEnabled;
       if (previousEnabled != null &&
@@ -140,6 +146,16 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
           unawaited(_captureDailyInsightsSnapshot());
         }
       });
+    }
+  }
+
+  Future<void> _updateNotificationChannelLanguage(String language) async {
+    try {
+      await NotificationService().updateChannelLanguage(language);
+    } catch (error, stack) {
+      const AppLogger(
+        'main',
+      ).error('Could not update notification channel language', error, stack);
     }
   }
 

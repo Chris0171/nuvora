@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:nuvora/core/errors/app_error.dart';
 import 'package:nuvora/core/utils/app_logger.dart';
+import 'package:nuvora/l10n/generated/app_localizations.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -30,6 +32,25 @@ class NotificationService {
       _flutterLocalNotificationsPlugin;
 
   bool _isInitialized = false;
+  String _language = 'es';
+  Future<void> _channelUpdates = Future.value();
+
+  AppLocalizations get _strings =>
+      lookupAppLocalizations(Locale(_language == 'en' ? 'en' : 'es'));
+
+  /// Updates only the user-visible channel metadata, not pending alarms.
+  Future<void> updateChannelLanguage(String language) async {
+    final normalized = language == 'en' ? 'en' : 'es';
+    if (_language == normalized) return;
+    _language = normalized;
+    if (_isInitialized) await _queueChannelUpdate();
+  }
+
+  Future<void> _queueChannelUpdate() {
+    final update = _channelUpdates.then((_) => _setupAndroidChannel());
+    _channelUpdates = update;
+    return update;
+  }
 
   /// Returns true if the notification service has been initialized.
   bool get isInitialized => _isInitialized;
@@ -129,9 +150,10 @@ class NotificationService {
       );
 
       // Setup Android notification channel
-      await _setupAndroidChannel();
-
+      final channelLanguage = _language;
+      await _queueChannelUpdate();
       _isInitialized = true;
+      if (channelLanguage != _language) await _queueChannelUpdate();
       _log.info('NotificationService initialized successfully');
     } catch (e, stackTrace) {
       _log.error('Failed to initialize NotificationService', e, stackTrace);
@@ -157,10 +179,11 @@ class NotificationService {
         return;
       }
 
-      const channel = AndroidNotificationChannel(
+      final strings = _strings;
+      final channel = AndroidNotificationChannel(
         'nuvora_reminders_channel',
-        'Reminders',
-        description: 'Notifications for Nuvora reminders and tasks',
+        strings.remindersTitle,
+        description: strings.notificationChannelDescription,
         importance: Importance.high,
         enableVibration: true,
         enableLights: true,
@@ -197,10 +220,11 @@ class NotificationService {
     try {
       _log.debug('Showing notification', {'id': id, 'title': title});
 
-      const androidNotificationDetails = AndroidNotificationDetails(
+      final strings = _strings;
+      final androidNotificationDetails = AndroidNotificationDetails(
         'nuvora_reminders_channel',
-        'Reminders',
-        channelDescription: 'Notifications for Nuvora reminders and tasks',
+        strings.remindersTitle,
+        channelDescription: strings.notificationChannelDescription,
         importance: Importance.high,
         priority: Priority.high,
         enableVibration: true,
@@ -213,7 +237,7 @@ class NotificationService {
         presentSound: true,
       );
 
-      const platformChannelSpecifics = NotificationDetails(
+      final platformChannelSpecifics = NotificationDetails(
         android: androidNotificationDetails,
         iOS: iosNotificationDetails,
       );
@@ -307,17 +331,18 @@ class NotificationService {
           'iOS notification plugin unavailable',
         );
       }
-      const details = NotificationDetails(
+      final strings = _strings;
+      final details = NotificationDetails(
         android: AndroidNotificationDetails(
           'nuvora_reminders_channel',
-          'Reminders',
-          channelDescription: 'Notifications for Nuvora reminders and tasks',
+          strings.remindersTitle,
+          channelDescription: strings.notificationChannelDescription,
           importance: Importance.high,
           priority: Priority.high,
           enableVibration: true,
           enableLights: true,
         ),
-        iOS: DarwinNotificationDetails(
+        iOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
           presentSound: true,

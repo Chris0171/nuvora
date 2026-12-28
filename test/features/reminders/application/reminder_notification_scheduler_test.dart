@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     hide Priority;
 import 'package:flutter_test/flutter_test.dart';
@@ -113,6 +114,7 @@ Reminder _reminder(String id, {DateTime? at, bool active = true}) => Reminder(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(sqfliteFfiInit);
   var sequence = 0;
   late SQLiteReminderDataSource dataSource;
@@ -532,6 +534,134 @@ void main() {
       expect(notifications.scheduled, hasLength(4));
     },
   );
+
+  for (final language in ['es', 'en']) {
+    test(
+      'preserves pending one-time and recurring content when channel language changes from $language',
+      () async {
+        final oldPlatform = debugDefaultTargetPlatformOverride;
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        const channel = MethodChannel(
+          'dexterous.com/flutter/local_notifications',
+        );
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        final pending = <int, Map<String, Object?>>{
+          for (var id = 1; id <= 497; id++)
+            id: {
+              'id': id,
+              'title': 'Foreign',
+              'body': '',
+              'payload': 'foreign',
+            },
+        };
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          if (call.method == 'initialize' ||
+              call.method == 'canScheduleExactNotifications') {
+            return true;
+          }
+          if (call.method == 'pendingNotificationRequests') {
+            return pending.values.toList();
+          }
+          if (call.method == 'zonedSchedule') {
+            final args = call.arguments as Map;
+            final id = args['id'] as int;
+            pending[id] = {
+              'id': id,
+              'title': args['title'],
+              'body': args['body'],
+              'payload': args['payload'],
+            };
+          }
+          if (call.method == 'cancel') {
+            pending.remove((call.arguments as Map)['id']);
+          }
+          return null;
+        });
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(channel, null);
+          debugDefaultTargetPlatformOverride = oldPlatform;
+        });
+        final service = NotificationService();
+        await service.updateChannelLanguage(language);
+        await service.initialize();
+        final now = DateTime.now().toUtc();
+        tasks.items.add(
+          Task(
+            id: 'repeating-task',
+            title: 'User task',
+            createdAt: now,
+            isCompleted: false,
+            priority: Priority.medium,
+            repeatType: RepeatType.daily,
+          ),
+        );
+        final at = now.add(const Duration(days: 1));
+        for (final id in ['single', 'recurring']) {
+          await repository.createReminder(
+            Reminder(
+              id: id,
+              title: 'Mi título / My title',
+              description: 'Texto del usuario / User text',
+              scheduledAt: at,
+              timeZone: 'UTC',
+              relatedItemId: id == 'recurring' ? 'repeating-task' : null,
+              type: ReminderType.task,
+              isActive: true,
+              createdAt: now,
+            ),
+          );
+        }
+        final realScheduler = ReminderNotificationScheduler(
+          repository: repository,
+          dataSource: dataSource,
+          notifications: service,
+          permissions: permissions,
+          tasks: tasks,
+          platform: TargetPlatform.android,
+          clock: () => now,
+        );
+        calls.clear();
+        await realScheduler.synchronizeReportingFailures();
+        final schedules = calls
+            .where((call) => call.method == 'zonedSchedule')
+            .toList();
+        expect(schedules, hasLength(3));
+        final ids = <int>{};
+        final times = <String>{};
+        for (final call in schedules) {
+          final args = call.arguments as Map;
+          final details = args['platformSpecifics'] as Map;
+          ids.add(args['id'] as int);
+          times.add(args['scheduledDateTimeISO8601'] as String);
+          expect(args['title'], 'Mi título / My title');
+          expect(args['body'], 'Texto del usuario / User text');
+          expect(
+            details['channelName'],
+            language == 'es' ? 'Recordatorios' : 'Reminders',
+          );
+        }
+        expect(ids, hasLength(3));
+        expect(times, hasLength(2));
+        final before = Map<int, Map<String, Object?>>.from(pending);
+        calls.clear();
+        await service.updateChannelLanguage(language == 'es' ? 'en' : 'es');
+        await realScheduler.synchronizeReportingFailures();
+        expect(pending, before);
+        expect(
+          calls.any(
+            (call) =>
+                call.method == 'zonedSchedule' ||
+                call.method == 'cancel' ||
+                call.method == 'cancelAll',
+          ),
+          isFalse,
+        );
+      },
+    );
+  }
 
   test(
     'recurring reminders choose the first occurrence in the autumn DST overlap',

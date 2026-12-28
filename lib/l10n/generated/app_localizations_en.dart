@@ -1785,6 +1785,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsNotifications => 'Notifications';
 
   @override
+  String get notificationChannelDescription =>
+      'Notifications for Nuvora reminders and tasks';
+
+  @override
   String get settingsNotificationsDescription =>
       'Control Nuvora notifications separately from device permissions.';
 
@@ -1955,6 +1959,21 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$completedString of $totalString tasks due today completed',
       one: '$completedString of $totalString task due today completed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeTodayPending(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString tasks due today remaining',
+      one: '$countString task due today remaining',
     );
     return '$_temp0';
   }
