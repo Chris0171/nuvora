@@ -2997,6 +2997,18 @@ abstract class AppLocalizations {
   /// **'Objetivo de hoy'**
   String get homeFocus;
 
+  /// No description provided for @homeProgressTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'TU PROGRESO DE HOY'**
+  String get homeProgressTitle;
+
+  /// No description provided for @homeTasksTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Tus tareas'**
+  String get homeTasksTitle;
+
   /// No description provided for @homeTaskLoadError.
   ///
   /// In es, this message translates to:
@@ -3038,6 +3050,18 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count, plural, one{{count} tarea pendiente de hoy} other{{count} tareas pendientes de hoy}}'**
   String homeTodayPending(int count);
+
+  /// No description provided for @homeTodayCompletedCompact.
+  ///
+  /// In es, this message translates to:
+  /// **'{total, plural, one{{completed} de {total} tarea completada} other{{completed} de {total} tareas completadas}}'**
+  String homeTodayCompletedCompact(int total, int completed);
+
+  /// No description provided for @homeTodayPendingCompact.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, one{{count} tarea pendiente} other{{count} tareas pendientes}}'**
+  String homeTodayPendingCompact(int count);
 
   /// No description provided for @homeProgressSemantics.
   ///
@@ -3249,17 +3273,95 @@ abstract class AppLocalizations {
   /// **'Tu primera semana · Día {day} de 7'**
   String firstWeekTitle(int day);
 
+  /// No description provided for @firstWeekHeading.
+  ///
+  /// In es, this message translates to:
+  /// **'Tu primera semana'**
+  String get firstWeekHeading;
+
+  /// No description provided for @firstWeekDayLabel.
+  ///
+  /// In es, this message translates to:
+  /// **'Día {day} de 7'**
+  String firstWeekDayLabel(int day);
+
   /// No description provided for @firstWeekSinceSetup.
   ///
   /// In es, this message translates to:
-  /// **'Desde que terminaste la configuración'**
+  /// **'Tu progreso desde que comenzaste con Nuvora'**
   String get firstWeekSinceSetup;
+
+  /// No description provided for @firstWeekTimelineLegend.
+  ///
+  /// In es, this message translates to:
+  /// **'Días transcurridos · Hoy · Próximos días'**
+  String get firstWeekTimelineLegend;
+
+  /// No description provided for @firstWeekDayElapsed.
+  ///
+  /// In es, this message translates to:
+  /// **'Día {day}: transcurrido desde la configuración'**
+  String firstWeekDayElapsed(int day);
+
+  /// No description provided for @firstWeekDayCurrent.
+  ///
+  /// In es, this message translates to:
+  /// **'Día {day}: día actual'**
+  String firstWeekDayCurrent(int day);
+
+  /// No description provided for @firstWeekDayUpcoming.
+  ///
+  /// In es, this message translates to:
+  /// **'Día {day}: próximo'**
+  String firstWeekDayUpcoming(int day);
 
   /// No description provided for @firstWeekTaskCounts.
   ///
   /// In es, this message translates to:
-  /// **'Tareas actuales: {due} pendientes para hoy · {pending} pendientes · {completed} completadas'**
+  /// **'Hoy: {due} pendientes · {pending} pendientes en total · {completed} completadas'**
   String firstWeekTaskCounts(int due, int pending, int completed);
+
+  /// No description provided for @firstWeekDueTasks.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, one{Hoy: {count} tarea pendiente} other{Hoy: {count} tareas pendientes}}'**
+  String firstWeekDueTasks(int count);
+
+  /// No description provided for @firstWeekPendingTasks.
+  ///
+  /// In es, this message translates to:
+  /// **'Total pendientes: {count}'**
+  String firstWeekPendingTasks(int count);
+
+  /// No description provided for @firstWeekCompletedTasks.
+  ///
+  /// In es, this message translates to:
+  /// **'Total completadas: {count}'**
+  String firstWeekCompletedTasks(int count);
+
+  /// No description provided for @firstWeekCompletedMetric.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, one{Tarea completada} other{Tareas completadas}}'**
+  String firstWeekCompletedMetric(int count);
+
+  /// No description provided for @firstWeekPendingMetric.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, one{Tarea pendiente} other{Tareas pendientes}}'**
+  String firstWeekPendingMetric(int count);
+
+  /// No description provided for @firstWeekReminderMetric.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, one{Recordatorio activo hoy} other{Recordatorios activos hoy}}'**
+  String firstWeekReminderMetric(int count);
+
+  /// No description provided for @firstWeekReminderMetricLabel.
+  ///
+  /// In es, this message translates to:
+  /// **'Recordatorios activos hoy'**
+  String get firstWeekReminderMetricLabel;
 
   /// No description provided for @firstWeekTaskPriority.
   ///
@@ -3306,14 +3408,26 @@ abstract class AppLocalizations {
   /// No description provided for @firstWeekReminders.
   ///
   /// In es, this message translates to:
-  /// **'{count, plural, one{{count} recordatorio activo guardado con fecha de hoy} other{{count} recordatorios activos guardados con fecha de hoy}}'**
+  /// **'{count, plural, one{Hoy: {count} recordatorio activo} other{Hoy: {count} recordatorios activos}}'**
   String firstWeekReminders(int count);
 
   /// No description provided for @firstWeekActivity.
   ///
   /// In es, this message translates to:
-  /// **'{count, plural, one{Al menos {count} día con tareas o recordatorios creados. Se desconoce la actividad de los demás días.} other{Al menos {count} días con tareas o recordatorios creados. Se desconoce la actividad de los demás días.}}'**
+  /// **'{count, plural, one{Al menos {count} día creando tareas o recordatorios.} other{Al menos {count} días creando tareas o recordatorios.}}'**
   String firstWeekActivity(int count);
+
+  /// No description provided for @firstWeekActivityUnknown.
+  ///
+  /// In es, this message translates to:
+  /// **'Se desconoce la actividad de los demás días.'**
+  String get firstWeekActivityUnknown;
+
+  /// No description provided for @firstWeekActivitySummary.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, one{Al menos {count} día con tareas o recordatorios creados; la actividad de los demás días es desconocida.} other{Al menos {count} días con tareas o recordatorios creados; la actividad de los demás días es desconocida.}}'**
+  String firstWeekActivitySummary(int count);
 
   /// No description provided for @firstWeekDismiss.
   ///
@@ -3360,8 +3474,14 @@ abstract class AppLocalizations {
   /// No description provided for @firstWeekInsightsSuggestion.
   ///
   /// In es, this message translates to:
-  /// **'Consulta tus tareas completadas en Insights. El historial crece a medida que se recopilan datos.'**
+  /// **'Insights: tareas completadas e historial que crece con los datos.'**
   String get firstWeekInsightsSuggestion;
+
+  /// No description provided for @firstWeekInsightsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Tus Insights'**
+  String get firstWeekInsightsTitle;
 
   /// No description provided for @firstWeekExploreTasks.
   ///

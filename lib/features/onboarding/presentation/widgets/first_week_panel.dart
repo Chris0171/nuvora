@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -138,6 +139,44 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
       final due = task.dueDate?.toLocal();
       return due != null && DateUtils.isSameDay(due, now);
     }).toList();
+    final daySize = (MediaQuery.textScalerOf(context).scale(16) + AppSpacing.sm)
+        .clamp(AppSpacing.xxl, double.infinity);
+    final minimumDaySize =
+        MediaQuery.textScalerOf(context).scale(16) + AppSpacing.sm;
+    final identity = ColorScheme.fromSeed(
+      seedColor: AppColors.primary,
+      brightness: Theme.of(context).brightness,
+    );
+    final dueReminders = remindersAsync.whenOrNull(
+      data: (reminders) => reminders
+          .where(
+            (reminder) =>
+                reminder.isActive &&
+                !reminder.archived &&
+                reminder.deletedAt == null &&
+                DateUtils.isSameDay(reminder.scheduledAt.toLocal(), now),
+          )
+          .length,
+    );
+    final suggestion = remindersAsync.whenOrNull(
+      data: (reminders) => FirstWeekExperience.suggestion(
+        settings: widget.settings,
+        day: day,
+        tasks: widget.tasks,
+        reminders: reminders,
+      ),
+    );
+    final insightsAction = FilledButton(
+      onPressed: _saving
+          ? null
+          : suggestion == FirstWeekSuggestion.insights
+          ? () => _acknowledge(
+              FirstWeekSuggestion.insights,
+              open: widget.onOpenInsights,
+            )
+          : widget.onOpenInsights,
+      child: Text(strings.firstWeekExploreInsights),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
@@ -146,30 +185,152 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
-          color: context.appSurface,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppRadius.mainCard),
           border: Border.all(color: context.appBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              strings.firstWeekTitle(day),
-              style: AppTypography.headlineMedium,
+            Wrap(
+              spacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  strings.firstWeekHeading,
+                  style: AppTypography.headlineMedium,
+                ),
+                Text(
+                  strings.firstWeekDayLabel(day),
+                  style: AppTypography.labelMedium.copyWith(
+                    color: context.appTextSecondary,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               strings.firstWeekSinceSetup,
               style: AppTypography.bodySmall.copyWith(
                 color: context.appTextSecondary,
               ),
             ),
+            const SizedBox(height: AppSpacing.md),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final size = math.min(
+                  daySize,
+                  math.max(
+                    minimumDaySize,
+                    (constraints.maxWidth - 6 * AppSpacing.xs) / 7,
+                  ),
+                );
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (var index = 1; index <= 7; index++) ...[
+                        if (index > 1) const SizedBox(width: AppSpacing.xs),
+                        Semantics(
+                          label: index < day
+                              ? strings.firstWeekDayElapsed(index)
+                              : index == day
+                              ? strings.firstWeekDayCurrent(index)
+                              : strings.firstWeekDayUpcoming(index),
+                          selected: index == day,
+                          child: ExcludeSemantics(
+                            child: Container(
+                              key: ValueKey('first-week-day-$index'),
+                              width: size,
+                              height: size,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: index == day
+                                    ? context.appPrimary
+                                    : index < day
+                                    ? identity.primaryContainer
+                                    : context.appSurface,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: index == day
+                                      ? context.appPrimary
+                                      : context.appBorder,
+                                ),
+                              ),
+                              child: Text(
+                                MaterialLocalizations.of(
+                                  context,
+                                ).formatDecimal(index),
+                                style: AppTypography.labelMedium.copyWith(
+                                  color: index == day
+                                      ? Theme.of(context).colorScheme.onPrimary
+                                      : index < day
+                                      ? identity.onPrimaryContainer
+                                      : context.appTextPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              strings.firstWeekTaskCounts(
-                dueToday.length,
-                pending.length,
-                completed,
+              strings.firstWeekTimelineLegend,
+              style: AppTypography.bodySmall.copyWith(
+                color: context.appTextSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _WeekMetric(
+                    key: const ValueKey('first-week-metric-completed'),
+                    value: completed,
+                    label: strings.firstWeekCompletedMetric(completed),
+                    semanticsLabel: strings.firstWeekCompletedTasks(completed),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _WeekMetric(
+                    key: const ValueKey('first-week-metric-pending'),
+                    value: pending.length,
+                    label: strings.firstWeekPendingMetric(pending.length),
+                    semanticsLabel: strings.firstWeekPendingTasks(
+                      pending.length,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _WeekMetric(
+                    key: const ValueKey('first-week-metric-reminders'),
+                    value: dueReminders,
+                    label: dueReminders == null
+                        ? strings.firstWeekReminderMetricLabel
+                        : strings.firstWeekReminderMetric(dueReminders),
+                    semanticsLabel: dueReminders == null
+                        ? remindersAsync.hasError
+                              ? strings.firstWeekLoadError
+                              : strings.firstWeekLoading
+                        : strings.firstWeekReminders(dueReminders),
+                    error: remindersAsync.hasError,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              strings.firstWeekDueTasks(dueToday.length),
+              style: AppTypography.bodySmall.copyWith(
+                color: context.appTextSecondary,
               ),
             ),
             for (final task in dueToday.take(2))
@@ -203,84 +364,135 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
                 ],
               ),
               data: (reminders) {
-                final dueReminders = reminders
-                    .where(
-                      (reminder) =>
-                          reminder.isActive &&
-                          !reminder.archived &&
-                          reminder.deletedAt == null &&
-                          DateUtils.isSameDay(
-                            reminder.scheduledAt.toLocal(),
-                            now,
-                          ),
-                    )
-                    .length;
                 final activityDays = FirstWeekExperience.recordedCreationDays(
                   start: start,
                   now: now,
                   tasks: widget.tasks,
                   reminders: reminders,
                 );
-                final suggestion = FirstWeekExperience.suggestion(
-                  settings: widget.settings,
-                  day: day,
-                  tasks: widget.tasks,
-                  reminders: reminders,
-                );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(strings.firstWeekReminders(dueReminders)),
-                    const SizedBox(height: AppSpacing.xs),
                     Text(
-                      strings.firstWeekActivity(activityDays),
+                      strings.firstWeekActivitySummary(activityDays),
                       style: AppTypography.bodySmall.copyWith(
                         color: context.appTextSecondary,
                       ),
                     ),
-                    if (suggestion != null) ...[
-                      const SizedBox(height: AppSpacing.md),
+                    if (suggestion != null &&
+                        suggestion != FirstWeekSuggestion.insights) ...[
+                      const SizedBox(height: AppSpacing.sm),
                       Text(_suggestionText(suggestion)),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        children: [
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => _acknowledge(
-                                    suggestion,
-                                    open: _destination(suggestion),
-                                  ),
-                            child: Text(_suggestionAction(suggestion)),
-                          ),
-                          TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => _acknowledge(suggestion),
-                            child: Text(strings.firstWeekDismiss),
-                          ),
-                        ],
-                      ),
                     ],
                   ],
                 );
               },
             ),
             const SizedBox(height: AppSpacing.sm),
+            if (suggestion == FirstWeekSuggestion.insights)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: context.appPrimaryContainer.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.insights_outlined,
+                          size: AppDimensions.iconSmall,
+                          color: context.appPrimary,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                strings.firstWeekInsightsTitle,
+                                style: AppTypography.labelLarge,
+                              ),
+                              Text(
+                                strings.firstWeekInsightsSuggestion,
+                                style: AppTypography.bodySmall.copyWith(
+                                  color: context.appTextSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    insightsAction,
+                  ],
+                ),
+              )
+            else
+              insightsAction,
             Wrap(
-              spacing: AppSpacing.sm,
+              spacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                TextButton(
+                if (suggestion != null &&
+                    suggestion != FirstWeekSuggestion.insights)
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => _acknowledge(
+                            suggestion,
+                            open: _destination(suggestion),
+                          ),
+                    child: Text(_suggestionAction(suggestion)),
+                  ),
+                if (suggestion != null)
+                  TextButton(
+                    onPressed: _saving ? null : () => _acknowledge(suggestion),
+                    child: Text(strings.firstWeekDismiss),
+                  ),
+                TextButton.icon(
                   onPressed: widget.onOpenTasks,
-                  child: Text(strings.firstWeekOpenTasks),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                  ),
+                  icon: const Icon(
+                    Icons.task_alt_outlined,
+                    size: AppDimensions.iconSmall,
+                  ),
+                  label: Text(strings.firstWeekOpenTasks),
                 ),
-                TextButton(
+                TextButton.icon(
                   onPressed: widget.onOpenCalendar,
-                  child: Text(strings.firstWeekOpenCalendar),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                  ),
+                  icon: const Icon(
+                    Icons.calendar_today_outlined,
+                    size: AppDimensions.iconSmall,
+                  ),
+                  label: Text(strings.firstWeekOpenCalendar),
                 ),
-                TextButton(
+                TextButton.icon(
                   onPressed: widget.onPlanTomorrow,
-                  child: Text(strings.firstWeekPlanTomorrow),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
+                  ),
+                  icon: const Icon(
+                    Icons.event_outlined,
+                    size: AppDimensions.iconSmall,
+                  ),
+                  label: Text(strings.firstWeekPlanTomorrow),
                 ),
               ],
             ),
@@ -317,4 +529,63 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
         FirstWeekSuggestion.planning => widget.onOpenCalendar,
         FirstWeekSuggestion.insights => widget.onOpenInsights,
       };
+}
+
+class _WeekMetric extends StatelessWidget {
+  const _WeekMetric({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.semanticsLabel,
+    this.error = false,
+  });
+
+  final int? value;
+  final String label;
+  final String semanticsLabel;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: semanticsLabel,
+    child: ExcludeSemantics(
+      child: Column(
+        children: [
+          if (value == null)
+            SizedBox(
+              height: AppSpacing.xxl,
+              child: Center(
+                child: error
+                    ? Icon(
+                        Icons.error_outline,
+                        size: AppDimensions.iconSmall,
+                        color: context.appTextSecondary,
+                      )
+                    : SizedBox(
+                        width: AppDimensions.iconSmall,
+                        height: AppDimensions.iconSmall,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: context.appPrimary,
+                        ),
+                      ),
+              ),
+            )
+          else
+            Text(
+              MaterialLocalizations.of(context).formatDecimal(value!),
+              style: AppTypography.headlineLarge,
+              textAlign: TextAlign.center,
+            ),
+          Text(
+            label,
+            style: AppTypography.bodySmall.copyWith(
+              color: context.appTextSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    ),
+  );
 }

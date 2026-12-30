@@ -2890,27 +2890,48 @@ void main() {
       UncontrolledProviderScope(container: container, child: const MyApp()),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Your first week · Day 3 of 7'), findsOneWidget);
-    expect(
-      find.text('Current tasks: 1 pending due today · 1 pending · 1 completed'),
-      findsOneWidget,
-    );
+    expect(find.text('Your first week'), findsOneWidget);
+    expect(find.text('Day 3 of 7'), findsOneWidget);
+    expect(find.text('Today: 1 task pending'), findsOneWidget);
+    for (final key in [
+      'first-week-metric-completed',
+      'first-week-metric-pending',
+      'first-week-metric-reminders',
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
+    }
     expect(find.text('Due today · high priority'), findsOneWidget);
     expect(find.textContaining('Completed today:'), findsNothing);
     expect(
-      find.text("1 active reminder saved with today's date"),
+      find.textContaining('2 days with tasks or reminders created'),
       findsOneWidget,
     );
     expect(
-      find.textContaining('2 days with recorded task or reminder creation'),
+      find.textContaining('activity on other days is unknown'),
       findsOneWidget,
     );
-    expect(find.textContaining('Other days are unknown.'), findsOneWidget);
     tasks.tasks[0] = tasks.tasks[0].copyWith(isCompleted: true);
     container.invalidate(tasksProvider);
     await tester.pumpAndSettle();
+    expect(find.text('Today: 0 tasks pending'), findsOneWidget);
     expect(
-      find.text('Current tasks: 0 pending due today · 0 pending · 2 completed'),
+      find.descendant(
+        of: find.byKey(const ValueKey('first-week-metric-pending')),
+        matching: find.text('0'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('first-week-metric-completed')),
+        matching: find.text('2'),
+      ),
       findsOneWidget,
     );
     await tester.ensureVisible(find.text('Plan tomorrow'));
@@ -3003,7 +3024,14 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('days with recorded task or reminder creation'),
+      find.textContaining('days with tasks or reminders created'),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('first-week-metric-reminders')),
+        matching: find.text('0'),
+      ),
       findsNothing,
     );
     reminders.failRead = false;
@@ -3011,7 +3039,7 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('0 days with recorded task or reminder creation'),
+      find.textContaining('0 days with tasks or reminders created'),
       findsOneWidget,
     );
   });
@@ -3047,6 +3075,118 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('navigation-destination-Home')));
     await tester.pumpAndSettle();
     expect(find.text('Explore tasks'), findsNothing);
+  });
+
+  testWidgets('primary insights action saves an insights suggestion first', (
+    tester,
+  ) async {
+    final now = DateTime(2025, 3, 11, 12);
+    final settings = _SettingsRepository()
+      ..settings = UserSettings(
+        language: 'en',
+        hasCompletedOnboarding: true,
+        firstWeekStartDate: DateTime.utc(2025, 3, 8),
+      )
+      ..writeGate = Completer<void>();
+    final container = _container(settings);
+    addTearDown(container.dispose);
+    var opened = false;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: FirstWeekPanel(
+                settings: settings.settings,
+                tasks: [
+                  Task(
+                    id: 'done',
+                    title: 'Done',
+                    createdAt: now,
+                    isCompleted: true,
+                    priority: Priority.medium,
+                    repeatType: RepeatType.none,
+                  ),
+                ],
+                clock: () => now,
+                onOpenTasks: () {},
+                onOpenCalendar: () {},
+                onPlanTomorrow: () {},
+                onOpenInsights: () => opened = true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Explore insights'), findsOneWidget);
+    await tester.ensureVisible(find.text('Explore insights'));
+    await tester.tap(find.text('Explore insights'));
+    await tester.pump();
+    expect(opened, isFalse);
+    expect(settings.writes, 1);
+    settings.writeGate!.complete();
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+    expect(
+      settings.settings.hasDismissedFirstWeekSuggestion(
+        FirstWeekSuggestion.insights,
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('Home scrolls its last panel above the safe navigation bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final settings = _SettingsRepository()
+      ..settings = UserSettings(
+        language: 'es',
+        hasCompletedOnboarding: true,
+        firstWeekStartDate: DateTime.utc(now.year, now.month, now.day),
+      );
+    final container = _container(settings);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('es'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: const EdgeInsets.only(bottom: 24),
+              viewPadding: const EdgeInsets.only(bottom: 24),
+            ),
+            child: child!,
+          ),
+          home: const AppShell(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('first-week-panel'));
+    final scrollable = find
+        .ancestor(of: panel, matching: find.byType(Scrollable))
+        .first;
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final bar = find.byKey(const ValueKey('app-navigation-bar-surface'));
+    expect(tester.getBottomLeft(panel).dy, lessThan(tester.getTopLeft(bar).dy));
+    expect(tester.getBottomLeft(bar).dy, lessThanOrEqualTo(776));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('first-week panel localizes Spanish counts and priority', (
@@ -3093,10 +3233,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Tu primera semana · Día 1 de 7'), findsOneWidget);
+    expect(find.text('Tu primera semana'), findsOneWidget);
+    expect(find.text('Día 1 de 7'), findsOneWidget);
     expect(find.text('User title · prioridad alta'), findsOneWidget);
     expect(
-      find.text('0 recordatorios activos guardados con fecha de hoy'),
+      find.descendant(
+        of: find.byKey(const ValueKey('first-week-metric-reminders')),
+        matching: find.text('0'),
+      ),
       findsOneWidget,
     );
     expect(find.text('Planificar mañana'), findsOneWidget);
@@ -3134,7 +3278,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Your first week · Day 7 of 7'), findsOneWidget);
+    expect(find.text('Your first week'), findsOneWidget);
+    expect(find.text('Day 7 of 7'), findsOneWidget);
     now = DateTime(2025, 3, 15);
     await tester.pump(const Duration(seconds: 1));
     expect(find.byKey(const ValueKey('first-week-panel')), findsNothing);
@@ -3153,7 +3298,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('first-week-panel')), findsNothing);
-    expect(find.text("Today's Focus"), findsOneWidget);
+    expect(find.text('YOUR PROGRESS TODAY'), findsOneWidget);
     settings.settings = settings.settings.copyWith(
       firstWeekStartDate: DateTime(now.year, now.month, now.day - 7),
     );
@@ -3164,7 +3309,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('first-week-panel')), findsNothing);
-    expect(find.text("Today's Focus"), findsOneWidget);
+    expect(find.text('YOUR PROGRESS TODAY'), findsOneWidget);
   });
 
   testWidgets('first-week panel supports large text and both themes', (
@@ -3213,7 +3358,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Your first week · Day 1 of 7'), findsOneWidget);
+      expect(find.text('Your first week'), findsOneWidget);
+      expect(find.text('Day 1 of 7'), findsOneWidget);
       expect(find.text('Plan tomorrow'), findsOneWidget);
       await tester.ensureVisible(find.text('Plan tomorrow'));
       await tester.pumpAndSettle();

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:nuvora/core/constants/priority.dart';
@@ -18,6 +20,7 @@ import 'package:nuvora/features/reminders/application/controllers/reminder_provi
 import 'package:nuvora/features/reminders/domain/entities/reminder.dart';
 import 'package:nuvora/features/reminders/presentation/screens/create_reminder_screen.dart';
 import 'package:nuvora/features/settings/application/controllers/settings_provider.dart';
+import 'package:nuvora/features/tasks/application/controllers/category_provider.dart';
 import 'package:nuvora/features/tasks/application/controllers/task_provider.dart';
 import 'package:nuvora/features/tasks/domain/entities/task.dart';
 import 'package:nuvora/features/tasks/presentation/screens/create_task_screen.dart';
@@ -45,6 +48,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver {
   final _updatingTasks = <String>{};
+  final _confirmedTaskCompletions = <String, bool>{};
   Timer? _midnight;
   static const _log = AppLogger('Home');
 
@@ -108,7 +112,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             isCompleted: !task.isCompleted,
             dataGeneration: task.dataGeneration,
           );
-      if (mounted) _refreshTasks();
+      if (mounted) {
+        _confirmedTaskCompletions[task.id] = !task.isCompleted;
+        final tasks = ref.read(tasksProvider).valueOrNull;
+        final now = DateTime.now();
+        final due = task.dueDate?.toLocal();
+        final completesDay =
+            !task.isCompleted &&
+            due != null &&
+            DateUtils.isSameDay(due, now) &&
+            tasks != null &&
+            tasks.any(
+              (item) =>
+                  item.id == task.id &&
+                  !item.archived &&
+                  item.deletedAt == null &&
+                  item.dueDate != null &&
+                  DateUtils.isSameDay(item.dueDate!.toLocal(), now),
+            ) &&
+            tasks
+                .where(
+                  (item) =>
+                      !item.archived &&
+                      item.deletedAt == null &&
+                      item.dueDate != null &&
+                      DateUtils.isSameDay(item.dueDate!.toLocal(), now),
+                )
+                .every(
+                  (item) =>
+                      _confirmedTaskCompletions[item.id] ?? item.isCompleted,
+                );
+        final feedback = completesDay
+            ? HapticFeedback.mediumImpact()
+            : HapticFeedback.lightImpact();
+        unawaited(
+          feedback.catchError((Object error, StackTrace stack) {
+            _log.error('Could not provide haptic feedback', error, stack);
+          }),
+        );
+        _refreshTasks();
+      }
     } catch (error, stack) {
       _log.error('Could not update task', error, stack);
       if (mounted) {
@@ -172,8 +215,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final strings = AppLocalizations.of(context)!;
+    ref.listen<AsyncValue<List<Task>>>(tasksProvider, (previous, next) {
+      if (next.isLoading || next.hasError || !next.hasValue) return;
+      final states = {
+        for (final task in next.requireValue) task.id: task.isCompleted,
+      };
+      _confirmedTaskCompletions.removeWhere(
+        (id, value) => !_updatingTasks.contains(id) || states[id] == value,
+      );
+    });
     final tasks = ref.watch(tasksProvider);
     final reminders = ref.watch(remindersProvider);
+    final categories = ref.watch(categoriesProvider);
+    final categoryNames = <String, String>{
+      for (final category in categories.valueOrNull ?? [])
+        category.id: category.name,
+    };
     final settings = widget.onOpenTasks == null
         ? null
         : ref.watch(userSettingsProvider).valueOrNull;
@@ -225,30 +282,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _IconBadge(
-                        icon: Icons.wb_sunny_outlined,
-                        color: context.appPrimary,
-                      ),
-                      const SizedBox(width: AppSpacing.md),
                       Expanded(
-                        child: Text(
-                          MaterialLocalizations.of(context).formatFullDate(now),
-                          style: AppTypography.labelMedium.copyWith(
-                            color: context.appTextSecondary,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              MaterialLocalizations.of(
+                                context,
+                              ).formatFullDate(now),
+                              style: AppTypography.labelMedium.copyWith(
+                                color: context.appTextSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              _greeting(now),
+                              style: AppTypography.displayMedium.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              strings.homeMotto,
+                              style: AppTypography.bodyMedium.copyWith(
+                                color: context.appTextSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                      const SizedBox(width: AppSpacing.md),
+                      _IconBadge(
+                        icon: now.hour < 18
+                            ? Icons.wb_sunny_outlined
+                            : Icons.nightlight_round,
+                        color: context.appPrimary,
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(_greeting(now), style: AppTypography.displayMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    strings.homeMotto,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: context.appTextSecondary,
-                    ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   FadeSlideIn(
@@ -286,7 +358,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           onTap: _createReminder,
                         ),
                       ];
-                      if (constraints.maxWidth < 430) {
+                      final actionWidth =
+                          (constraints.maxWidth - 2 * AppSpacing.sm) / 3;
+                      final labelsFit =
+                          actionWidth >= AppDimensions.minimumTouchTarget &&
+                          [
+                            strings.homeCreateTask,
+                            strings.homeCreateNote,
+                            strings.homeCreateReminder,
+                          ].every((label) {
+                            final painter =
+                                TextPainter(
+                                  text: TextSpan(
+                                    text: label,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge
+                                        ?.merge(AppTypography.labelLarge),
+                                  ),
+                                  textDirection: Directionality.of(context),
+                                  textScaler: MediaQuery.textScalerOf(context),
+                                  locale: Localizations.localeOf(context),
+                                  maxLines: 2,
+                                )..layout(
+                                  maxWidth:
+                                      actionWidth -
+                                      2 * (AppSpacing.xs + AppBorder.thin),
+                                );
+                            final fits = !painter.didExceedMaxLines;
+                            painter.dispose();
+                            return fits;
+                          });
+                      if (!labelsFit) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -297,13 +400,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           ],
                         );
                       }
-                      return Row(
-                        children: [
-                          for (var i = 0; i < actions.length; i++) ...[
-                            if (i > 0) const SizedBox(width: AppSpacing.sm),
-                            Expanded(child: actions[i]),
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < actions.length; i++) ...[
+                              if (i > 0) const SizedBox(width: AppSpacing.sm),
+                              Expanded(child: actions[i]),
+                            ],
                           ],
-                        ],
+                        ),
                       );
                     },
                   ),
@@ -319,6 +425,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         onToggle: _toggleTask,
                         onOpenTasks: widget.onOpenTasks,
                         now: now,
+                        categoryNames: categoryNames,
+                        categoriesError: categories.hasError,
+                        onRetryCategories: () =>
+                            ref.invalidate(categoriesProvider),
                       );
                       final upcoming = _RemindersSection(
                         reminders: reminders,
@@ -326,7 +436,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         onRetry: () => ref.invalidate(remindersProvider),
                         onOpen: _openReminder,
                       );
-                      if (constraints.maxWidth >= 720) {
+                      if (constraints.maxWidth >=
+                              AppResponsive.navigationRailBreakpoint &&
+                          MediaQuery.textScalerOf(context).scale(1) <= 1.3) {
                         return Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -372,31 +484,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 }
 
+enum _DashboardVariant { standard, elevated, accent, subtle }
+
 class _DashboardCard extends StatelessWidget {
-  const _DashboardCard({required this.child, this.color, this.gradient});
+  const _DashboardCard({
+    super.key,
+    required this.child,
+    this.variant = _DashboardVariant.standard,
+    this.accentColor,
+  });
 
   final Widget child;
-  final Color? color;
-  final Gradient? gradient;
+  final _DashboardVariant variant;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final color = switch (variant) {
+      _DashboardVariant.standard ||
+      _DashboardVariant.elevated => scheme.surface,
+      _DashboardVariant.accent => accentColor ?? scheme.primaryContainer,
+      _DashboardVariant.subtle => scheme.surfaceContainerLow,
+    };
+    final hasShadow =
+        variant == _DashboardVariant.elevated ||
+        (variant == _DashboardVariant.standard &&
+            scheme.brightness == Brightness.light);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.all(
+        variant == _DashboardVariant.accent ? AppSpacing.xl : AppSpacing.lg,
+      ),
       decoration: BoxDecoration(
-        color: gradient == null ? color ?? context.appSurface : null,
-        gradient: gradient,
-        border: Border.all(color: context.appBorder.withValues(alpha: 0.6)),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.shadow.withValues(alpha: 0.04),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: color,
+        border: variant == _DashboardVariant.accent
+            ? null
+            : Border.all(color: context.appBorder.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(AppRadius.mainCard),
+        boxShadow: hasShadow
+            ? [
+                BoxShadow(
+                  color: scheme.shadow.withValues(
+                    alpha: scheme.brightness == Brightness.dark ? 0.03 : 0.05,
+                  ),
+                  blurRadius: variant == _DashboardVariant.elevated ? 20 : 10,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
       child: child,
     );
@@ -419,123 +555,190 @@ class _ProgressCard extends StatelessWidget {
     final completed = tasks?.where((task) => task.isCompleted).length ?? 0;
     final total = tasks?.length ?? 0;
     final progress = total == 0 ? 0.0 : completed / total;
-    final scheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
+    final green = ColorScheme.fromSeed(
+      seedColor: AppColors.primary,
+      brightness: brightness,
+    );
+    final background = brightness == Brightness.dark
+        ? green.primaryContainer
+        : green.primary;
+    final foreground = brightness == Brightness.dark
+        ? green.onPrimaryContainer
+        : green.onPrimary;
     final strings = AppLocalizations.of(context)!;
-    final percent = NumberFormat.decimalPercentPattern(
+    final percentFormat = NumberFormat.decimalPercentPattern(
       locale: Localizations.localeOf(context).toString(),
       decimalDigits: 0,
-    ).format(progress);
+    );
     return _DashboardCard(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color.alphaBlend(
-            scheme.primaryContainer.withValues(alpha: 0.65),
-            scheme.surface,
-          ),
-          scheme.surface,
-        ],
-      ),
+      key: const ValueKey('home-progress-card'),
+      variant: _DashboardVariant.accent,
+      accentColor: background,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              _IconBadge(
-                icon: Icons.auto_awesome_outlined,
-                color: context.appPrimary,
-              ),
-              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Text(
-                  strings.homeFocus,
-                  style: AppTypography.headlineMedium,
+                  strings.homeProgressTitle,
+                  style: AppTypography.labelMedium.copyWith(color: foreground),
                 ),
               ),
+              const SizedBox(width: AppSpacing.md),
+              Icon(Icons.auto_awesome_outlined, color: foreground),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.sm),
           if (tasks == null)
             _InlineState(
               text: error
                   ? strings.homeTaskLoadError
                   : strings.homeDashboardLoading,
               onRetry: error ? onRetry : null,
+              foreground: foreground,
             )
           else
             LayoutBuilder(
               builder: (context, constraints) {
+                final numberStyle = Theme.of(context).textTheme.bodyMedium!
+                    .merge(AppTypography.displayMedium)
+                    .copyWith(
+                      color: AppColors.lightSurface,
+                      fontWeight: FontWeight.w600,
+                    );
+                final textScaler = MediaQuery.textScalerOf(context);
+                final numberSize = numberStyle.fontSize!;
+                final numberMeasure = TextPainter(
+                  text: TextSpan(
+                    text: percentFormat.format(1),
+                    style: numberStyle,
+                  ),
+                  textDirection: Directionality.of(context),
+                  textScaler: textScaler,
+                  locale: Localizations.localeOf(context),
+                )..layout();
+                final ringSize = math.min(
+                  constraints.maxWidth,
+                  textScaler.scale(numberSize) <= numberSize
+                      ? 2 * AppDimensions.minimumTouchTarget
+                      : math.max(
+                          2 * AppDimensions.minimumTouchTarget,
+                          numberMeasure.width + AppSpacing.lg,
+                        ),
+                );
+                numberMeasure.dispose();
                 final ring = TweenAnimationBuilder<double>(
-                  tween: Tween(end: progress),
+                  key: const ValueKey('home-progress-animation'),
+                  tween: Tween(begin: 0.0, end: progress),
                   duration: AppMotion.resolvedDuration(
                     context,
-                    AppMotion.duration,
+                    const Duration(milliseconds: 600),
                   ),
                   curve: AppMotion.resolvedCurve(context, AppMotion.curve),
-                  builder: (context, value, _) => SizedBox(
-                    width: 104,
-                    height: 104,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox.expand(
-                          child: CircularProgressIndicator(
-                            key: const ValueKey('home-daily-progress'),
-                            value: value,
-                            strokeWidth: 9,
-                            strokeCap: StrokeCap.round,
-                            color: context.appPrimary,
-                            backgroundColor: scheme.primary.withValues(
-                              alpha: 0.12,
+                  builder: (context, value, _) {
+                    final animatedPercent = percentFormat.format(value);
+                    final celebration = progress == 1 && value > 0.9
+                        ? 0.03 * math.sin(math.pi * (value - 0.9) / 0.1)
+                        : 0.0;
+                    return SizedBox(
+                      width: ringSize,
+                      height: ringSize,
+                      child: Transform.scale(
+                        scale: 1 + celebration,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (value >= 1)
+                              DecoratedBox(
+                                key: const ValueKey(
+                                  'home-progress-complete-ring',
+                                ),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: AppColors.lightSurface,
+                                    width: AppSpacing.sm,
+                                  ),
+                                ),
+                              ),
+                            CircularProgressIndicator(
+                              key: const ValueKey('home-daily-progress'),
+                              value: value,
+                              strokeWidth: AppSpacing.sm,
+                              strokeCap: StrokeCap.round,
+                              trackGap: 0,
+                              color: AppColors.lightSurface,
+                              backgroundColor:
+                                  (brightness == Brightness.dark
+                                          ? green.primary
+                                          : green.primaryContainer)
+                                      .withValues(alpha: 0.3),
+                              semanticsLabel: strings.homeProgressSemantics,
                             ),
-                            semanticsLabel: strings.homeProgressSemantics,
-                          ),
-                        ),
-                        ExcludeSemantics(
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                percent,
-                                style: AppTypography.headlineMedium,
+                            Center(
+                              child: ExcludeSemantics(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.sm),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      animatedPercent,
+                                      key: const ValueKey(
+                                        'home-progress-percent',
+                                      ),
+                                      style: numberStyle,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 );
                 final details = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      total == 0
-                          ? strings.homeFreshStart
-                          : strings.homeProgress(percent),
-                      style: AppTypography.headlineMedium,
-                    ),
+                    if (total == 0) ...[
+                      Text(
+                        strings.homeFreshStart,
+                        style: AppTypography.headlineMedium.copyWith(
+                          color: foreground,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       total == 0
                           ? strings.homeNoTasksToday
+                          : strings.homeTodayCompletedCompact(total, completed),
+                      semanticsLabel: total == 0
+                          ? strings.homeNoTasksToday
                           : strings.homeTodayCompleted(total, completed),
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: context.appTextSecondary,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: foreground,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      strings.homeTodayPending(total - completed),
+                      strings.homeTodayPendingCompact(total - completed),
+                      semanticsLabel: strings.homeTodayPending(
+                        total - completed,
+                      ),
                       style: AppTypography.labelMedium.copyWith(
-                        color: context.appTextSecondary,
+                        color: foreground,
                       ),
                     ),
                   ],
                 );
-                if (constraints.maxWidth < 300 ||
+                if (constraints.maxWidth <
+                        ringSize +
+                            AppSpacing.sm +
+                            2 * AppDimensions.minimumTouchTarget ||
                     MediaQuery.textScalerOf(context).scale(1) > 1.3) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -549,7 +752,7 @@ class _ProgressCard extends StatelessWidget {
                 return Row(
                   children: [
                     ring,
-                    const SizedBox(width: AppSpacing.xl),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(child: details),
                   ],
                 );
@@ -562,22 +765,43 @@ class _ProgressCard extends StatelessWidget {
 }
 
 class _SectionHeading extends StatelessWidget {
-  const _SectionHeading({required this.title, required this.subtitle});
+  const _SectionHeading({
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+  });
   final String title;
   final String subtitle;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: AppTypography.headlineLarge),
-      const SizedBox(height: AppSpacing.xs),
-      Text(
-        subtitle,
-        style: AppTypography.bodySmall.copyWith(
-          color: context.appTextSecondary,
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: AppTypography.headlineLarge.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              subtitle,
+              style: AppTypography.bodyMedium.copyWith(
+                color: context.appTextSecondary,
+              ),
+            ),
+          ],
         ),
       ),
+      if (trailing != null) ...[
+        const SizedBox(width: AppSpacing.sm),
+        trailing!,
+      ],
     ],
   );
 }
@@ -592,6 +816,9 @@ class _DaySection extends StatelessWidget {
     required this.onToggle,
     required this.onOpenTasks,
     required this.now,
+    required this.categoryNames,
+    required this.categoriesError,
+    required this.onRetryCategories,
   });
 
   final List<Task>? tasks;
@@ -602,6 +829,9 @@ class _DaySection extends StatelessWidget {
   final ValueChanged<Task> onToggle;
   final VoidCallback? onOpenTasks;
   final DateTime now;
+  final Map<String, String> categoryNames;
+  final bool categoriesError;
+  final VoidCallback onRetryCategories;
 
   @override
   Widget build(BuildContext context) {
@@ -611,9 +841,25 @@ class _DaySection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (categoriesError &&
+              (tasks?.any((task) => task.categoryId != null) ?? false))
+            _InlineState(
+              text: strings.taskCategoriesError,
+              onRetry: onRetryCategories,
+            ),
           _SectionHeading(
-            title: strings.homeYourDay,
+            title: strings.homeTasksTitle,
             subtitle: strings.homeYourDaySubtitle,
+            trailing: tasks != null && tasks!.isNotEmpty
+                ? Text(
+                    NumberFormat.decimalPattern(
+                      Localizations.localeOf(context).toString(),
+                    ).format(tasks!.length),
+                    style: AppTypography.labelLarge.copyWith(
+                      color: context.appTextSecondary,
+                    ),
+                  )
+                : null,
           ),
           const SizedBox(height: AppSpacing.md),
           _DashboardCard(
@@ -632,9 +878,15 @@ class _DaySection extends StatelessWidget {
                   )
                 : Column(
                     children: [
-                      for (final task in tasks!.take(4))
+                      for (final (index, task) in tasks!.take(4).indexed) ...[
+                        if (index > 0)
+                          Divider(
+                            height: AppSpacing.sm,
+                            color: context.appBorder,
+                          ),
                         _TaskRow(
                           task: task,
+                          categoryName: categoryNames[task.categoryId],
                           busy: updatingTasks.contains(task.id),
                           overdue:
                               task.dueDate != null &&
@@ -643,6 +895,7 @@ class _DaySection extends StatelessWidget {
                           onOpen: () => onOpen(task),
                           onToggle: () => onToggle(task),
                         ),
+                      ],
                       if (tasks!.length > 4)
                         onOpenTasks == null
                             ? Text(strings.homeMoreTasks(tasks!.length - 4))
@@ -668,63 +921,68 @@ class _TaskRow extends StatelessWidget {
     required this.overdue,
     required this.onOpen,
     required this.onToggle,
+    this.categoryName,
   });
   final Task task;
   final bool busy;
   final bool overdue;
   final VoidCallback onOpen;
   final VoidCallback onToggle;
+  final String? categoryName;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final label = task.isCompleted
-        ? strings.homeCompleted
-        : overdue
-        ? strings.homeOverdue
-        : task.dueDate == null
-        ? strings.homeNoDueDate
-        : strings.homeDueToday;
     final priority = switch (task.priority) {
       Priority.low => strings.priorityLow,
       Priority.medium => strings.priorityMedium,
       Priority.high => strings.priorityHigh,
       Priority.urgent => strings.priorityUrgent,
     };
-    final highlighted =
-        !task.isCompleted &&
-        (task.priority == Priority.high || task.priority == Priority.urgent);
-    return AnimatedContainer(
-      duration: AppMotion.resolvedDuration(context, AppMotion.shortDuration),
-      curve: AppMotion.resolvedCurve(context, AppMotion.curve),
-      margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      decoration: BoxDecoration(
-        color: task.isCompleted
-            ? context.appSuccess.withValues(alpha: 0.07)
-            : highlighted
-            ? context.appWarning.withValues(alpha: 0.08)
-            : context.appSurfaceSecondary.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
+    final priorityColor = switch (task.priority) {
+      Priority.low => context.appTextSecondary,
+      Priority.medium => context.appInformation,
+      Priority.high => context.appWarning,
+      Priority.urgent => context.appError,
+    };
+    final due = task.dueDate?.toLocal();
+    final dateLabel = due == null
+        ? null
+        : overdue
+        ? '${strings.homeOverdue} · ${DateFormat.yMMMd(Localizations.localeOf(context).toString()).format(due)}'
+        : strings.homeDueToday;
+    return InkWell(
+      key: ValueKey('home-task-open-${task.id}'),
+      onTap: onOpen,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Checkbox(
             key: ValueKey('home-task-toggle-${task.id}'),
             value: task.isCompleted,
             activeColor: context.appSuccess,
             checkColor: context.appSurface,
+            shape: const CircleBorder(),
             onChanged: busy ? null : (_) => onToggle(),
             semanticLabel: task.isCompleted
                 ? strings.homeMarkIncomplete(task.title)
                 : strings.homeMarkComplete(task.title),
           ),
           Expanded(
-            child: InkWell(
-              key: ValueKey('home-task-open-${task.id}'),
-              onTap: onOpen,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: AnimatedContainer(
+              duration: AppMotion.resolvedDuration(
+                context,
+                AppMotion.shortDuration,
+              ),
+              curve: AppMotion.resolvedCurve(context, AppMotion.curve),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  color: task.isCompleted
+                      ? context.appTextSecondary
+                      : context.appTextPrimary,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -732,7 +990,10 @@ class _TaskRow extends StatelessWidget {
                       task.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.labelLarge.copyWith(
+                      style: AppTypography.headlineSmall.copyWith(
+                        color: task.isCompleted
+                            ? context.appTextSecondary
+                            : context.appTextPrimary,
                         decoration: task.isCompleted
                             ? TextDecoration.lineThrough
                             : null,
@@ -744,20 +1005,46 @@ class _TaskRow extends StatelessWidget {
                       runSpacing: AppSpacing.xs,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          label,
-                          style: AppTypography.bodySmall.copyWith(
-                            color: overdue
-                                ? context.appWarning
-                                : context.appTextSecondary,
+                        if (task.isCompleted)
+                          Text(
+                            strings.homeCompleted,
+                            style: AppTypography.bodySmall.copyWith(
+                              color: context.appTextSecondary,
+                            ),
                           ),
-                        ),
-                        Text(
-                          strings.taskPriorityValue(priority),
-                          style: AppTypography.bodySmall.copyWith(
-                            color: highlighted
-                                ? context.appWarning
-                                : context.appTextSecondary,
+                        if (dateLabel != null)
+                          Text(
+                            dateLabel,
+                            style: AppTypography.bodySmall.copyWith(
+                              color: overdue
+                                  ? context.appError
+                                  : context.appTextSecondary,
+                            ),
+                          ),
+                        if (categoryName != null && categoryName!.isNotEmpty)
+                          Text(
+                            categoryName!,
+                            style: AppTypography.bodySmall.copyWith(
+                              color: context.appTextSecondary,
+                            ),
+                          ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            color: priorityColor.withValues(
+                              alpha: task.priority == Priority.high
+                                  ? 0.06
+                                  : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(AppRadius.full),
+                          ),
+                          child: Text(
+                            strings.taskPriorityValue(priority),
+                            style: AppTypography.labelSmall.copyWith(
+                              color: priorityColor,
+                            ),
                           ),
                         ),
                       ],
@@ -767,6 +1054,7 @@ class _TaskRow extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: AppSpacing.sm),
           Icon(Icons.chevron_right_rounded, color: context.appTextSecondary),
         ],
       ),
@@ -812,12 +1100,7 @@ class _RemindersSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           _DashboardCard(
-            color: Color.alphaBlend(
-              Theme.of(
-                context,
-              ).colorScheme.tertiaryContainer.withValues(alpha: 0.3),
-              context.appSurface,
-            ),
+            variant: _DashboardVariant.subtle,
             child: items == null
                 ? _InlineState(
                     text: reminders.hasError
@@ -834,11 +1117,14 @@ class _RemindersSection extends StatelessWidget {
                   )
                 : Column(
                     children: [
-                      for (final reminder in items.take(3))
+                      for (final (index, reminder)
+                          in items.take(3).indexed) ...[
+                        if (index > 0) Divider(color: context.appBorder),
                         _ReminderRow(
                           reminder: reminder,
                           onTap: () => onOpen(reminder),
                         ),
+                      ],
                     ],
                   ),
           ),
@@ -857,42 +1143,75 @@ class _ReminderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final date = reminder.scheduledAt.toLocal();
     final localizations = MaterialLocalizations.of(context);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final strings = AppLocalizations.of(context)!;
+    final dateLabel = DateUtils.isSameDay(date, today)
+        ? strings.notesToday
+        : DateUtils.isSameDay(date, tomorrow)
+        ? strings.remindersTomorrow
+        : localizations.formatMediumDate(date);
+    final time = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(date),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
     return InkWell(
       key: ValueKey('home-reminder-${reminder.id}'),
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Row(
-          children: [
-            _IconBadge(
-              icon: Icons.notifications_active_outlined,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact =
+              constraints.maxWidth < AppResponsive.compactSettingsWidth ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.3;
+          final timeText = Text(
+            time,
+            style: AppTypography.headlineSmall.copyWith(
               color: Theme.of(context).colorScheme.tertiary,
             ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    reminder.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.labelLarge,
+          );
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+            child: Row(
+              children: [
+                _IconBadge(
+                  icon: Icons.notifications_active_outlined,
+                  color: Theme.of(context).colorScheme.tertiary,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        reminder.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.headlineSmall,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        dateLabel,
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: context.appTextSecondary,
+                        ),
+                      ),
+                      if (compact) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        timeText,
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    '${localizations.formatMediumDate(date)} · ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: context.appTextSecondary,
-                    ),
-                  ),
+                ),
+                if (!compact) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  timeText,
                 ],
-              ),
+              ],
             ),
-            Icon(Icons.chevron_right_rounded, color: context.appTextSecondary),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -909,9 +1228,9 @@ class _IconBadge extends StatelessWidget {
     height: 44,
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
     ),
-    child: Icon(icon, color: color, size: 22),
+    child: Icon(icon, color: color, size: 24),
   );
 }
 
@@ -929,17 +1248,25 @@ class _EmptyMessage extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _IconBadge(icon: icon, color: context.appPrimary),
+      Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          color: context.appPrimary.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
+        child: Icon(icon, size: 40, color: context.appPrimary),
+      ),
       const SizedBox(width: AppSpacing.md),
       Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: AppTypography.labelLarge),
+            Text(title, style: AppTypography.headlineSmall),
             const SizedBox(height: AppSpacing.xs),
             Text(
               detail,
-              style: AppTypography.bodySmall.copyWith(
+              style: AppTypography.bodyMedium.copyWith(
                 color: context.appTextSecondary,
               ),
             ),
@@ -951,25 +1278,51 @@ class _EmptyMessage extends StatelessWidget {
 }
 
 class _InlineState extends StatelessWidget {
-  const _InlineState({required this.text, this.onRetry, this.retryLabel});
+  const _InlineState({
+    required this.text,
+    this.onRetry,
+    this.retryLabel,
+    this.foreground,
+  });
   final String text;
   final VoidCallback? onRetry;
   final String? retryLabel;
+  final Color? foreground;
 
   @override
   Widget build(BuildContext context) {
     final message = Text(
       text,
-      style: AppTypography.bodyMedium.copyWith(color: context.appTextSecondary),
+      style: AppTypography.bodyMedium.copyWith(
+        color: foreground ?? context.appTextSecondary,
+      ),
     );
     if (onRetry != null) {
-      return Column(
+      return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          message,
-          TextButton(
-            onPressed: onRetry,
-            child: Text(retryLabel ?? AppLocalizations.of(context)!.retry),
+          Icon(
+            Icons.error_outline,
+            size: 20,
+            color: foreground ?? context.appError,
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                message,
+                TextButton(
+                  onPressed: onRetry,
+                  style: foreground == null
+                      ? null
+                      : TextButton.styleFrom(foregroundColor: foreground),
+                  child: Text(
+                    retryLabel ?? AppLocalizations.of(context)!.retry,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       );
@@ -981,7 +1334,7 @@ class _InlineState extends StatelessWidget {
           height: 20,
           child: CircularProgressIndicator(
             strokeWidth: 2,
-            color: context.appPrimary,
+            color: foreground ?? context.appPrimary,
           ),
         ),
         const SizedBox(width: AppSpacing.md),
@@ -991,7 +1344,7 @@ class _InlineState extends StatelessWidget {
   }
 }
 
-class _QuickAction extends StatelessWidget {
+class _QuickAction extends StatefulWidget {
   const _QuickAction({
     required this.icon,
     required this.label,
@@ -1004,25 +1357,49 @@ class _QuickAction extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: context.appSurface,
-    borderRadius: BorderRadius.circular(AppRadius.lg),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.lg),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 64),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: context.appBorder.withValues(alpha: 0.6)),
-        ),
-        child: Row(
-          children: [
-            _IconBadge(icon: icon, color: color),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: Text(label, style: AppTypography.labelLarge)),
-          ],
+  State<_QuickAction> createState() => _QuickActionState();
+}
+
+class _QuickActionState extends State<_QuickAction> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: _pressed ? 0.98 : 1,
+    duration: AppMotion.resolvedDuration(context, AppMotion.feedbackDuration),
+    curve: AppMotion.resolvedCurve(context, AppMotion.curve),
+    child: Material(
+      color: context.appSurface,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      child: InkWell(
+        onTap: widget.onTap,
+        onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 108),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(color: context.appBorder.withValues(alpha: 0.6)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _IconBadge(icon: widget.icon, color: widget.color),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                widget.label,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.merge(AppTypography.labelLarge),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     ),

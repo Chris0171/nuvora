@@ -1929,6 +1929,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeFocus => 'Today\'s Focus';
 
   @override
+  String get homeProgressTitle => 'YOUR PROGRESS TODAY';
+
+  @override
+  String get homeTasksTitle => 'Your tasks';
+
+  @override
   String get homeTaskLoadError => 'Could not load tasks.';
 
   @override
@@ -1974,6 +1980,39 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$countString tasks due today remaining',
       one: '$countString task due today remaining',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeTodayCompletedCompact(int total, int completed) {
+    final intl.NumberFormat totalNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String totalString = totalNumberFormat.format(total);
+    final intl.NumberFormat completedNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String completedString = completedNumberFormat.format(completed);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$completedString of $totalString tasks completed',
+      one: '$completedString of $totalString task completed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String homeTodayPendingCompact(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString tasks remaining',
+      one: '$countString task remaining',
     );
     return '$_temp0';
   }
@@ -2115,7 +2154,53 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get firstWeekSinceSetup => 'Since finishing setup';
+  String get firstWeekHeading => 'Your first week';
+
+  @override
+  String firstWeekDayLabel(int day) {
+    final intl.NumberFormat dayNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String dayString = dayNumberFormat.format(day);
+
+    return 'Day $dayString of 7';
+  }
+
+  @override
+  String get firstWeekSinceSetup => 'Your progress since starting with Nuvora';
+
+  @override
+  String get firstWeekTimelineLegend => 'Elapsed days · Today · Upcoming days';
+
+  @override
+  String firstWeekDayElapsed(int day) {
+    final intl.NumberFormat dayNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String dayString = dayNumberFormat.format(day);
+
+    return 'Day $dayString: elapsed since setup';
+  }
+
+  @override
+  String firstWeekDayCurrent(int day) {
+    final intl.NumberFormat dayNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String dayString = dayNumberFormat.format(day);
+
+    return 'Day $dayString: current day';
+  }
+
+  @override
+  String firstWeekDayUpcoming(int day) {
+    final intl.NumberFormat dayNumberFormat = intl.NumberFormat.decimalPattern(
+      localeName,
+    );
+    final String dayString = dayNumberFormat.format(day);
+
+    return 'Day $dayString: upcoming';
+  }
 
   @override
   String firstWeekTaskCounts(int due, int pending, int completed) {
@@ -2130,8 +2215,77 @@ class AppLocalizationsEn extends AppLocalizations {
         intl.NumberFormat.decimalPattern(localeName);
     final String completedString = completedNumberFormat.format(completed);
 
-    return 'Current tasks: $dueString pending due today · $pendingString pending · $completedString completed';
+    return 'Today: $dueString pending · $pendingString pending in total · $completedString completed';
   }
+
+  @override
+  String firstWeekDueTasks(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Today: $countString tasks pending',
+      one: 'Today: $countString task pending',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String firstWeekPendingTasks(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Total pending: $countString';
+  }
+
+  @override
+  String firstWeekCompletedTasks(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return 'Total completed: $countString';
+  }
+
+  @override
+  String firstWeekCompletedMetric(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tasks completed',
+      one: 'Task completed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String firstWeekPendingMetric(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Tasks pending',
+      one: 'Task pending',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String firstWeekReminderMetric(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Active reminders today',
+      one: 'Active reminder today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get firstWeekReminderMetricLabel => 'Active reminders today';
 
   @override
   String firstWeekTaskPriority(String title, String priority) {
@@ -2166,8 +2320,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$countString active reminders saved with today\'s date',
-      one: '$countString active reminder saved with today\'s date',
+      other: 'Today: $countString active reminders',
+      one: 'Today: $countString active reminder',
     );
     return '$_temp0';
   }
@@ -2181,10 +2335,28 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
+      other: 'At least $countString days creating tasks or reminders.',
+      one: 'At least $countString day creating tasks or reminders.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get firstWeekActivityUnknown => 'Other days are unknown.';
+
+  @override
+  String firstWeekActivitySummary(int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
       other:
-          '$countString days with recorded task or reminder creation (at least). Other days are unknown.',
+          'At least $countString days with tasks or reminders created; activity on other days is unknown.',
       one:
-          '$countString day with recorded task or reminder creation (at least). Other days are unknown.',
+          'At least $countString day with tasks or reminders created; activity on other days is unknown.',
     );
     return '$_temp0';
   }
@@ -2215,7 +2387,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get firstWeekInsightsSuggestion =>
-      'Review your completed tasks in Insights. History grows as data is collected.';
+      'Insights: completed tasks and history that grows with your data.';
+
+  @override
+  String get firstWeekInsightsTitle => 'Your Insights';
 
   @override
   String get firstWeekExploreTasks => 'Explore tasks';
