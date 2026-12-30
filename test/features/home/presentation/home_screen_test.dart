@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:nuvora/core/constants/priority.dart';
 import 'package:nuvora/core/constants/reminder_type.dart';
 import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/errors/app_error.dart';
+import 'package:nuvora/core/theme/app_design_system.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/features/home/presentation/screens/home_screen.dart';
 import 'package:nuvora/features/notes/presentation/screens/create_note_screen.dart';
@@ -98,6 +100,7 @@ Widget _app({
   double textScale = 1,
   double shellInset = 0,
   Locale locale = const Locale('en'),
+  ValueNotifier<bool>? visible,
 }) => ProviderScope(
   overrides: [
     taskControllerProvider.overrideWithValue(TaskController(repository: tasks)),
@@ -123,10 +126,62 @@ Widget _app({
     ),
     home: Padding(
       padding: EdgeInsets.symmetric(horizontal: shellInset),
-      child: const HomeScreen(),
+      child: visible == null
+          ? const HomeScreen()
+          : ValueListenableBuilder(
+              valueListenable: visible,
+              builder: (_, enabled, child) =>
+                  TickerMode(enabled: enabled, child: child!),
+              child: const HomeScreen(),
+            ),
     ),
   ),
 );
+
+double _ringValue(WidgetTester tester) => tester
+    .widget<CircularProgressIndicator>(
+      find.byKey(const ValueKey('home-daily-progress')),
+    )
+    .value!;
+
+Future<void> _frames(WidgetTester tester, int milliseconds) async {
+  for (var elapsed = 0; elapsed < milliseconds; elapsed += 16) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+Future<void> _pumpUntilRing(WidgetTester tester) async {
+  final ring = find.byKey(const ValueKey('home-daily-progress'));
+  for (var i = 0; i < 10 && ring.evaluate().isEmpty; i++) {
+    await tester.pump();
+  }
+}
+
+void _expectRing(WidgetTester tester, double value) {
+  expect(_ringValue(tester), value);
+  expect(
+    tester
+        .widget<Text>(find.byKey(const ValueKey('home-progress-percent')))
+        .data,
+    NumberFormat.decimalPercentPattern(
+      locale: 'en',
+      decimalDigits: 0,
+    ).format(value),
+  );
+}
+
+_Tasks _fiveTasks(int completed) => _Tasks([
+  for (var i = 0; i < 5; i++)
+    _task('Task $i', due: DateTime.now(), completed: i < completed),
+]);
+
+Future<void> _reload(WidgetTester tester) async {
+  ProviderScope.containerOf(
+    tester.element(find.byType(HomeScreen)),
+  ).invalidate(tasksProvider);
+  await tester.pump();
+  await tester.pump();
+}
 
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
@@ -615,6 +670,130 @@ void main() {
     }
   });
 
+  testWidgets('quick actions respond to hover and press without resizing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(tasks: _Tasks([])));
+    await tester.pumpAndSettle();
+    final label = find.text('Create Task');
+    final scaleFinder = find
+        .ancestor(of: label, matching: find.byType(AnimatedScale))
+        .first;
+    final materialFinder = find
+        .descendant(of: scaleFinder, matching: find.byType(Material))
+        .first;
+    final originalSize = tester.getSize(scaleFinder);
+    final originalColor = tester.widget<Material>(materialFinder).color;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(label));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Material>(materialFinder).elevation, AppElevation.xs);
+    expect(tester.widget<Material>(materialFinder).color, isNot(originalColor));
+    final touch = await tester.startGesture(tester.getCenter(label));
+    await tester.pump();
+    expect(tester.widget<AnimatedScale>(scaleFinder).scale, 0.97);
+    expect(tester.getSize(scaleFinder), originalSize);
+    await touch.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedScale>(scaleFinder).scale, 1);
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Material>(materialFinder).elevation,
+      AppElevation.none,
+    );
+  });
+
+  testWidgets('quick actions use short hover and press transitions', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(tasks: _Tasks([])));
+    await tester.pumpAndSettle();
+    final scale = find
+        .ancestor(
+          of: find.text('Create Task'),
+          matching: find.byType(AnimatedScale),
+        )
+        .first;
+    final material = find
+        .descendant(of: scale, matching: find.byType(Material))
+        .first;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(scale));
+    await tester.pump();
+    expect(
+      tester.widget<Material>(material).animationDuration,
+      const Duration(milliseconds: 110),
+    );
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+
+    final touch = await tester.startGesture(tester.getCenter(scale));
+    await tester.pump();
+    expect(
+      tester.widget<AnimatedScale>(scale).duration,
+      const Duration(milliseconds: 60),
+    );
+    await tester.pump(const Duration(milliseconds: 70));
+    await touch.cancel();
+    await tester.pump();
+    expect(tester.widget<AnimatedScale>(scale).scale, 1);
+    expect(
+      tester.widget<AnimatedScale>(scale).duration,
+      const Duration(milliseconds: 110),
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a short tap shows the press and navigates without waiting', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(tasks: _Tasks([])));
+    await tester.pumpAndSettle();
+    for (final (label, screen) in [
+      ('Create Task', CreateTaskScreen),
+      ('Create Note', CreateNoteScreen),
+      ('Create Reminder', CreateReminderScreen),
+    ]) {
+      final scale = find
+          .ancestor(
+            of: find.text(label, skipOffstage: false),
+            matching: find.byType(AnimatedScale, skipOffstage: false),
+          )
+          .first;
+      await tester.ensureVisible(scale);
+      await tester.pumpAndSettle();
+      final touch = await tester.startGesture(tester.getCenter(scale));
+      await touch.up();
+      await tester.pump();
+      expect(find.byType(screen, skipOffstage: false), findsOneWidget);
+      expect(tester.widget<AnimatedScale>(scale).scale, 0.97);
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.pump();
+      expect(tester.widget<AnimatedScale>(scale).scale, 1);
+      await tester.pumpAndSettle();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('quick action feedback respects reduced motion', (tester) async {
+    await tester.pumpWidget(_app(tasks: _Tasks([]), disableAnimations: true));
+    await tester.pumpAndSettle();
+    final scale = find
+        .ancestor(
+          of: find.text('Create Task'),
+          matching: find.byType(AnimatedScale),
+        )
+        .first;
+    final touch = await tester.startGesture(tester.getCenter(scale));
+    await tester.pump();
+    expect(tester.widget<AnimatedScale>(scale).scale, 0.97);
+    expect(tester.widget<AnimatedScale>(scale).duration, Duration.zero);
+    await touch.cancel();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('large Spanish text fits on a small screen', (tester) async {
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
@@ -730,9 +909,7 @@ void main() {
   });
 
   for (final dark in [false, true]) {
-    testWidgets('progress card contrast and motion in dark=$dark', (
-      tester,
-    ) async {
+    testWidgets('progress card contrast in dark=$dark', (tester) async {
       await tester.pumpWidget(
         _app(
           tasks: _Tasks([_task('Today', due: DateTime.now())]),
@@ -752,10 +929,6 @@ void main() {
           .style!
           .color!;
       expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
-      final animation = tester.widget<TweenAnimationBuilder<double>>(
-        find.byKey(const ValueKey('home-progress-animation')),
-      );
-      expect(animation.duration, const Duration(milliseconds: 600));
     });
 
     testWidgets('completed progress has a visible ring in dark=$dark', (
@@ -771,8 +944,8 @@ void main() {
               : AppTheme.light(seedColor: const Color(0xFF8B5CF6)),
         ),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await _pumpUntilRing(tester);
+      await _frames(tester, 300);
       final indicator = find.byKey(const ValueKey('home-daily-progress'));
       final animatedValue = tester
           .widget<CircularProgressIndicator>(indicator)
@@ -798,7 +971,7 @@ void main() {
         tester.widget<CircularProgressIndicator>(indicator).value,
         greaterThan(animatedValue),
       );
-      await tester.pump(const Duration(milliseconds: 90));
+      await _frames(tester, 300);
       final scale = find
           .ancestor(of: indicator, matching: find.byType(Transform))
           .first;
@@ -845,19 +1018,7 @@ void main() {
     await tester.ensureVisible(checkbox);
     await tester.pumpAndSettle();
     await tester.tap(checkbox);
-    final animation = find.byKey(const ValueKey('home-progress-animation'));
-    for (var i = 0; i < 10; i++) {
-      await tester.pump();
-      if (tester.widget<TweenAnimationBuilder<double>>(animation).tween.end ==
-          1) {
-        break;
-      }
-    }
-    expect(
-      tester.widget<TweenAnimationBuilder<double>>(animation).tween.end,
-      1,
-    );
-    await tester.pump(const Duration(milliseconds: 300));
+    await _frames(tester, 300);
     final value = tester.widget<CircularProgressIndicator>(indicator).value!;
     expect(value, greaterThan(0.5));
     expect(value, lessThan(1));
@@ -884,24 +1045,199 @@ void main() {
         disableAnimations: true,
       ),
     );
+    await _pumpUntilRing(tester);
+    _expectRing(tester, 1);
+  });
+
+  testWidgets('progress ring fills frame by frame from zero', (tester) async {
+    await tester.pumpWidget(_app(tasks: _fiveTasks(3)));
+    await _pumpUntilRing(tester);
+    final samples = <double>[_ringValue(tester)];
+    for (var i = 0; i < 4; i++) {
+      await _frames(tester, 160);
+      samples.add(_ringValue(tester));
+      _expectRing(tester, samples.last);
+    }
+    expect(samples.first, 0);
+    for (var i = 1; i < samples.length; i++) {
+      expect(samples[i], greaterThan(samples[i - 1]));
+    }
+    expect(samples.last, lessThan(0.6));
+    // Halfway through the 800 ms the ease-in-out curve is halfway filled.
+    expect(samples[2], inInclusiveRange(0.15, 0.4));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TweenAnimationBuilder<double>>(
-            find.byKey(const ValueKey('home-progress-animation')),
-          )
-          .duration,
-      Duration.zero,
+    _expectRing(tester, 0.6);
+  });
+
+  testWidgets('a stalled frame does not skip the progress fill', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(tasks: _fiveTasks(3)));
+    await _pumpUntilRing(tester);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(_ringValue(tester), inExclusiveRange(0, 0.02));
+    await tester.pumpAndSettle();
+    _expectRing(tester, 0.6);
+  });
+
+  testWidgets(
+    'progress continues from the previous value and ignores rebuilds',
+    (tester) async {
+      final tasks = _fiveTasks(2);
+      await tester.pumpWidget(_app(tasks: tasks));
+      await tester.pumpAndSettle();
+
+      await _reload(tester);
+      _expectRing(tester, 0.4);
+      expect(tester.hasRunningAnimations, isFalse);
+
+      tasks.items = _fiveTasks(4).items;
+      await _reload(tester);
+      expect(_ringValue(tester), closeTo(0.4, 0.001));
+      await _frames(tester, 400);
+      final middle = _ringValue(tester);
+      expect(middle, inExclusiveRange(0.4, 0.8));
+
+      await _reload(tester);
+      expect(_ringValue(tester), greaterThanOrEqualTo(middle));
+      await _frames(tester, 480);
+      _expectRing(tester, 0.8);
+
+      tasks.items = _fiveTasks(1).items;
+      await _reload(tester);
+      expect(_ringValue(tester), closeTo(0.8, 0.001));
+      await _frames(tester, 400);
+      expect(_ringValue(tester), inExclusiveRange(0.2, 0.8));
+      await tester.pumpAndSettle();
+      _expectRing(tester, 0.2);
+    },
+  );
+
+  testWidgets('returning from a pushed screen fills the ring again from zero', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(tasks: _fiveTasks(3)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create Reminder'));
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump();
+    expect(_ringValue(tester), 0);
+    await _frames(tester, 400);
+    expect(_ringValue(tester), inExclusiveRange(0, 0.6));
+    await tester.pumpAndSettle();
+    _expectRing(tester, 0.6);
+  });
+
+  testWidgets('a change made while Home is hidden fills from zero on return', (
+    tester,
+  ) async {
+    final visible = ValueNotifier(true);
+    addTearDown(visible.dispose);
+    final tasks = _fiveTasks(1);
+    await tester.pumpWidget(_app(tasks: tasks, visible: visible));
+    await tester.pumpAndSettle();
+
+    visible.value = false;
+    await tester.pump();
+    tasks.items = _fiveTasks(5).items;
+    await _reload(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(_ringValue(tester), 0);
+
+    visible.value = true;
+    await tester.pump();
+    expect(_ringValue(tester), 0);
+    await _frames(tester, 400);
+    expect(_ringValue(tester), inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    _expectRing(tester, 1);
+  });
+
+  testWidgets(
+    'reminder bell swings only while visible and is disposed safely',
+    (tester) async {
+      await tester.pumpWidget(_app(tasks: _Tasks([])));
+      await tester.pumpAndSettle();
+      final bell = find.byKey(const ValueKey('home-reminder-bell'));
+      await tester.ensureVisible(bell);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.widget<Transform>(bell).transform.entry(1, 0), isNot(0));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        tester.widget<Transform>(bell).transform.entry(1, 0),
+        closeTo(0, 0.001),
+      );
+
+      await tester.ensureVisible(find.text('YOUR PROGRESS TODAY'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.widget<Transform>(bell).transform.entry(1, 0), 0);
+
+      await tester.ensureVisible(bell);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.widget<Transform>(bell).transform.entry(1, 0), 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.widget<Transform>(bell).transform.entry(1, 0), isNot(0));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('reminder bell remains still with reduced motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(tasks: _Tasks([]), disableAnimations: true));
+    await tester.pumpAndSettle();
+    final bell = find.byKey(const ValueKey('home-reminder-bell'));
+    await tester.ensureVisible(bell);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<Transform>(bell).transform.entry(1, 0), 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reminder bell stops when its tab disables tickers', (
+    tester,
+  ) async {
+    final enabled = ValueNotifier(true);
+    addTearDown(enabled.dispose);
+    final home = _app(tasks: _Tasks([]));
+    await tester.pumpWidget(
+      ValueListenableBuilder<bool>(
+        valueListenable: enabled,
+        child: home,
+        builder: (context, value, child) =>
+            TickerMode(enabled: value, child: child!),
+      ),
     );
-    expect(
-      tester
-          .widget<CircularProgressIndicator>(
-            find.byKey(const ValueKey('home-daily-progress')),
-          )
-          .value,
-      1,
-    );
-    expect(find.text('100%'), findsOneWidget);
+    await tester.pumpAndSettle();
+    final bell = find.byKey(const ValueKey('home-reminder-bell'));
+    await tester.ensureVisible(bell);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<Transform>(bell).transform.entry(1, 0), isNot(0));
+    enabled.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.widget<Transform>(bell).transform.entry(1, 0), 0);
+    enabled.value = true;
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<Transform>(bell).transform.entry(1, 0), isNot(0));
   });
 
   for (final dark in [false, true]) {
@@ -992,6 +1328,68 @@ void main() {
     expect(insightsOpened, isTrue);
     semantics.dispose();
   });
+
+  for (final dark in [false, true]) {
+    testWidgets('first-week metrics use legible semantic colors dark=$dark', (
+      tester,
+    ) async {
+      final theme = dark
+          ? AppTheme.dark(seedColor: const Color(0xFF8B5CF6))
+          : AppTheme.light(seedColor: const Color(0xFF8B5CF6));
+      final now = DateTime(2025, 3, 10, 12);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            remindersProvider.overrideWith(
+              (ref) async => [_reminder('Today', now)],
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: FirstWeekPanel(
+                  settings: UserSettings(
+                    hasCompletedOnboarding: true,
+                    firstWeekStartDate: DateTime.utc(2025, 3, 8),
+                  ),
+                  tasks: [
+                    _task('Completed', completed: true),
+                    _task('Pending'),
+                  ],
+                  onOpenTasks: () {},
+                  onOpenCalendar: () {},
+                  onPlanTomorrow: () {},
+                  onOpenInsights: () {},
+                  clock: () => now,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = tester.widget<Container>(
+        find.byKey(const ValueKey('first-week-panel')),
+      );
+      final background = (panel.decoration! as BoxDecoration).color!;
+      for (final (key, color) in [
+        ('completed', theme.extension<AppSemanticColors>()!.success),
+        ('pending', theme.colorScheme.error),
+        ('reminders', theme.extension<AppSemanticColors>()!.warning),
+      ]) {
+        final metric = find.byKey(ValueKey('first-week-metric-$key'));
+        final value = tester.widget<Text>(
+          find.descendant(of: metric, matching: find.text('1')),
+        );
+        expect(value.style!.color, color);
+        expect(_contrast(color, background), greaterThanOrEqualTo(4.5));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('first-week reminder metric does not invent a loading value', (
     tester,
@@ -1286,14 +1684,7 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(48));
         expect(size.height, greaterThanOrEqualTo(108));
       }
-      expect(
-        tester
-            .widget<TweenAnimationBuilder<double>>(
-              find.byKey(const ValueKey('home-progress-animation')),
-            )
-            .duration,
-        Duration.zero,
-      );
+      expect(tester.hasRunningAnimations, isFalse);
       expect(tester.takeException(), isNull);
     });
   }
@@ -1333,10 +1724,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Create Reminder'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        final animation = tester.widget<TweenAnimationBuilder<double>>(
-          find.byType(TweenAnimationBuilder<double>).first,
-        );
-        expect(animation.duration, Duration.zero);
+        expect(tester.hasRunningAnimations, isFalse);
       });
     }
   }

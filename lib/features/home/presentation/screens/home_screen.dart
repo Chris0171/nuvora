@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -539,6 +542,114 @@ class _DashboardCard extends StatelessWidget {
   }
 }
 
+class _AnimatedProgress extends StatefulWidget {
+  const _AnimatedProgress({
+    super.key,
+    required this.progress,
+    required this.builder,
+  });
+
+  final double progress;
+  final Widget Function(BuildContext context, double value) builder;
+
+  @override
+  State<_AnimatedProgress> createState() => _AnimatedProgressState();
+}
+
+class _AnimatedProgressState extends State<_AnimatedProgress>
+    with TickerProviderStateMixin {
+  static const _duration = Duration(milliseconds: 800);
+  static const _maxFrameStep = Duration(milliseconds: 34);
+
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: _duration,
+  );
+  // Drives the controller instead of forward(): wall-clock time would skip most
+  // of the fill after a slow frame (app startup) or while Home is hidden.
+  late final Ticker _ticker = createTicker(_onTick);
+  late Tween<double> _tween = Tween(begin: 0, end: widget.progress);
+  Duration _lastElapsed = Duration.zero;
+  // Home stays mounted when the user leaves it; TickerMode tells when it is
+  // hidden (another section or an opaque route) and when it is entered again.
+  ValueListenable<TickerModeData>? _tickerMode;
+  bool _visible = false;
+  bool _reduceMotion = false;
+
+  double get _value =>
+      _tween.transform(Curves.easeInOutCubic.transform(_controller.value));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = AppMotion.prefersReducedMotion(context);
+    final motionReduced = reduceMotion && !_reduceMotion;
+    _reduceMotion = reduceMotion;
+    final tickerMode = TickerMode.getValuesNotifier(context);
+    if (tickerMode != _tickerMode) {
+      _tickerMode?.removeListener(_onVisibilityChanged);
+      _tickerMode = tickerMode..addListener(_onVisibilityChanged);
+    }
+    if (motionReduced) _play();
+    _onVisibilityChanged();
+  }
+
+  @override
+  void didUpdateWidget(_AnimatedProgress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress == widget.progress) return;
+    _tween = Tween(begin: _visible ? _value : 0, end: widget.progress);
+    if (_visible || _reduceMotion) _play();
+  }
+
+  void _onVisibilityChanged() {
+    final visible = _tickerMode!.value.enabled;
+    if (visible == _visible) return;
+    _visible = visible;
+    _tween = Tween(begin: 0, end: widget.progress);
+    if (visible) {
+      _play();
+    } else if (!_reduceMotion) {
+      // Rewind while hidden so the next entry never flashes the final value.
+      _ticker.stop();
+      _controller.value = 0;
+    }
+  }
+
+  void _play() {
+    _ticker.stop();
+    _lastElapsed = Duration.zero;
+    if (_reduceMotion || _tween.begin == _tween.end) {
+      _controller.value = 1;
+      return;
+    }
+    _controller.value = 0;
+    _ticker.start();
+  }
+
+  void _onTick(Duration elapsed) {
+    var step = elapsed - _lastElapsed;
+    _lastElapsed = elapsed;
+    if (step > _maxFrameStep) step = _maxFrameStep;
+    _controller.value += step.inMicroseconds / _duration.inMicroseconds;
+    if (_controller.isCompleted) _ticker.stop();
+  }
+
+  @override
+  void dispose() {
+    _tickerMode?.removeListener(_onVisibilityChanged);
+    _ticker.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) => widget.builder(context, _value),
+  );
+}
+
 class _ProgressCard extends StatelessWidget {
   const _ProgressCard({
     required this.tasks,
@@ -629,15 +740,10 @@ class _ProgressCard extends StatelessWidget {
                         ),
                 );
                 numberMeasure.dispose();
-                final ring = TweenAnimationBuilder<double>(
+                final ring = _AnimatedProgress(
                   key: const ValueKey('home-progress-animation'),
-                  tween: Tween(begin: 0.0, end: progress),
-                  duration: AppMotion.resolvedDuration(
-                    context,
-                    const Duration(milliseconds: 600),
-                  ),
-                  curve: AppMotion.resolvedCurve(context, AppMotion.curve),
-                  builder: (context, value, _) {
+                  progress: progress,
+                  builder: (context, value) {
                     final animatedPercent = percentFormat.format(value);
                     final celebration = progress == 1 && value > 0.9
                         ? 0.03 * math.sin(math.pi * (value - 0.9) / 0.1)
@@ -1114,6 +1220,7 @@ class _RemindersSection extends StatelessWidget {
                     icon: Icons.notifications_none_rounded,
                     title: strings.homeEmptyReminders,
                     detail: strings.homeEmptyRemindersDetail,
+                    animateReminder: true,
                   )
                 : Column(
                     children: [
@@ -1239,10 +1346,12 @@ class _EmptyMessage extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
+    this.animateReminder = false,
   });
   final IconData icon;
   final String title;
   final String detail;
+  final bool animateReminder;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1255,7 +1364,9 @@ class _EmptyMessage extends StatelessWidget {
           color: context.appPrimary.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
-        child: Icon(icon, size: 40, color: context.appPrimary),
+        child: animateReminder
+            ? _ReminderBell(icon: icon, color: context.appPrimary)
+            : Icon(icon, size: 40, color: context.appPrimary),
       ),
       const SizedBox(width: AppSpacing.md),
       Expanded(
@@ -1275,6 +1386,134 @@ class _EmptyMessage extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _ReminderBell extends StatefulWidget {
+  const _ReminderBell({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  State<_ReminderBell> createState() => _ReminderBellState();
+}
+
+class _ReminderBellState extends State<_ReminderBell>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _controller;
+  late final Animation<double> _angle;
+  ScrollPosition? _position;
+  Timer? _timer;
+  bool _enabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 480),
+    );
+    _angle = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0, end: 0.10), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.10, end: -0.08), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: -0.08, end: 0.04), weight: 2),
+      TweenSequenceItem(tween: Tween(begin: 0.04, end: 0), weight: 1),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = Scrollable.maybeOf(context)?.position;
+    if (_position != position) {
+      _position?.removeListener(_scheduleVisibilityCheck);
+      _position = position;
+      _position?.addListener(_scheduleVisibilityCheck);
+    }
+    _enabled =
+        !AppMotion.prefersReducedMotion(context) &&
+        TickerMode.valuesOf(context).enabled;
+    _scheduleVisibilityCheck();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _updateVisibility();
+  }
+
+  @override
+  void didChangeMetrics() => _scheduleVisibilityCheck();
+
+  void _scheduleVisibilityCheck() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateVisibility();
+    });
+  }
+
+  void _updateVisibility() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final render = context.findRenderObject();
+    var visible =
+        _enabled &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        render is RenderBox &&
+        render.attached &&
+        render.hasSize;
+    if (visible) {
+      final box = render;
+      var bounds = Offset.zero & MediaQuery.sizeOf(context);
+      final Object? viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport is RenderBox && viewport.attached && viewport.hasSize) {
+        bounds = bounds.intersect(
+          MatrixUtils.transformRect(
+            viewport.getTransformTo(null),
+            Offset.zero & viewport.size,
+          ),
+        );
+      }
+      final iconBounds = MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      );
+      visible = !bounds.isEmpty && bounds.overlaps(iconBounds);
+    }
+    if (visible && _timer == null) {
+      _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+        _controller.forward(from: 0);
+      });
+    } else if (!visible && _timer != null) {
+      _timer!.cancel();
+      _timer = null;
+      _controller.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _position?.removeListener(_scheduleVisibilityCheck);
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _scheduleVisibilityCheck();
+    return AnimatedBuilder(
+      animation: _angle,
+      child: Icon(widget.icon, size: 40, color: widget.color),
+      builder: (context, child) => Center(
+        child: Transform.rotate(
+          key: const ValueKey('home-reminder-bell'),
+          angle: _angle.value,
+          alignment: Alignment.topCenter,
+          child: child,
+        ),
+      ),
+    );
+  }
 }
 
 class _InlineState extends StatelessWidget {
@@ -1361,47 +1600,107 @@ class _QuickAction extends StatefulWidget {
 }
 
 class _QuickActionState extends State<_QuickAction> {
+  static const _hoverDuration = Duration(milliseconds: 110);
+  static const _pressDuration = Duration(milliseconds: 60);
+
   bool _pressed = false;
+  bool _hovered = false;
+  bool _pointerDown = false;
+  bool _pressCompleted = false;
+
+  // A short tap releases before the press is visible, so the release waits for
+  // the press-in to finish. The action itself is never delayed.
+  void _setPressed(bool down) {
+    _pointerDown = down;
+    if (down && !_pressed) {
+      setState(() {
+        _pressed = true;
+        _pressCompleted = false;
+      });
+    } else if (!down &&
+        _pressed &&
+        (_pressCompleted || AppMotion.prefersReducedMotion(context))) {
+      setState(() => _pressed = false);
+    }
+  }
+
+  void _onScaleEnd() {
+    // With reduced motion this runs during build and release is immediate.
+    if (!_pressed || AppMotion.prefersReducedMotion(context)) return;
+    _pressCompleted = true;
+    if (!_pointerDown) setState(() => _pressed = false);
+  }
 
   @override
-  Widget build(BuildContext context) => AnimatedScale(
-    scale: _pressed ? 0.98 : 1,
-    duration: AppMotion.resolvedDuration(context, AppMotion.feedbackDuration),
-    curve: AppMotion.resolvedCurve(context, AppMotion.curve),
-    child: Material(
-      color: context.appSurface,
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      child: InkWell(
-        onTap: widget.onTap,
-        onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
+  Widget build(BuildContext context) {
+    final duration = AppMotion.resolvedDuration(
+      context,
+      _pressed ? _pressDuration : _hoverDuration,
+    );
+    final highlight = _pressed
+        ? 2 * AppOpacity.stateLayer
+        : _hovered
+        ? AppOpacity.stateLayer
+        : 0.0;
+    return AnimatedScale(
+      scale: _pressed ? 0.97 : 1,
+      duration: duration,
+      curve: AppMotion.resolvedCurve(context, AppMotion.curve),
+      onEnd: _onScaleEnd,
+      child: Material(
+        color: Color.alphaBlend(
+          context.appPrimary.withValues(alpha: highlight),
+          context.appSurface,
+        ),
+        elevation: _hovered ? AppElevation.xs : AppElevation.none,
+        animationDuration: duration,
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 108),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: AppSpacing.sm,
-          ),
-          decoration: BoxDecoration(
+        child: Listener(
+          onPointerDown: (_) => _setPressed(true),
+          onPointerUp: (_) => _setPressed(false),
+          onPointerCancel: (_) => _setPressed(false),
+          child: InkWell(
+            onTap: widget.onTap,
+            onTapCancel: () => _setPressed(false),
+            onHighlightChanged: _setPressed,
+            onHover: (hovered) => setState(() => _hovered = hovered),
             borderRadius: BorderRadius.circular(AppRadius.xl),
-            border: Border.all(color: context.appBorder.withValues(alpha: 0.6)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _IconBadge(icon: widget.icon, color: widget.color),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                widget.label,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.merge(AppTypography.labelLarge),
-                textAlign: TextAlign.center,
+            child: AnimatedContainer(
+              duration: duration,
+              constraints: const BoxConstraints(minHeight: 108),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.sm,
               ),
-            ],
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+                border: Border.all(
+                  color: _hovered
+                      ? context.appPrimary.withValues(
+                          alpha: AppOpacity.secondary,
+                        )
+                      : context.appBorder.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _IconBadge(icon: widget.icon, color: widget.color),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    widget.label,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelLarge?.merge(AppTypography.labelLarge),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

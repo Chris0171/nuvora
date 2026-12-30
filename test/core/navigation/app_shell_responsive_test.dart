@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nuvora/core/constants/priority.dart';
+import 'package:nuvora/core/constants/repeat_type.dart';
 import 'package:nuvora/core/navigation/main_shell.dart';
 import 'package:nuvora/core/theme/app_theme.dart';
 import 'package:nuvora/core/widgets/app_navigation_bar.dart';
@@ -68,6 +70,7 @@ Widget _app({
   bool disableAnimations = false,
   _MemoryInsightsSnapshotRepository? snapshotRepository,
   Locale locale = const Locale('en'),
+  List<Task> tasks = const [],
 }) {
   return ProviderScope(
     overrides: [
@@ -78,7 +81,7 @@ Widget _app({
       notificationPermissionProvider.overrideWith(
         (ref) async => NotificationPermissionStatus.unsupported,
       ),
-      tasksProvider.overrideWith((ref) async => <Task>[]),
+      tasksProvider.overrideWith((ref) async => tasks),
       activeTasksProvider.overrideWith((ref) async => <Task>[]),
       archivedTasksProvider.overrideWith((ref) async => <Task>[]),
       categoriesProvider.overrideWith((ref) async => <Category>[]),
@@ -111,6 +114,80 @@ void _setViewport(WidgetTester tester, Size size) {
 }
 
 void main() {
+  testWidgets('every entry into Home fills the progress ring from zero', (
+    tester,
+  ) async {
+    _setViewport(tester, const Size(390, 844));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    await tester.pumpWidget(
+      _app(
+        tasks: [
+          for (final done in [true, false])
+            Task(
+              id: '$done',
+              title: '$done',
+              createdAt: now,
+              dueDate: now,
+              isCompleted: done,
+              priority: Priority.medium,
+              repeatType: RepeatType.none,
+              archived: false,
+            ),
+        ],
+      ),
+    );
+    final ring = find.byKey(const ValueKey('home-daily-progress'));
+    double value() => tester.widget<CircularProgressIndicator>(ring).value!;
+    Future<void> frames(int count) async {
+      for (var i = 0; i < count; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await tester.pumpAndSettle();
+    expect(value(), 0.5);
+
+    Future<void> open(String id) async {
+      await tester.tap(find.byKey(ValueKey('navigation-destination-$id')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> expectFill() async {
+      await tester.tap(
+        find.byKey(const ValueKey('navigation-destination-Home')),
+      );
+      await tester.pump();
+      expect(value(), 0);
+      await frames(25);
+      expect(value(), inExclusiveRange(0, 0.5));
+    }
+
+    // Home -> Notes -> Home, then leave halfway and come back again.
+    await open('Notes');
+    await expectFill();
+    await open('Notes');
+    await expectFill();
+    await tester.pumpAndSettle();
+    expect(value(), 0.5);
+
+    final bar = tester.widget<AppNavigationBar>(find.byType(AppNavigationBar));
+    for (var section = 1; section < bar.destinations.length; section++) {
+      tester
+          .widget<AppNavigationBar>(find.byType(AppNavigationBar))
+          .onDestinationSelected(section);
+      await tester.pumpAndSettle();
+      await expectFill();
+      await tester.pumpAndSettle();
+      expect(value(), 0.5);
+    }
+
+    await tester.tap(find.byKey(const ValueKey('navigation-destination-Home')));
+    await tester.pump();
+    expect(value(), 0.5, reason: 'selecting Home again is not a new entry');
+  });
+
   testWidgets('navigation updates language without changing destinations', (
     tester,
   ) async {

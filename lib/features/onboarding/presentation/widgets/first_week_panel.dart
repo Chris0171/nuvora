@@ -293,6 +293,7 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
                   child: _WeekMetric(
                     key: const ValueKey('first-week-metric-completed'),
                     value: completed,
+                    color: context.appSuccess,
                     label: strings.firstWeekCompletedMetric(completed),
                     semanticsLabel: strings.firstWeekCompletedTasks(completed),
                   ),
@@ -302,6 +303,7 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
                   child: _WeekMetric(
                     key: const ValueKey('first-week-metric-pending'),
                     value: pending.length,
+                    color: context.appError,
                     label: strings.firstWeekPendingMetric(pending.length),
                     semanticsLabel: strings.firstWeekPendingTasks(
                       pending.length,
@@ -313,6 +315,7 @@ class _FirstWeekPanelState extends ConsumerState<FirstWeekPanel>
                   child: _WeekMetric(
                     key: const ValueKey('first-week-metric-reminders'),
                     value: dueReminders,
+                    color: context.appWarning,
                     label: dueReminders == null
                         ? strings.firstWeekReminderMetricLabel
                         : strings.firstWeekReminderMetric(dueReminders),
@@ -535,12 +538,14 @@ class _WeekMetric extends StatelessWidget {
   const _WeekMetric({
     super.key,
     required this.value,
+    required this.color,
     required this.label,
     required this.semanticsLabel,
     this.error = false,
   });
 
   final int? value;
+  final Color color;
   final String label;
   final String semanticsLabel;
   final bool error;
@@ -574,7 +579,7 @@ class _WeekMetric extends StatelessWidget {
           else
             Text(
               MaterialLocalizations.of(context).formatDecimal(value!),
-              style: AppTypography.headlineLarge,
+              style: AppTypography.headlineLarge.copyWith(color: color),
               textAlign: TextAlign.center,
             ),
           Text(
